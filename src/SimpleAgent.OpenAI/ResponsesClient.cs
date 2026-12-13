@@ -169,11 +169,14 @@ public sealed class ResponsesClient : IModelClient
             return instructions + CHAT_FORMAT + CLOCK_CONVERSION_FORMAT;
         }
 
-        string reminder = DesktopTopics.Detect(task.Question) switch
+        var topic = DesktopTopics.Detect(task.Question);
+        string reminder = topic switch
         {
             DesktopTopic.Weather => WEATHER_REMINDER,
             DesktopTopic.Sports => SPORTS_REMINDER,
-            _ => string.Empty
+            DesktopTopic.Default => string.Empty,
+            _ => $"\nFor this topic prefer the ```{topic.WidgetTag()} widget for a successful answer. " +
+                "Honor explicit formats, unrelated uses of the terms and requests for clarification."
         };
         return instructions + CHAT_FORMAT + reminder;
     }
@@ -469,6 +472,10 @@ public sealed class ResponsesClient : IModelClient
         the title, in the user's language. Close with ``` on its own line.
         Put verified partial findings and sources below it. Never use it for an interim error, an answer
         that resolves the question, or a request for clarification. Respect explicit output requirements.
+
+        For game recommendations, gameplay or rules use ```games with 1–8 games:
+        {"title":"…","games":[{"name":"…","description":"…","info":"Platform · players · duration"}]}
+        Give a reason or rule in description (up to 360 characters). Omit info when unknown.
 
         Desktop sports format (all languages): for sports, teams, athletes, races, sports rules or records,
         start a successful answer with ```sports by default, even for brief answers.

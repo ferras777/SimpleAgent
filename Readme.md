@@ -48,6 +48,7 @@ Start with an [example on the welcome screen](docs/sealbot-welcome.png) or write
 | --- | --- |
 | What’s the forecast for Berlin this weekend? | The weather presenter with a location, period, temperature, conditions and up to seven more periods. |
 | Summarize our football cup final. Harbor FC beat Northside 3–2 after extra time. It was 1–1 at half-time and 2–2 after 90 minutes. The winning goal came in the 113th minute. | A [sports card](docs/sealbot-sports.png) with SealBot in athletic kit, the score and key moments from this sample match. |
+| Suggest three board games for two players. | Up to eight games with a reason to play each one and optional player counts, platforms or durations. |
 | Convert 72 °F to Celsius. | A calculation card with the result, units and optional working. |
 | Show a bar chart of orders by branch. Berlin 42, Dresden 27, Hamburg 20. | A horizontal chart for two to ten nonnegative quantities in the same unit. |
 | Compare train and air travel in a table. | A Markdown table, also useful for mixed units or signed data. |
@@ -67,9 +68,9 @@ When the main task remains unsolved, SealBot can show a [disappointed seal](docs
 
 Sports cards also cover rules, athletes and fixtures. A card can show up to six supporting facts. The score or key number is optional, so a scheduled match can show its date and venue without a result.
 
-SealBot recognizes common English and Russian sports and weather questions. A race timeline can show just the finish if no other splits are available. When the model replies in prose, SealBot keeps the text and links beside the athlete or weather presenter. Ask for plain text to skip this layout.
+SealBot recognizes common English and Russian questions about games, sports and weather. A race timeline can show just the finish if no other splits are available. When the model replies in prose, SealBot keeps the text and links beside the matching SealBot illustration. Ask for plain text to skip this layout.
 
-The model chooses the format. A combined question can yield only a total or a text summary. Ask explicitly for a chart or table when the format matters. Desktop instructions request fenced JSON blocks tagged `weather`, `sports`, `result`, `bars`, `unsolved`, `timeline`, `checklist`, `clocks`, `trend` or `tradeoffs`. SealBot checks the shape of each block and shows unsupported or incomplete data as code. The widgets display the agent’s results without making additional network requests. The CLI and exact-answer evaluations retain their own formats.
+The model chooses the format. A combined question can yield only a total or a text summary. Ask explicitly for a chart or table when the format matters. Desktop instructions request fenced JSON blocks tagged `weather`, `sports`, `games`, `result`, `bars`, `unsolved`, `timeline`, `checklist`, `clocks`, `trend` or `tradeoffs`. SealBot checks the shape of each block and shows unsupported or incomplete data as code. The widgets display the agent’s results without making additional network requests. The CLI and exact-answer evaluations retain their own formats.
 
 ## Agent tools
 
@@ -1195,6 +1196,8 @@ Shared MSBuild imports enable XML documentation and attach error-level Roslyn ch
 Additional diagnostics check raw configuration access, logger dependencies and guards, method and field order, and unnamed behavioral literals. Private fields use `_camelCase` and constants use `UPPER_SNAKE_CASE`. Naming violations fail the build. The analyzer bootstraps itself so its own source receives the checks. The PowerShell verification script compiles temporary ordinary and test projects to exercise the actual build rules.
 
 ## Release history
+
+**v0.39.0** adds illustrated game recommendations and rules to SealBot.
 
 **v0.38.1** improves automatic sports and weather cards and displays single-event race timelines in SealBot.
 

@@ -1,0 +1,49 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media.Imaging;
+using SealBot.Answers;
+using Xunit;
+
+namespace SealBot.Tests;
+
+public sealed class IllustratedCardTests
+{
+    [Theory]
+    [InlineData("Во что поиграть вдвоём?", "games", "Games", GAMES, "Шахматы · 2 игрока — Ставьте мат.")]
+    [InlineData("Board games?", "json", "Games", GAMES, "Шахматы")]
+    public Task DisplaysAndCopiesCardAsync(string question, string tag, string portrait, string json, string expected) =>
+        AnswerViewTests.OnDesktop(() =>
+        {
+            const string source = "[Источник](https://example.org)";
+            string answer = $"```{tag}\n{json}\n```\n\n{source}";
+            var view = Assert.IsType<RichTextBox>(AnswerView.CreateForChat(answer, question, out var copy));
+            var card = Assert.IsType<IllustratedCard>(Assert.IsType<BlockUIContainer>(view.Document.Blocks.FirstBlock).Child);
+            card.Measure(new Size(330, double.PositiveInfinity));
+            card.Arrange(new Rect(card.DesiredSize));
+            Assert.True(card.Portrait.Source.Width > 0);
+            Assert.Contains(portrait + "Seal.png", Assert.IsType<BitmapImage>(card.Portrait.Source).UriSource.ToString());
+            Assert.Contains(expected, AutomationProperties.GetName(card));
+            Assert.Equal(AutomationProperties.GetName(card) + "\n\n" + source, copy());
+            Assert.IsType<Hyperlink>(Assert.IsType<Paragraph>(view.Document.Blocks.LastBlock).Inlines.FirstInline);
+            var prose = Assert.IsType<TopicCard>(AnswerView.CreateForChat(source, question, out var original));
+            Assert.Equal("SealBot " + portrait, AutomationProperties.GetName(prose.Presenter));
+            Assert.Equal(source, original());
+        });
+
+    [Theory]
+    [InlineData("games", """{"title":"Games","games":[null]}""")]
+    [InlineData("games", """{"title":"Games","games":[{"name":"Go","description":""}]}""")]
+    public Task LeavesUnsupportedContentIntactAsync(string tag, string json) => AnswerViewTests.OnDesktop(() =>
+    {
+        string answer = $"```{tag}\n{json}\n```";
+        var view = AnswerView.Create(answer, out var copy);
+        Assert.IsType<Paragraph>(view.Document.Blocks.FirstBlock);
+        Assert.Equal(answer, copy());
+    });
+
+    private const string GAMES = """
+        {"title":"На двоих","games":[{"name":"Шахматы","info":"2 игрока","description":"Ставьте мат."}]}
+        """;
+}

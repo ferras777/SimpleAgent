@@ -5,7 +5,7 @@ using SimpleAgent.Models.Runs;
 
 namespace SealBot.Answers;
 
-/// <summary>Frames a free-form sports or weather reply without inferring data from its text.</summary>
+/// <summary>Frames a free-form reply without inferring data from its text.</summary>
 internal partial class TopicCard : UserControl
 {
     /// <summary>Keeps the original selectable answer and its source links alongside a local mascot.</summary>
@@ -15,17 +15,25 @@ internal partial class TopicCard : UserControl
     {
         InitializeComponent();
         Body.Content = answer;
-        bool weather = topic == DesktopTopic.Weather;
+        SetPortrait(Presenter, topic);
+    }
+
+    internal static void SetPortrait(Image presenter, DesktopTopic topic)
+    {
         var image = new BitmapImage();
         image.BeginInit();
-        image.UriSource = weather ? _weather : _athlete;
+        image.UriSource = new Uri($"pack://application:,,,/SealBot;component/Assets/{topic}Seal.png");
         image.DecodePixelWidth = PRESENTER_PIXEL_WIDTH;
         image.EndInit();
-        Presenter.Source = image;
-        AutomationProperties.SetName(Presenter, weather ? "SealBot weather presenter" : "SealBot athlete");
+        image.Freeze();
+        presenter.Source = image;
+        AutomationProperties.SetName(presenter, topic switch
+        {
+            DesktopTopic.Weather => "SealBot weather presenter",
+            DesktopTopic.Sports => "SealBot athlete",
+            _ => $"SealBot {topic}"
+        });
     }
 
     private const int PRESENTER_PIXEL_WIDTH = 372;
-    private static readonly Uri _weather = new("pack://application:,,,/SealBot;component/Assets/WeatherSeal.png");
-    private static readonly Uri _athlete = new("pack://application:,,,/SealBot;component/Assets/SportsSeal.png");
 }
