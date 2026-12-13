@@ -10,7 +10,9 @@ public enum DesktopTopic
     /// <summary>Show a forecast or current conditions with the weather presenter.</summary>
     Weather,
     /// <summary>Show a sporting event or explanation with the athlete.</summary>
-    Sports
+    Sports,
+    /// <summary>Show game recommendations or rules with the gamer.</summary>
+    Games
 }
 
 /// <summary>Shares desktop presentation hints between the model request and the local renderer.</summary>
@@ -30,8 +32,21 @@ public static class DesktopTopics
             return DesktopTopic.Weather;
         }
 
-        return _sports.IsMatch(question) ? DesktopTopic.Sports : DesktopTopic.Default;
+        if (_sports.IsMatch(question))
+        {
+            return DesktopTopic.Sports;
+        }
+
+        return _games.IsMatch(question) ? DesktopTopic.Games : DesktopTopic.Default;
     }
+
+    /// <summary>Returns the lowercase fence name used in both model instructions and desktop rendering.</summary>
+    /// <param name="topic">The preferred desktop presentation.</param>
+    public static string WidgetTag(this DesktopTopic topic) => topic.ToString().ToLowerInvariant();
+
+    private static readonly Regex _games = new(
+        @"\b(?:games?|gaming|video ?games?|gameplay|board ?games?|chess|игр(?:[аыуе]|ой|ах|ами)?|" +
+        @"играть|поиграть|видеоигр\w*|настолк\w*|геймпле\w*|шахмат\w*)\b", OPTIONS);
 
     private const RegexOptions OPTIONS = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
         | RegexOptions.NonBacktracking;
@@ -44,8 +59,8 @@ public static class DesktopTopics
         @"дожд[ьяеиёмю]+|снег[ауе]?|градусов (?:сейчас |завтра |сегодня )?в|прогноз (?:в |на )?(?:сегодня|завтра|" +
         @"выходные|неделю))\b", OPTIONS);
     private static readonly Regex _sports = new(
-        @"\b(?:sports?|football|soccer|tennis|hockey|basketball|volleyball|baseball|rugby|cricket|boxing|olympics|" +
+        @"\b(?:sports?|football|soccer|tennis|hockey|basketball|volleyball|baseball|rugby|cricket|boxing|olympics|olympic games|" +
         @"backyard[ -]?ultra|ultra(?:marathon|trail)|marathon|triathlon|trail running|formula 1|" +
         @"nba|nhl|fifa|uefa|нхл|нба|фифа|уефа|(?:спорт|футбол|теннис|хокке|баскетбол|волейбол|биатлон|офсайд|" +
-        @"олимпиад|чемпионат|матч|турнир|забег|триатлон|ультрамарафон|марафон)\p{IsCyrillic}*)\b", OPTIONS);
+        @"олимпиад|олимпийск|чемпионат|матч|турнир|забег|триатлон|ультрамарафон|марафон)\p{IsCyrillic}*)\b", OPTIONS);
 }

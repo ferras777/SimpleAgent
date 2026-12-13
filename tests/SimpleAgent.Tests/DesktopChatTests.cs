@@ -9,6 +9,29 @@ namespace SimpleAgent.Tests;
 public sealed partial class RunTests
 {
     [Theory]
+    [InlineData("Во что поиграть?", "games")]
+    [InlineData("Recommend a board game", "games")]
+    [InlineData("Олимпийские игры", null)]
+    [InlineData("Покажи игры только текстом", null)]
+    public async Task SuggestsIllustratedCardsOnlyInDesktopChatAsync(string question, string? tag)
+    {
+        var transport = new ScriptedHandler(Complete("chat", Message("Answer")), Complete("cli", Message("Answer")));
+        using var session = new Session(transport);
+        await session.Runner.RunAsync(AgentTask.ForChat(question, [], null), default);
+        await session.Runner.RunAsync(new AgentTask(question, false, null), default);
+        string desktop = transport.Requests[0].GetProperty("instructions").GetString()!;
+        string terminal = transport.Requests[1].GetProperty("instructions").GetString()!;
+        const string reminder = "For this topic prefer the ```";
+        if (tag is null)
+        {
+            Assert.DoesNotContain(reminder, desktop);
+            return;
+        }
+        Assert.Contains(reminder + tag + " widget", desktop);
+        Assert.DoesNotContain("```" + tag, terminal);
+    }
+
+    [Theory]
     [InlineData("Кто выиграл чемпионат мира по футболу?", true)]
     [InlineData("Explain tennis scoring", true)]
     [InlineData("На Мальте щас проходит Backyard Ultra. Найди таймлайн прошлого года", true)]
