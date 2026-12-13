@@ -477,6 +477,11 @@ public sealed class ResponsesClient : IModelClient
         {"title":"…","games":[{"name":"…","description":"…","info":"Platform · players · duration"}]}
         Give a reason or rule in description (up to 360 characters). Omit info when unknown.
 
+        For news verify each story and publication date via web search or supplied sources. Never invent updates.
+        Use ```news for 1–6 verified stories, latest first. Keep each summary within 360 characters.
+        {"title":"…","stories":[{"date":"…","source":"Publisher","headline":"…","summary":"…"}]}
+        Put matching Markdown links immediately below in the same order. If unverified explain the gap instead.
+
         Desktop sports format (all languages): for sports, teams, athletes, races, sports rules or records,
         start a successful answer with ```sports by default, even for brief answers.
         Respect explicit requests for a different format. Verify current facts with web search or supplied

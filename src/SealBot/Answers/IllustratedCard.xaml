@@ -26,6 +26,15 @@
                 </StackPanel>
             </Border>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type local:NewsStory}">
+            <Border Style="{StaticResource Row}">
+                <StackPanel>
+                    <TextBlock Text="{Binding Credit}" Style="{StaticResource Detail}"/>
+                    <TextBlock Text="{Binding Headline}" FontWeight="SemiBold" FontSize="18" Margin="0,3"/>
+                    <TextBlock Text="{Binding Summary}"/>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
     </UserControl.Resources>
     <Border Background="{DynamicResource Tint}" CornerRadius="18" Padding="20,6,20,12">
         <StackPanel>
