@@ -22,7 +22,9 @@ public enum DesktopTopic
     /// <summary>Show a numbered reference list without checkboxes.</summary>
     List,
     /// <summary>Show one or more physical locations.</summary>
-    Address
+    Address,
+    /// <summary>Show opening times, closures and exceptions for a specific place.</summary>
+    Hours
 }
 
 /// <summary>Shares desktop presentation hints between the model request and the local renderer.</summary>
@@ -50,6 +52,11 @@ public static class DesktopTopics
         if (_sports.IsMatch(question))
         {
             return DesktopTopic.Sports;
+        }
+
+        if (_hours.IsMatch(question))
+        {
+            return DesktopTopic.Hours;
         }
 
         if (_address.IsMatch(question) && !_digitalAddress.IsMatch(question))
@@ -100,6 +107,10 @@ public static class DesktopTopics
     private static readonly Regex _address = new(
         @"\b(?:addresses?|where (?:is|are) .+ located|address (?:of|for)|how (?:do i|to) get to|" +
         @"адрес(?:а|ов|у|ом|е)?|где наход(?:ится|ятся)|как (?:добраться|проехать|пройти) до)\b", OPTIONS);
+    private static readonly Regex _hours = new(
+        @"\b(?:(?:opening|business|working|store|office|holiday) hours|(?:when|what time) (?:does|do) .+ (?:open|close)|" +
+        @"(?:is|are) .+ open|open (?:now|today|tomorrow)|часы работы|(?:график|режим|время) работы|" +
+        @"(?:до|со) скольки|когда работ\w*|открыт[аоы]? ли|открывается|закрывается|во сколько (?:откр|закр)\w*)\b", OPTIONS);
     private static readonly Regex _games = new(
         @"\b(?:games?|gaming|video ?games?|gameplay|board ?games?|chess|игр(?:[аыуе]|ой|ах|ами)?|" +
         @"играть|поиграть|видеоигр\w*|настолк\w*|геймпле\w*|шахмат\w*)\b", OPTIONS);

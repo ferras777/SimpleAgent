@@ -26,6 +26,8 @@ public sealed partial class RunTests
     [InlineData("Street address of the library?", "address")]
     [InlineData("What is an IP address?", null)]
     [InlineData("Адрес электронной почты", null)]
+    [InlineData("Адрес и часы работы музея на Новый год", "hours")]
+    [InlineData("Is the museum open on Christmas?", "hours")]
     [InlineData("Олимпийские игры", null)]
     [InlineData("Покажи игры только текстом", null)]
     public async Task SuggestsIllustratedCardsOnlyInDesktopChatAsync(string question, string? tag)
