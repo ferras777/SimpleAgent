@@ -38,6 +38,8 @@ internal static class AnswerWidget
                     greeting.Create(DesktopTopic.NewYear),
                 "christmas" when Read<HolidayGreeting>(content) is { IsValid: true } greeting =>
                     greeting.Create(DesktopTopic.Christmas),
+                "list" when Read<ReferenceList>(content) is { IsValid: true } list =>
+                    new IllustratedCard(DesktopTopic.List, list.Title, list.Rows),
                 "result" when Read<Calculation>(content) is { IsValid: true } result => new NumericCard(result),
                 "bars" when Read<Comparison>(content) is { IsValid: true } chart => new NumericCard(chart),
                 "unsolved" when Read<Unsolved>(content) is { IsValid: true } issue => new UnsolvedCard(issue),

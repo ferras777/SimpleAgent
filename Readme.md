@@ -51,6 +51,7 @@ Start with an [example on the welcome screen](docs/sealbot-welcome.png) or write
 | Suggest three board games for two players. | Up to eight games with a reason to play each one and optional player counts, platforms or durations. |
 | What are today's local news headlines in Berlin? | Up to six dated stories with publisher credits and source links below the card. |
 | Write a New Year greeting or suggest Christmas traditions. | A festive message with a different seal for each occasion and optional ideas. |
+| Make a list of five books on astronomy. | A numbered list of up to 15 entries. Shopping and to-do lists use interactive checkboxes. |
 | Convert 72 °F to Celsius. | A calculation card with the result, units and optional working. |
 | Show a bar chart of orders by branch. Berlin 42, Dresden 27, Hamburg 20. | A horizontal chart for two to ten nonnegative quantities in the same unit. |
 | Compare train and air travel in a table. | A Markdown table, also useful for mixed units or signed data. |
@@ -72,7 +73,7 @@ Sports cards also cover rules, athletes and fixtures. A card can show up to six 
 
 SealBot recognizes common English and Russian questions about games, sports and weather. A race timeline can show just the finish if no other splits are available. When the model replies in prose, SealBot keeps the text and links beside the matching SealBot illustration. Ask for plain text to skip this layout.
 
-The model chooses the format. A combined question can yield only a total or a text summary. Ask explicitly for a chart or table when the format matters. Desktop instructions request fenced JSON blocks tagged `weather`, `sports`, `games`, `news`, `newyear`, `christmas`, `result`, `bars`, `unsolved`, `timeline`, `checklist`, `clocks`, `trend` or `tradeoffs`. SealBot checks the shape of each block and shows unsupported or incomplete data as code. The widgets display the agent’s results without making additional network requests. The CLI and exact-answer evaluations retain their own formats.
+The model chooses the format. A combined question can yield only a total or a text summary. Ask explicitly for a chart or table when the format matters. Desktop instructions request fenced JSON blocks tagged `weather`, `sports`, `games`, `news`, `newyear`, `christmas`, `list`, `result`, `bars`, `unsolved`, `timeline`, `checklist`, `clocks`, `trend` or `tradeoffs`. SealBot checks the shape of each block and shows unsupported or incomplete data as code. The widgets display the agent’s results without making additional network requests. The CLI and exact-answer evaluations retain their own formats.
 
 ## Agent tools
 
@@ -1198,6 +1199,8 @@ Shared MSBuild imports enable XML documentation and attach error-level Roslyn ch
 Additional diagnostics check raw configuration access, logger dependencies and guards, method and field order, and unnamed behavioral literals. Private fields use `_camelCase` and constants use `UPPER_SNAKE_CASE`. Naming violations fail the build. The analyzer bootstraps itself so its own source receives the checks. The PowerShell verification script compiles temporary ordinary and test projects to exercise the actual build rules.
 
 ## Release history
+
+**v0.42.0** adds numbered reference lists and keeps checkboxes for shopping and tasks.
 
 **v0.41.0** adds separate New Year and Christmas greetings, traditions and gift ideas.
 
