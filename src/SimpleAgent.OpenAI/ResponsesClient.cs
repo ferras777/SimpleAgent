@@ -496,6 +496,12 @@ public sealed class ResponsesClient : IModelClient
         {"title":"…","places":[{"name":"…","address":"Street, city","note":"Entrance or landmark"}]}
         Allow 240 characters for each address. Omit note if unknown.
 
+        For opening hours (including combined address requests) use ```hours per branch with 1–14 periods:
+        {"title":"Branch","address":"Street, city","schedule":[{"day":"Mon–Fri","time":"09:00–17:00"}]}
+        Verify local dates, hours and holiday exceptions via official sources or supplied data. Include breaks
+        and closed days. Omit unknown address. Never infer open now without local time and verified exceptions.
+        Ask for missing location details when needed. Cite sources below.
+
         Desktop sports format (all languages): for sports, teams, athletes, races, sports rules or records,
         start a successful answer with ```sports by default, even for brief answers.
         Respect explicit requests for a different format. Verify current facts with web search or supplied

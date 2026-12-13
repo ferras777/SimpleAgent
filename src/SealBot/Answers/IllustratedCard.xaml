@@ -65,6 +65,19 @@
                 </DockPanel>
             </Border>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type local:HoursRow}">
+            <Border Style="{StaticResource Row}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*"/>
+                        <ColumnDefinition Width="3*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Day}" Margin="0,0,12,0"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Time}" TextAlignment="Right"
+                               Foreground="{DynamicResource Accent}" FontWeight="SemiBold"/>
+                </Grid>
+            </Border>
+        </DataTemplate>
     </UserControl.Resources>
     <Border Background="{DynamicResource Tint}" CornerRadius="18" Padding="20,6,20,12">
         <StackPanel>
