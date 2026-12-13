@@ -13,6 +13,8 @@ public sealed class IllustratedCardTests
     [Theory]
     [InlineData("Во что поиграть вдвоём?", "games", "Games", GAMES, "Шахматы · 2 игрока — Ставьте мат.")]
     [InlineData("Board games?", "json", "Games", GAMES, "Шахматы")]
+    [InlineData("Последние новости об играх", "news", "News", NEWS, "1 May · Post — Park opens")]
+    [InlineData("Today's headlines?", "json", "News", NEWS, "1 May · Post — Park opens")]
     public Task DisplaysAndCopiesCardAsync(string question, string tag, string portrait, string json, string expected) =>
         AnswerViewTests.OnDesktop(() =>
         {
@@ -35,6 +37,8 @@ public sealed class IllustratedCardTests
     [Theory]
     [InlineData("games", """{"title":"Games","games":[null]}""")]
     [InlineData("games", """{"title":"Games","games":[{"name":"Go","description":""}]}""")]
+    [InlineData("news", """{"title":"News","stories":[]}""")]
+    [InlineData("news", """{"title":"News","stories":[{"date":"May","headline":"H","summary":"S"}]}""")]
     public Task LeavesUnsupportedContentIntactAsync(string tag, string json) => AnswerViewTests.OnDesktop(() =>
     {
         string answer = $"```{tag}\n{json}\n```";
@@ -43,6 +47,9 @@ public sealed class IllustratedCardTests
         Assert.Equal(answer, copy());
     });
 
+    private const string NEWS = """
+        {"title":"Local","stories":[{"date":"1 May","source":"Post","headline":"Park opens","summary":"Free entry."}]}
+        """;
     private const string GAMES = """
         {"title":"На двоих","games":[{"name":"Шахматы","info":"2 игрока","description":"Ставьте мат."}]}
         """;

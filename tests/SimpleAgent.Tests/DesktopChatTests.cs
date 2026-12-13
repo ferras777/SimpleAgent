@@ -11,6 +11,8 @@ public sealed partial class RunTests
     [Theory]
     [InlineData("Во что поиграть?", "games")]
     [InlineData("Recommend a board game", "games")]
+    [InlineData("Последние новости об играх", "news")]
+    [InlineData("Today's headlines?", "news")]
     [InlineData("Олимпийские игры", null)]
     [InlineData("Покажи игры только текстом", null)]
     public async Task SuggestsIllustratedCardsOnlyInDesktopChatAsync(string question, string? tag)

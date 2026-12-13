@@ -12,7 +12,9 @@ public enum DesktopTopic
     /// <summary>Show a sporting event or explanation with the athlete.</summary>
     Sports,
     /// <summary>Show game recommendations or rules with the gamer.</summary>
-    Games
+    Games,
+    /// <summary>Show a dated digest with sources.</summary>
+    News
 }
 
 /// <summary>Shares desktop presentation hints between the model request and the local renderer.</summary>
@@ -32,6 +34,11 @@ public static class DesktopTopics
             return DesktopTopic.Weather;
         }
 
+        if (_news.IsMatch(question))
+        {
+            return DesktopTopic.News;
+        }
+
         if (_sports.IsMatch(question))
         {
             return DesktopTopic.Sports;
@@ -44,6 +51,8 @@ public static class DesktopTopics
     /// <param name="topic">The preferred desktop presentation.</param>
     public static string WidgetTag(this DesktopTopic topic) => topic.ToString().ToLowerInvariant();
 
+    private static readonly Regex _news = new(
+        @"\b(?:news|headlines|current affairs|новост(?:ь|и|ей|ям|ями|ях|н\w*)|что (?:нового|произошло) в мире)\b", OPTIONS);
     private static readonly Regex _games = new(
         @"\b(?:games?|gaming|video ?games?|gameplay|board ?games?|chess|игр(?:[аыуе]|ой|ах|ами)?|" +
         @"играть|поиграть|видеоигр\w*|настолк\w*|геймпле\w*|шахмат\w*)\b", OPTIONS);

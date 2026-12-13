@@ -32,6 +32,8 @@ internal static class AnswerWidget
                 "sports" when Read<SportsBrief>(content) is { IsValid: true } sports => new SportsCard(sports),
                 "games" when Read<GameGuide>(content) is { IsValid: true } guide =>
                     new IllustratedCard(DesktopTopic.Games, guide.Title, guide.Games),
+                "news" when Read<NewsDigest>(content) is { IsValid: true } digest =>
+                    new IllustratedCard(DesktopTopic.News, digest.Title, digest.Stories),
                 "result" when Read<Calculation>(content) is { IsValid: true } result => new NumericCard(result),
                 "bars" when Read<Comparison>(content) is { IsValid: true } chart => new NumericCard(chart),
                 "unsolved" when Read<Unsolved>(content) is { IsValid: true } issue => new UnsolvedCard(issue),
