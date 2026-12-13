@@ -41,6 +41,16 @@
                 <TextBlock Text="{Binding Text}"/>
             </DockPanel>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type local:NumberedItem}">
+            <DockPanel Margin="0,4">
+                <Border Background="{DynamicResource Surface}" Width="28" Height="28" CornerRadius="14"
+                        VerticalAlignment="Top" Margin="0,0,10,0">
+                    <TextBlock Text="{Binding Number}" Style="{StaticResource Detail}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Text="{Binding Text}" Margin="0,3"/>
+            </DockPanel>
+        </DataTemplate>
     </UserControl.Resources>
     <Border Background="{DynamicResource Tint}" CornerRadius="18" Padding="20,6,20,12">
         <StackPanel>

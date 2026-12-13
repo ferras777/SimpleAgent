@@ -17,6 +17,11 @@ public sealed partial class RunTests
     [InlineData("New Year's Eve ideas", "newyear")]
     [InlineData("Что подарить на Рождество?", "christmas")]
     [InlineData("Christmas greetings", "christmas")]
+    [InlineData("Список городов", "list")]
+    [InlineData("List of books", "list")]
+    [InlineData("Мой список покупок", null)]
+    [InlineData("Make a packing list", null)]
+    [InlineData("List of games", "games")]
     [InlineData("Олимпийские игры", null)]
     [InlineData("Покажи игры только текстом", null)]
     public async Task SuggestsIllustratedCardsOnlyInDesktopChatAsync(string question, string? tag)

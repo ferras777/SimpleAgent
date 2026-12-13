@@ -18,7 +18,9 @@ public enum DesktopTopic
     /// <summary>Show a New Year greeting or celebration idea.</summary>
     NewYear,
     /// <summary>Show a Christmas greeting or tradition.</summary>
-    Christmas
+    Christmas,
+    /// <summary>Show a numbered reference list without checkboxes.</summary>
+    List
 }
 
 /// <summary>Shares desktop presentation hints between the model request and the local renderer.</summary>
@@ -58,7 +60,17 @@ public static class DesktopTopics
             return DesktopTopic.Christmas;
         }
 
-        return _games.IsMatch(question) ? DesktopTopic.Games : DesktopTopic.Default;
+        if (_games.IsMatch(question))
+        {
+            return DesktopTopic.Games;
+        }
+
+        if (_list.IsMatch(question) && !_checklist.IsMatch(question))
+        {
+            return DesktopTopic.List;
+        }
+
+        return DesktopTopic.Default;
     }
 
     /// <summary>Returns the lowercase fence name used in both model instructions and desktop rendering.</summary>
@@ -71,6 +83,11 @@ public static class DesktopTopics
         @"\b(?:new year(?:['’]s)?|нов(?:ый|ым|ого|ому|ом) год(?:а|ом|у)?|новогодн\w*)\b", OPTIONS);
     private static readonly Regex _christmas = new(
         @"\b(?:christmas|xmas|рождеств\w*)\b", OPTIONS);
+    private static readonly Regex _checklist = new(
+        @"\b(?:checklist|to[ -]?do|shopping|packing|grocer(?:y|ies)|чек[ -]?лист\w*|дел|задач|покупок|" +
+        @"продуктов|вещей|взять с собой)\b", OPTIONS);
+    private static readonly Regex _list = new(
+        @"\b(?:list(?:s| of)?|shortlist|спис(?:ок|к[аиуе]|ком)|перечисли\w*|подборк[аиу])\b", OPTIONS);
     private static readonly Regex _games = new(
         @"\b(?:games?|gaming|video ?games?|gameplay|board ?games?|chess|игр(?:[аыуе]|ой|ах|ами)?|" +
         @"играть|поиграть|видеоигр\w*|настолк\w*|геймпле\w*|шахмат\w*)\b", OPTIONS);
