@@ -30,6 +30,11 @@ public sealed partial class RunTests
     [InlineData("Is the museum open on Christmas?", "hours")]
     [InlineData("Как испечь рождественский пирог?", "recipe")]
     [InlineData("Recipe for two?", "recipe")]
+    [InlineData("Как отмыть окно?", "steps")]
+    [InlineData("Step-by-step guide to folding a letter", "steps")]
+    [InlineData("Museum address?", "address")]
+    [InlineData("Работает ли музей в воскресенье?", "hours")]
+    [InlineData("Новости без карточек", null)]
     [InlineData("Олимпийские игры", null)]
     [InlineData("Покажи игры только текстом", null)]
     public async Task SuggestsIllustratedCardsOnlyInDesktopChatAsync(string question, string? tag)

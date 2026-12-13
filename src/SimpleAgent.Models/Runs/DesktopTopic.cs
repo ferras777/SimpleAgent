@@ -26,7 +26,9 @@ public enum DesktopTopic
     /// <summary>Show opening times, closures and exceptions for a specific place.</summary>
     Hours,
     /// <summary>Show a recipe with ingredients and preparation steps.</summary>
-    Recipe
+    Recipe,
+    /// <summary>Show a short procedure in order.</summary>
+    Steps
 }
 
 /// <summary>Shares desktop presentation hints between the model request and the local renderer.</summary>
@@ -71,7 +73,7 @@ public static class DesktopTopics
             return DesktopTopic.Recipe;
         }
 
-        if (_newyear.IsMatch(question))
+        if (_newYear.IsMatch(question))
         {
             return DesktopTopic.NewYear;
         }
@@ -84,6 +86,11 @@ public static class DesktopTopics
         if (_games.IsMatch(question))
         {
             return DesktopTopic.Games;
+        }
+
+        if (_steps.IsMatch(question))
+        {
+            return DesktopTopic.Steps;
         }
 
         if (_list.IsMatch(question) && !_checklist.IsMatch(question))
@@ -99,8 +106,9 @@ public static class DesktopTopics
     public static string WidgetTag(this DesktopTopic topic) => topic.ToString().ToLowerInvariant();
 
     private static readonly Regex _news = new(
-        @"\b(?:news|headlines|current affairs|новост(?:ь|и|ей|ям|ями|ях|н\w*)|что (?:нового|произошло) в мире)\b", OPTIONS);
-    private static readonly Regex _newyear = new(
+        @"\b(?:news|headlines|current affairs|новост(?:ь|и|ей|ям|ями|ях|н\w*)|" +
+        @"что (?:нового|произошло) в мире)\b", OPTIONS);
+    private static readonly Regex _newYear = new(
         @"\b(?:new year(?:['’]s)?|нов(?:ый|ым|ого|ому|ом) год(?:а|ом|у)?|новогодн\w*)\b", OPTIONS);
     private static readonly Regex _christmas = new(
         @"\b(?:christmas|xmas|рождеств\w*)\b", OPTIONS);
@@ -112,18 +120,24 @@ public static class DesktopTopics
     private static readonly Regex _digitalAddress = new(
         @"\b(?:ip(?:v[46])?|mac|e-?mail|web|url|электронн\w* почт\w*|адрес (?:сайта|страницы|почты))\b", OPTIONS);
     private static readonly Regex _address = new(
-        @"\b(?:addresses?|where (?:is|are) .+ located|address (?:of|for)|how (?:do i|to) get to|" +
+        @"\b(?:address(?:es)?|where (?:is|are) .+ located|how (?:do i|to) get to|" +
         @"адрес(?:а|ов|у|ом|е)?|где наход(?:ится|ятся)|как (?:добраться|проехать|пройти) до)\b", OPTIONS);
     private static readonly Regex _hours = new(
-        @"\b(?:(?:opening|business|working|store|office|holiday) hours|(?:when|what time) (?:does|do) .+ (?:open|close)|" +
+        @"\b(?:(?:opening|business|working|store|office|holiday) hours|" +
+        @"(?:when|what time) (?:does|do) .+ (?:open|close)|" +
         @"(?:is|are) .+ open|open (?:now|today|tomorrow)|часы работы|(?:график|режим|время) работы|" +
-        @"(?:до|со) скольки|когда работ\w*|открыт[аоы]? ли|открывается|закрывается|во сколько (?:откр|закр)\w*)\b", OPTIONS);
+        @"(?:до|со) скольки|когда работ\w*|работает ли|открыт[аоы]? ли|" +
+        @"открывается|закрывается|во сколько (?:откр|закр)\w*)\b", OPTIONS);
     private static readonly Regex _recipe = new(
         @"\b(?:recipes?|how (?:to|do i) (?:cook|bake)|what (?:can i|to) cook|рецепт(?:ы|а|у|ом|ов)?|" +
         @"(?:что|как) (?:можно )?(?:приготовить|готовить|испечь|сварить|запечь|пожарить))\b", OPTIONS);
+    private static readonly Regex _steps = new(
+        @"\b(?:step[ -]by[ -]step|instructions for|how (?:to|do i) (?:clean|remove|wash|fold|organize|fix)|" +
+        @"пошагов\w*|по шагам|инструкци[яию]|" +
+        @"как (?:очистить|отмыть|удалить|сложить|собрать|починить|постирать))\b", OPTIONS);
     private static readonly Regex _games = new(
         @"\b(?:games?|gaming|video ?games?|gameplay|board ?games?|chess|игр(?:[аыуе]|ой|ах|ами)?|" +
-        @"играть|поиграть|видеоигр\w*|настолк\w*|геймпле\w*|шахмат\w*)\b", OPTIONS);
+        @"играть|поиграть|поиграем|видеоигр\w*|настолк\w*|геймпле\w*|шахмат\w*)\b", OPTIONS);
 
     private const RegexOptions OPTIONS = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
         | RegexOptions.NonBacktracking;
@@ -136,7 +150,8 @@ public static class DesktopTopics
         @"дожд[ьяеиёмю]+|снег[ауе]?|градусов (?:сейчас |завтра |сегодня )?в|прогноз (?:в |на )?(?:сегодня|завтра|" +
         @"выходные|неделю))\b", OPTIONS);
     private static readonly Regex _sports = new(
-        @"\b(?:sports?|football|soccer|tennis|hockey|basketball|volleyball|baseball|rugby|cricket|boxing|olympics|olympic games|" +
+        @"\b(?:sports?|football|soccer|tennis|hockey|basketball|volleyball|baseball|rugby|cricket|boxing|olympics|" +
+        @"olympic games|" +
         @"backyard[ -]?ultra|ultra(?:marathon|trail)|marathon|triathlon|trail running|formula 1|" +
         @"nba|nhl|fifa|uefa|нхл|нба|фифа|уефа|(?:спорт|футбол|теннис|хокке|баскетбол|волейбол|биатлон|офсайд|" +
         @"олимпиад|олимпийск|чемпионат|матч|турнир|забег|триатлон|ультрамарафон|марафон)\p{IsCyrillic}*)\b", OPTIONS);
