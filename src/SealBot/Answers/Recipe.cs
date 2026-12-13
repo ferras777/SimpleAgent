@@ -9,15 +9,12 @@ internal sealed record Recipe(string Title, string[] Ingredients, string[] Steps
 {
     internal bool IsValid => AnswerWidget.IsLabel(Title) && (Info is null || AnswerWidget.IsLabel(Info))
         && Ingredients is { Length: > 0 and <= MAX_INGREDIENTS } && Ingredients.All(AnswerWidget.IsLabel)
-        && Steps is { Length: > 0 and <= MAX_STEPS }
-        && Steps.All(step => AnswerWidget.IsSingleLine(step, MAX_STEP_LENGTH));
+        && Procedure.ValidSteps(Steps);
 
     internal IEnumerable<ICardRow> Rows => Ingredients.Select(item => new Ingredient(item)).Cast<ICardRow>()
-        .Concat(Steps.Select((step, index) => new NumberedItem(index + 1, step)));
+        .Concat(NumberedItem.From(Steps));
 
     private const int MAX_INGREDIENTS = 20;
-    private const int MAX_STEPS = 12;
-    private const int MAX_STEP_LENGTH = 240;
 }
 
 /// <summary>One ingredient, including its amount if given.</summary>

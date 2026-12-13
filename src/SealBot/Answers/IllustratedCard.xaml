@@ -4,10 +4,15 @@
     xmlns:local="clr-namespace:SealBot.Answers" Focusable="False"
     Foreground="{DynamicResource Ink}" FontSize="15">
     <UserControl.Resources>
-        <Style TargetType="TextBlock">
+        <Style x:Key="Body" TargetType="TextBlock">
             <Setter Property="TextWrapping" Value="Wrap"/>
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
-        <Style x:Key="Detail" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Style x:Key="Detail" TargetType="TextBlock" BasedOn="{StaticResource Body}">
             <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -20,9 +25,9 @@
         <DataTemplate DataType="{x:Type local:Game}">
             <Border Background="{DynamicResource Surface}" CornerRadius="12" Margin="0,0,0,8" Padding="16,12">
                 <StackPanel>
-                    <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold"/>
+                    <TextBlock Style="{StaticResource Body}" Text="{Binding Name}" FontSize="17" FontWeight="SemiBold"/>
                     <TextBlock Text="{Binding Info}" Style="{StaticResource Detail}"/>
-                    <TextBlock Text="{Binding Description}" Margin="0,4,0,0"/>
+                    <TextBlock Style="{StaticResource Body}" Text="{Binding Description}" Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
         </DataTemplate>
@@ -30,15 +35,15 @@
             <Border Style="{StaticResource Row}">
                 <StackPanel>
                     <TextBlock Text="{Binding Credit}" Style="{StaticResource Detail}"/>
-                    <TextBlock Text="{Binding Headline}" FontWeight="SemiBold" FontSize="18" Margin="0,3"/>
-                    <TextBlock Text="{Binding Summary}"/>
+                    <TextBlock Style="{StaticResource Body}" Text="{Binding Headline}" FontWeight="SemiBold" FontSize="18" Margin="0,3"/>
+                    <TextBlock Style="{StaticResource Body}" Text="{Binding Summary}"/>
                 </StackPanel>
             </Border>
         </DataTemplate>
         <DataTemplate DataType="{x:Type local:HolidayIdea}">
             <DockPanel Margin="0,5">
-                <TextBlock Text="✦" FontFamily="Segoe UI Symbol" Foreground="{DynamicResource Accent}" Margin="0,0,10,0"/>
-                <TextBlock Text="{Binding Text}"/>
+                <TextBlock Style="{StaticResource Body}" Text="✦" FontFamily="Segoe UI Symbol" Foreground="{DynamicResource Accent}" Margin="0,0,10,0"/>
+                <TextBlock Style="{StaticResource Body}" Text="{Binding Text}"/>
             </DockPanel>
         </DataTemplate>
         <DataTemplate DataType="{x:Type local:NumberedItem}">
@@ -48,7 +53,7 @@
                     <TextBlock Text="{Binding Number}" Style="{StaticResource Detail}"
                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
-                <TextBlock Text="{Binding Text}" Margin="0,3"/>
+                <TextBlock Style="{StaticResource Body}" Text="{Binding Text}" Margin="0,3"/>
             </DockPanel>
         </DataTemplate>
         <DataTemplate DataType="{x:Type local:Place}">
@@ -58,9 +63,10 @@
                                 M7,10 A3,3 0 1 1 13,10 A3,3 0 1 1 7,10 Z"
                           Fill="{DynamicResource Accent}" VerticalAlignment="Top" Margin="0,1,13,0"/>
                     <StackPanel>
-                        <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding Address}" Margin="0,3,0,0"/>
-                        <TextBlock Text="{Binding Note}" Foreground="{DynamicResource Muted}"/>
+                        <TextBlock Style="{StaticResource Body}" Text="{Binding Name}" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource Body}" Text="{Binding Address}" Margin="0,3,0,0"/>
+                        <TextBlock Style="{StaticResource Body}" Text="{Binding Note}"
+                                   Foreground="{DynamicResource Muted}"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -72,8 +78,8 @@
                         <ColumnDefinition Width="2*"/>
                         <ColumnDefinition Width="3*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Day}" Margin="0,0,12,0"/>
-                    <TextBlock Grid.Column="1" Text="{Binding Time}" TextAlignment="Right"
+                    <TextBlock Style="{StaticResource Body}" Text="{Binding Day}" Margin="0,0,12,0"/>
+                    <TextBlock Style="{StaticResource Body}" Grid.Column="1" Text="{Binding Time}" TextAlignment="Right"
                                Foreground="{DynamicResource Accent}" FontWeight="SemiBold"/>
                 </Grid>
             </Border>
@@ -82,7 +88,7 @@
             <DockPanel Margin="0,0,0,6">
                 <Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}" Margin="11,8,21,0"
                          VerticalAlignment="Top"/>
-                <TextBlock Text="{Binding Text}"/>
+                <TextBlock Style="{StaticResource Body}" Text="{Binding Text}"/>
             </DockPanel>
         </DataTemplate>
     </UserControl.Resources>
@@ -92,8 +98,8 @@
                 <Image x:Name="Portrait" Width="112" Height="112" DockPanel.Dock="Right" Margin="12,0,0,0"
                        RenderOptions.BitmapScalingMode="HighQuality"/>
                 <StackPanel VerticalAlignment="Center" Margin="0,10">
-                    <TextBlock x:Name="Heading" FontWeight="SemiBold" FontSize="22"/>
-                    <TextBlock x:Name="Intro" FontSize="16" Margin="0,6,0,0"/>
+                    <TextBlock Style="{StaticResource Body}" x:Name="Heading" FontWeight="SemiBold" FontSize="22"/>
+                    <TextBlock Style="{StaticResource Body}" x:Name="Intro" FontSize="16" Margin="0,6,0,0"/>
                 </StackPanel>
             </DockPanel>
             <ItemsControl x:Name="Rows" Foreground="{DynamicResource Ink}" FontSize="15"/>

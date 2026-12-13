@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using SealBot.Answers;
 using Xunit;
@@ -27,17 +28,28 @@ public sealed class IllustratedCardTests
     [InlineData("Is the museum open on Christmas?", "json", "Hours", HOURS, "1 января · Выходной")]
     [InlineData("Как испечь рождественский пирог?", "recipe", "Recipe", RECIPE, "1. Заварить")]
     [InlineData("Recipe for two?", "json", "Recipe", RECIPE, "1. Заварить")]
-    public Task DisplaysAndCopiesCardAsync(string question, string tag, string portrait, string json, string expected) =>
+    [InlineData("Как отмыть окно?", "steps", "Steps", STEPS, "2. Вымыть пол")]
+    [InlineData("Step-by-step guide to folding a letter", "json", "Steps", STEPS, "2. Вымыть пол")]
+    public Task DisplaysAndCopiesCardAsync(string question, string tag, string portrait,
+        string json, string expected) =>
         AnswerViewTests.OnDesktop(() =>
         {
             const string source = "[Источник](https://example.org)";
             string answer = $"```{tag}\n{json}\n```\n\n{source}";
             var view = Assert.IsType<RichTextBox>(AnswerView.CreateForChat(answer, question, out var copy));
-            var card = Assert.IsType<IllustratedCard>(Assert.IsType<BlockUIContainer>(view.Document.Blocks.FirstBlock).Child);
+            var container = Assert.IsType<BlockUIContainer>(view.Document.Blocks.FirstBlock);
+            var card = Assert.IsType<IllustratedCard>(container.Child);
             card.Measure(new Size(330, double.PositiveInfinity));
             card.Arrange(new Rect(card.DesiredSize));
+            var labels = Labels(card.Rows).ToArray();
+            if (card.Rows.Items.Count > 0)
+            {
+                Assert.NotEmpty(labels);
+                Assert.All(labels, label => Assert.Equal(TextWrapping.Wrap, label.TextWrapping));
+            }
             Assert.True(card.Portrait.Source.Width > 0);
-            Assert.Contains(portrait + "Seal.png", Assert.IsType<BitmapImage>(card.Portrait.Source).UriSource.ToString());
+            var image = Assert.IsType<BitmapImage>(card.Portrait.Source);
+            Assert.Contains(portrait + "Seal.png", image.UriSource.ToString());
             Assert.Contains(expected, AutomationProperties.GetName(card));
             Assert.Equal(AutomationProperties.GetName(card) + "\n\n" + source, copy());
             Assert.IsType<Hyperlink>(Assert.IsType<Paragraph>(view.Document.Blocks.LastBlock).Inlines.FirstInline);
@@ -61,6 +73,8 @@ public sealed class IllustratedCardTests
     [InlineData("hours", """{"title":"T","schedule":[null]}""")]
     [InlineData("recipe", """{"title":"T","ingredients":[],"steps":["A"]}""")]
     [InlineData("recipe", """{"title":"T","ingredients":["A"],"steps":[null]}""")]
+    [InlineData("steps", """{"title":"T","steps":[""]}""")]
+    [InlineData("steps", """{"title":"T","steps":[null]}""")]
     public Task LeavesUnsupportedContentIntactAsync(string tag, string json) => AnswerViewTests.OnDesktop(() =>
     {
         string answer = $"```{tag}\n{json}\n```";
@@ -68,6 +82,36 @@ public sealed class IllustratedCardTests
         Assert.IsType<Paragraph>(view.Document.Blocks.FirstBlock);
         Assert.Equal(answer, copy());
     });
+
+    [Fact]
+    public Task CapsInstructionsAndPreservesBothHolidayCardsAsync() => AnswerViewTests.OnDesktop(() =>
+    {
+        var tooLong = System.Text.Json.JsonSerializer.Serialize(
+            new { title = "Guide", steps = new[] { new string('a', 241) } });
+        Assert.Null(AnswerWidget.Parse("steps", tooLong));
+        var answer = $"```newyear\n{NEWYEAR}\n```\n\n```christmas\n{CHRISTMAS}\n```";
+        var view = AnswerView.Create(answer, out var copy);
+        Assert.Equal(2, view.Document.Blocks.OfType<BlockUIContainer>().Count());
+        Assert.Contains("С Новым годом!", copy());
+        Assert.Contains("Season’s greetings!", copy());
+        Assert.DoesNotContain("```", copy());
+    });
+
+    private static IEnumerable<TextBlock> Labels(DependencyObject parent)
+    {
+        if (parent is TextBlock label)
+        {
+            yield return label;
+            yield break;
+        }
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            foreach (var child in Labels(VisualTreeHelper.GetChild(parent, i)))
+            {
+                yield return child;
+            }
+        }
+    }
 
     private const string NEWS = """
         {"title":"Local","stories":[{"date":"1 May","source":"Post","headline":"Park opens","summary":"Free entry."}]}
@@ -89,6 +133,9 @@ public sealed class IllustratedCardTests
         """;
     private const string RECIPE = """
         {"title":"Чай","info":"2 порции","ingredients":["Вода 500 мл","Чай"],"steps":["Заварить"]}
+        """;
+    private const string STEPS = """
+        {"title":"Уборка","steps":["Протереть полки","Вымыть пол"]}
         """;
     private const string GAMES = """
         {"title":"На двоих","games":[{"name":"Шахматы","info":"2 игрока","description":"Ставьте мат."}]}

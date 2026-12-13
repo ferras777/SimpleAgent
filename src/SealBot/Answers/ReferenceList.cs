@@ -8,8 +8,6 @@ internal sealed record ReferenceList(string Title, string[] Items)
     internal bool IsValid => AnswerWidget.IsLabel(Title) && Items is { Length: > 0 and <= MAX_ITEMS }
         && Items.All(AnswerWidget.IsLabel);
 
-    internal IEnumerable<NumberedItem> Rows => Items.Select((item, index) => new NumberedItem(index + 1, item));
-
     private const int MAX_ITEMS = 15;
 }
 
@@ -18,5 +16,8 @@ internal sealed record ReferenceList(string Title, string[] Items)
 /// <param name="Text">Content of the entry.</param>
 internal sealed record NumberedItem(int Number, string Text) : ICardRow
 {
+    internal static IEnumerable<NumberedItem> From(string[] items) =>
+        items.Select((item, index) => new NumberedItem(index + 1, item));
+
     public string CopyText => $"{Number}. {Text}";
 }

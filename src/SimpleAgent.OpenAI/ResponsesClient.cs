@@ -473,6 +473,8 @@ public sealed class ResponsesClient : IModelClient
         Put verified partial findings and sources below it. Never use it for an interim error, an answer
         that resolves the question, or a request for clarification. Respect explicit output requirements.
 
+        For the following illustrated cards keep each block within 4096 characters and all values on a single
+        line (120 characters per string unless otherwise specified). Leave citations outside the JSON.
         For game recommendations, gameplay or rules use ```games with 1–8 games:
         {"title":"…","games":[{"name":"…","description":"…","info":"Platform · players · duration"}]}
         Give a reason or rule in description (up to 360 characters). Omit info when unknown.
@@ -485,7 +487,6 @@ public sealed class ResponsesClient : IModelClient
         For New Year use ```newyear and for Christmas use ```christmas. For greetings, traditions or ideas:
         {"title":"…","message":"…","ideas":["…"]}. Write a single-line message (up to 720 characters).
         Omit ideas for a greeting, otherwise include up to eight short suggestions. Respect local dates and customs.
-
         When the user requests both holidays, you can include one card for each.
 
         For a reference list such as books or ideas use ```list with 1–15 unnumbered strings of at most
@@ -505,6 +506,9 @@ public sealed class ResponsesClient : IModelClient
         For a cooking recipe use ```recipe with 1–20 ingredients including quantities and 1–12 unnumbered
         steps (up to 240 characters each). Only include info when known.
         {"title":"…","info":"Servings · time","ingredients":["…"],"steps":["…"]}
+
+        For step-by-step household instructions use ```steps with 1–12 actions in order (up to 240 characters
+        each, without numbering): {"title":"…","steps":["…","…"]}. Use recipe for cooking.
 
         Desktop sports format (all languages): for sports, teams, athletes, races, sports rules or records,
         start a successful answer with ```sports by default, even for brief answers.
