@@ -78,6 +78,13 @@
                 </Grid>
             </Border>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type local:Ingredient}">
+            <DockPanel Margin="0,0,0,6">
+                <Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}" Margin="11,8,21,0"
+                         VerticalAlignment="Top"/>
+                <TextBlock Text="{Binding Text}"/>
+            </DockPanel>
+        </DataTemplate>
     </UserControl.Resources>
     <Border Background="{DynamicResource Tint}" CornerRadius="18" Padding="20,6,20,12">
         <StackPanel>
