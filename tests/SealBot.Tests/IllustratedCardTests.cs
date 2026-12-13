@@ -15,6 +15,10 @@ public sealed class IllustratedCardTests
     [InlineData("Board games?", "json", "Games", GAMES, "Шахматы")]
     [InlineData("Последние новости об играх", "news", "News", NEWS, "1 May · Post — Park opens")]
     [InlineData("Today's headlines?", "json", "News", NEWS, "1 May · Post — Park opens")]
+    [InlineData("Поздравь с Новым годом", "newyear", "NewYear", NEWYEAR, "✦ Испечь печенье")]
+    [InlineData("New Year's Eve ideas", "json", "NewYear", NEWYEAR, "✦ Испечь печенье")]
+    [InlineData("Что подарить на Рождество?", "christmas", "Christmas", CHRISTMAS, "Season’s greetings!")]
+    [InlineData("Christmas greetings", "json", "Christmas", CHRISTMAS, "Season’s greetings!")]
     public Task DisplaysAndCopiesCardAsync(string question, string tag, string portrait, string json, string expected) =>
         AnswerViewTests.OnDesktop(() =>
         {
@@ -39,6 +43,8 @@ public sealed class IllustratedCardTests
     [InlineData("games", """{"title":"Games","games":[{"name":"Go","description":""}]}""")]
     [InlineData("news", """{"title":"News","stories":[]}""")]
     [InlineData("news", """{"title":"News","stories":[{"date":"May","headline":"H","summary":"S"}]}""")]
+    [InlineData("newyear", """{"title":"Holiday","message":" "}""")]
+    [InlineData("christmas", """{"title":"X","message":"Hi","ideas":[null]}""")]
     public Task LeavesUnsupportedContentIntactAsync(string tag, string json) => AnswerViewTests.OnDesktop(() =>
     {
         string answer = $"```{tag}\n{json}\n```";
@@ -49,6 +55,12 @@ public sealed class IllustratedCardTests
 
     private const string NEWS = """
         {"title":"Local","stories":[{"date":"1 May","source":"Post","headline":"Park opens","summary":"Free entry."}]}
+        """;
+    private const string NEWYEAR = """
+        {"title":"Ура!","message":"С Новым годом!","ideas":["Испечь печенье"]}
+        """;
+    private const string CHRISTMAS = """
+        {"title":"Christmas","message":"Season’s greetings!"}
         """;
     private const string GAMES = """
         {"title":"На двоих","games":[{"name":"Шахматы","info":"2 игрока","description":"Ставьте мат."}]}

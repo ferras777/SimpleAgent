@@ -13,6 +13,10 @@ public sealed partial class RunTests
     [InlineData("Recommend a board game", "games")]
     [InlineData("Последние новости об играх", "news")]
     [InlineData("Today's headlines?", "news")]
+    [InlineData("Поздравь с Новым годом", "newyear")]
+    [InlineData("New Year's Eve ideas", "newyear")]
+    [InlineData("Что подарить на Рождество?", "christmas")]
+    [InlineData("Christmas greetings", "christmas")]
     [InlineData("Олимпийские игры", null)]
     [InlineData("Покажи игры только текстом", null)]
     public async Task SuggestsIllustratedCardsOnlyInDesktopChatAsync(string question, string? tag)

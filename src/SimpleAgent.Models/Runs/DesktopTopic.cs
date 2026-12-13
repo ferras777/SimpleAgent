@@ -14,7 +14,11 @@ public enum DesktopTopic
     /// <summary>Show game recommendations or rules with the gamer.</summary>
     Games,
     /// <summary>Show a dated digest with sources.</summary>
-    News
+    News,
+    /// <summary>Show a New Year greeting or celebration idea.</summary>
+    NewYear,
+    /// <summary>Show a Christmas greeting or tradition.</summary>
+    Christmas
 }
 
 /// <summary>Shares desktop presentation hints between the model request and the local renderer.</summary>
@@ -44,6 +48,16 @@ public static class DesktopTopics
             return DesktopTopic.Sports;
         }
 
+        if (_newyear.IsMatch(question))
+        {
+            return DesktopTopic.NewYear;
+        }
+
+        if (_christmas.IsMatch(question))
+        {
+            return DesktopTopic.Christmas;
+        }
+
         return _games.IsMatch(question) ? DesktopTopic.Games : DesktopTopic.Default;
     }
 
@@ -53,6 +67,10 @@ public static class DesktopTopics
 
     private static readonly Regex _news = new(
         @"\b(?:news|headlines|current affairs|новост(?:ь|и|ей|ям|ями|ях|н\w*)|что (?:нового|произошло) в мире)\b", OPTIONS);
+    private static readonly Regex _newyear = new(
+        @"\b(?:new year(?:['’]s)?|нов(?:ый|ым|ого|ому|ом) год(?:а|ом|у)?|новогодн\w*)\b", OPTIONS);
+    private static readonly Regex _christmas = new(
+        @"\b(?:christmas|xmas|рождеств\w*)\b", OPTIONS);
     private static readonly Regex _games = new(
         @"\b(?:games?|gaming|video ?games?|gameplay|board ?games?|chess|игр(?:[аыуе]|ой|ах|ами)?|" +
         @"играть|поиграть|видеоигр\w*|настолк\w*|геймпле\w*|шахмат\w*)\b", OPTIONS);
