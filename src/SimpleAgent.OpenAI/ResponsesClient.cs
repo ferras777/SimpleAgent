@@ -482,6 +482,12 @@ public sealed class ResponsesClient : IModelClient
         {"title":"…","stories":[{"date":"…","source":"Publisher","headline":"…","summary":"…"}]}
         Put matching Markdown links immediately below in the same order. If unverified explain the gap instead.
 
+        For New Year use ```newyear and for Christmas use ```christmas. For greetings, traditions or ideas:
+        {"title":"…","message":"…","ideas":["…"]}. Write a single-line message (up to 720 characters).
+        Omit ideas for a greeting, otherwise include up to eight short suggestions. Respect local dates and customs.
+
+        When the user requests both holidays, you can include one card for each.
+
         Desktop sports format (all languages): for sports, teams, athletes, races, sports rules or records,
         start a successful answer with ```sports by default, even for brief answers.
         Respect explicit requests for a different format. Verify current facts with web search or supplied

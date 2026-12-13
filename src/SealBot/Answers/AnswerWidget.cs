@@ -34,6 +34,10 @@ internal static class AnswerWidget
                     new IllustratedCard(DesktopTopic.Games, guide.Title, guide.Games),
                 "news" when Read<NewsDigest>(content) is { IsValid: true } digest =>
                     new IllustratedCard(DesktopTopic.News, digest.Title, digest.Stories),
+                "newyear" when Read<HolidayGreeting>(content) is { IsValid: true } greeting =>
+                    greeting.Create(DesktopTopic.NewYear),
+                "christmas" when Read<HolidayGreeting>(content) is { IsValid: true } greeting =>
+                    greeting.Create(DesktopTopic.Christmas),
                 "result" when Read<Calculation>(content) is { IsValid: true } result => new NumericCard(result),
                 "bars" when Read<Comparison>(content) is { IsValid: true } chart => new NumericCard(chart),
                 "unsolved" when Read<Unsolved>(content) is { IsValid: true } issue => new UnsolvedCard(issue),
