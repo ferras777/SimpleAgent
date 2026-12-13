@@ -24,7 +24,9 @@ public enum DesktopTopic
     /// <summary>Show one or more physical locations.</summary>
     Address,
     /// <summary>Show opening times, closures and exceptions for a specific place.</summary>
-    Hours
+    Hours,
+    /// <summary>Show a recipe with ingredients and preparation steps.</summary>
+    Recipe
 }
 
 /// <summary>Shares desktop presentation hints between the model request and the local renderer.</summary>
@@ -62,6 +64,11 @@ public static class DesktopTopics
         if (_address.IsMatch(question) && !_digitalAddress.IsMatch(question))
         {
             return DesktopTopic.Address;
+        }
+
+        if (_recipe.IsMatch(question))
+        {
+            return DesktopTopic.Recipe;
         }
 
         if (_newyear.IsMatch(question))
@@ -111,6 +118,9 @@ public static class DesktopTopics
         @"\b(?:(?:opening|business|working|store|office|holiday) hours|(?:when|what time) (?:does|do) .+ (?:open|close)|" +
         @"(?:is|are) .+ open|open (?:now|today|tomorrow)|часы работы|(?:график|режим|время) работы|" +
         @"(?:до|со) скольки|когда работ\w*|открыт[аоы]? ли|открывается|закрывается|во сколько (?:откр|закр)\w*)\b", OPTIONS);
+    private static readonly Regex _recipe = new(
+        @"\b(?:recipes?|how (?:to|do i) (?:cook|bake)|what (?:can i|to) cook|рецепт(?:ы|а|у|ом|ов)?|" +
+        @"(?:что|как) (?:можно )?(?:приготовить|готовить|испечь|сварить|запечь|пожарить))\b", OPTIONS);
     private static readonly Regex _games = new(
         @"\b(?:games?|gaming|video ?games?|gameplay|board ?games?|chess|игр(?:[аыуе]|ой|ах|ами)?|" +
         @"играть|поиграть|видеоигр\w*|настолк\w*|геймпле\w*|шахмат\w*)\b", OPTIONS);

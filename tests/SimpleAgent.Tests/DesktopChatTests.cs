@@ -28,6 +28,8 @@ public sealed partial class RunTests
     [InlineData("Адрес электронной почты", null)]
     [InlineData("Адрес и часы работы музея на Новый год", "hours")]
     [InlineData("Is the museum open on Christmas?", "hours")]
+    [InlineData("Как испечь рождественский пирог?", "recipe")]
+    [InlineData("Recipe for two?", "recipe")]
     [InlineData("Олимпийские игры", null)]
     [InlineData("Покажи игры только текстом", null)]
     public async Task SuggestsIllustratedCardsOnlyInDesktopChatAsync(string question, string? tag)

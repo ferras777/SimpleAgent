@@ -25,6 +25,8 @@ public sealed class IllustratedCardTests
     [InlineData("Street address of the library?", "json", "Address", ADDRESS, "Склад — ул. Мира, 1 · Со двора")]
     [InlineData("Адрес и часы работы музея на Новый год", "hours", "Hours", HOURS, "1 января · Выходной")]
     [InlineData("Is the museum open on Christmas?", "json", "Hours", HOURS, "1 января · Выходной")]
+    [InlineData("Как испечь рождественский пирог?", "recipe", "Recipe", RECIPE, "1. Заварить")]
+    [InlineData("Recipe for two?", "json", "Recipe", RECIPE, "1. Заварить")]
     public Task DisplaysAndCopiesCardAsync(string question, string tag, string portrait, string json, string expected) =>
         AnswerViewTests.OnDesktop(() =>
         {
@@ -57,6 +59,8 @@ public sealed class IllustratedCardTests
     [InlineData("address", """{"title":"T","places":[null]}""")]
     [InlineData("hours", """{"title":"T","schedule":[{"day":"Mon"}]}""")]
     [InlineData("hours", """{"title":"T","schedule":[null]}""")]
+    [InlineData("recipe", """{"title":"T","ingredients":[],"steps":["A"]}""")]
+    [InlineData("recipe", """{"title":"T","ingredients":["A"],"steps":[null]}""")]
     public Task LeavesUnsupportedContentIntactAsync(string tag, string json) => AnswerViewTests.OnDesktop(() =>
     {
         string answer = $"```{tag}\n{json}\n```";
@@ -82,6 +86,9 @@ public sealed class IllustratedCardTests
         """;
     private const string HOURS = """
         {"title":"Музей","address":"ул. Мира, 1","schedule":[{"day":"1 января","time":"Выходной"}]}
+        """;
+    private const string RECIPE = """
+        {"title":"Чай","info":"2 порции","ingredients":["Вода 500 мл","Чай"],"steps":["Заварить"]}
         """;
     private const string GAMES = """
         {"title":"На двоих","games":[{"name":"Шахматы","info":"2 игрока","description":"Ставьте мат."}]}

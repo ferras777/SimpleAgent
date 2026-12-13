@@ -44,6 +44,8 @@ internal static class AnswerWidget
                     new IllustratedCard(DesktopTopic.Address, directory.Title, directory.Places),
                 "hours" when Read<OpeningHours>(content) is { IsValid: true } hours =>
                     new IllustratedCard(DesktopTopic.Hours, hours.Title, hours.Schedule, hours.Address),
+                "recipe" when Read<Recipe>(content) is { IsValid: true } recipe =>
+                    new IllustratedCard(DesktopTopic.Recipe, recipe.Title, recipe.Rows, recipe.Info),
                 "result" when Read<Calculation>(content) is { IsValid: true } result => new NumericCard(result),
                 "bars" when Read<Comparison>(content) is { IsValid: true } chart => new NumericCard(chart),
                 "unsolved" when Read<Unsolved>(content) is { IsValid: true } issue => new UnsolvedCard(issue),

@@ -502,6 +502,10 @@ public sealed class ResponsesClient : IModelClient
         and closed days. Omit unknown address. Never infer open now without local time and verified exceptions.
         Ask for missing location details when needed. Cite sources below.
 
+        For a cooking recipe use ```recipe with 1–20 ingredients including quantities and 1–12 unnumbered
+        steps (up to 240 characters each). Only include info when known.
+        {"title":"…","info":"Servings · time","ingredients":["…"],"steps":["…"]}
+
         Desktop sports format (all languages): for sports, teams, athletes, races, sports rules or records,
         start a successful answer with ```sports by default, even for brief answers.
         Respect explicit requests for a different format. Verify current facts with web search or supplied
