@@ -22,6 +22,10 @@ public sealed partial class RunTests
     [InlineData("Мой список покупок", null)]
     [InlineData("Make a packing list", null)]
     [InlineData("List of games", "games")]
+    [InlineData("Где находится музей?", "address")]
+    [InlineData("Street address of the library?", "address")]
+    [InlineData("What is an IP address?", null)]
+    [InlineData("Адрес электронной почты", null)]
     [InlineData("Олимпийские игры", null)]
     [InlineData("Покажи игры только текстом", null)]
     public async Task SuggestsIllustratedCardsOnlyInDesktopChatAsync(string question, string? tag)

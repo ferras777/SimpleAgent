@@ -51,6 +51,20 @@
                 <TextBlock Text="{Binding Text}" Margin="0,3"/>
             </DockPanel>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type local:Place}">
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <Path Data="M10,23 C7,19 1,13 1,10 A9,9 0 1 1 19,10 C19,13 13,19 10,23 Z
+                                M7,10 A3,3 0 1 1 13,10 A3,3 0 1 1 7,10 Z"
+                          Fill="{DynamicResource Accent}" VerticalAlignment="Top" Margin="0,1,13,0"/>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Address}" Margin="0,3,0,0"/>
+                        <TextBlock Text="{Binding Note}" Foreground="{DynamicResource Muted}"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
     </UserControl.Resources>
     <Border Background="{DynamicResource Tint}" CornerRadius="18" Padding="20,6,20,12">
         <StackPanel>
