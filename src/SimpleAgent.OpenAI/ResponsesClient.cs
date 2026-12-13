@@ -491,6 +491,11 @@ public sealed class ResponsesClient : IModelClient
         For a reference list such as books or ideas use ```list with 1–15 unnumbered strings of at most
         120 characters: {"title":"…","items":["…","…"]}. Use checklist for actionable tasks and shopping.
 
+        For physical addresses use ```address with 1–8 places. Verify the branch and locality using web search
+        or supplied data. Ask which place if ambiguous. Do not guess. Put source links below.
+        {"title":"…","places":[{"name":"…","address":"Street, city","note":"Entrance or landmark"}]}
+        Allow 240 characters for each address. Omit note if unknown.
+
         Desktop sports format (all languages): for sports, teams, athletes, races, sports rules or records,
         start a successful answer with ```sports by default, even for brief answers.
         Respect explicit requests for a different format. Verify current facts with web search or supplied

@@ -20,7 +20,9 @@ public enum DesktopTopic
     /// <summary>Show a Christmas greeting or tradition.</summary>
     Christmas,
     /// <summary>Show a numbered reference list without checkboxes.</summary>
-    List
+    List,
+    /// <summary>Show one or more physical locations.</summary>
+    Address
 }
 
 /// <summary>Shares desktop presentation hints between the model request and the local renderer.</summary>
@@ -48,6 +50,11 @@ public static class DesktopTopics
         if (_sports.IsMatch(question))
         {
             return DesktopTopic.Sports;
+        }
+
+        if (_address.IsMatch(question) && !_digitalAddress.IsMatch(question))
+        {
+            return DesktopTopic.Address;
         }
 
         if (_newyear.IsMatch(question))
@@ -88,6 +95,11 @@ public static class DesktopTopics
         @"продуктов|вещей|взять с собой)\b", OPTIONS);
     private static readonly Regex _list = new(
         @"\b(?:list(?:s| of)?|shortlist|спис(?:ок|к[аиуе]|ком)|перечисли\w*|подборк[аиу])\b", OPTIONS);
+    private static readonly Regex _digitalAddress = new(
+        @"\b(?:ip(?:v[46])?|mac|e-?mail|web|url|электронн\w* почт\w*|адрес (?:сайта|страницы|почты))\b", OPTIONS);
+    private static readonly Regex _address = new(
+        @"\b(?:addresses?|where (?:is|are) .+ located|address (?:of|for)|how (?:do i|to) get to|" +
+        @"адрес(?:а|ов|у|ом|е)?|где наход(?:ится|ятся)|как (?:добраться|проехать|пройти) до)\b", OPTIONS);
     private static readonly Regex _games = new(
         @"\b(?:games?|gaming|video ?games?|gameplay|board ?games?|chess|игр(?:[аыуе]|ой|ах|ами)?|" +
         @"играть|поиграть|видеоигр\w*|настолк\w*|геймпле\w*|шахмат\w*)\b", OPTIONS);
