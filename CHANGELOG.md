@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.49.7** [defers the visor animation and MCP panel](docs/startup-performance.md) until first use.
+
 **v0.49.6** [checks chat lifetimes](docs/session-memory-lifecycle.md) and drains the active request before closing
 the session even when cancellation callbacks fail.
 

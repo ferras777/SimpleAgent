@@ -19,21 +19,26 @@ internal static class Program
             return 0;
         }
 
-        if (args is not [string scenario] || scenario is not ("plain" or "markdown" or "checklist" or "trace" or "lifecycle" or "scroll"))
+        if (args is not [string scenario] ||
+            scenario is not ("plain" or "markdown" or "checklist" or "trace" or "lifecycle" or "startup" or "scroll"))
         {
-            Console.Error.WriteLine("Choose plain, markdown, checklist, trace, lifecycle, scroll or topics.");
+            Console.Error.WriteLine("Choose plain, markdown, checklist, trace, lifecycle, startup, scroll or topics.");
             return 1;
         }
 
         var started = process.StartTime.ToUniversalTime();
+        long start = Stopwatch.GetTimestamp();
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.InitializeComponent();
+        long initialized = Stopwatch.GetTimestamp();
         var model = new ConversationViewModel(feedback => new ChatSession(feedback), app,
             new DispatcherSynchronizationContext(app.Dispatcher));
+        long composed = Stopwatch.GetTimestamp();
         var window = new MainWindow(model)
         {
             ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual
         };
+        long constructed = Stopwatch.GetTimestamp();
         window.Left = SystemParameters.VirtualScreenLeft - window.Width - 1;
         window.Top = SystemParameters.VirtualScreenTop;
         int exitCode = 1;
@@ -53,6 +58,23 @@ internal static class Program
                 if (app.Windows.Count != 1 || app.MainWindow != window || app.IsDark)
                 {
                     throw new InvalidOperationException("Expected only the offscreen window with the default theme.");
+                }
+                if (scenario == "startup")
+                {
+                    long rendered = Stopwatch.GetTimestamp();
+                    var sample = new
+                    {
+                        StartupMs = startupMs,
+                        ResourcesMs = Stopwatch.GetElapsedTime(start, initialized).TotalMilliseconds,
+                        ModelMs = Stopwatch.GetElapsedTime(initialized, composed).TotalMilliseconds,
+                        WindowMs = Stopwatch.GetElapsedTime(composed, constructed).TotalMilliseconds,
+                        ShowMs = Stopwatch.GetElapsedTime(constructed, rendered).TotalMilliseconds,
+                        AllocatedBytes = GC.GetAllocatedBytesForCurrentThread()
+                    };
+                    await StartupAudit.VerifyConnectionsAsync(window, model);
+                    Console.WriteLine(JsonSerializer.Serialize(sample));
+                    exitCode = 0;
+                    return;
                 }
                 var audit = new TranscriptAudit(window, model, process);
                 object result = scenario switch
