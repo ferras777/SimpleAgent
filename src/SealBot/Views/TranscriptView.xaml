@@ -35,8 +35,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </Border>
-                <TextBox Text="{Binding Trace, Mode=OneWay}" TextChanged="FollowTrace"
-                         Visibility="{Binding ShowTrace, Converter={StaticResource Visible}}"
+                <local:TraceBox Visibility="{Binding ShowTrace, Converter={StaticResource Visible}}"
                          FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" IsReadOnly="True"
                          IsUndoEnabled="False" Padding="12" BorderThickness="0" MaxHeight="360"
                          VerticalScrollBarVisibility="Auto" Background="{DynamicResource Tint}"
