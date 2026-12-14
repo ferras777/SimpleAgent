@@ -3,7 +3,7 @@ using Spectre.Console;
 namespace SimpleAgent.Terminal;
 
 /// <summary>Draws the same visible events for live sessions and offline recordings.</summary>
-internal sealed class TraceDisplay
+internal sealed class TraceDisplay : ITracePlayback
 {
     /// <summary>Connects trace rendering to the selected terminal.</summary>
     /// <param name="console">The configured terminal output.</param>
@@ -13,7 +13,8 @@ internal sealed class TraceDisplay
         _console = console;
     }
 
-    internal async Task ReplayAsync(string path, CancellationToken token)
+    /// <inheritdoc/>
+    public async Task ReplayAsync(string path, CancellationToken token)
     {
         var entries = TraceRecording.Read(path);
         long last = 0;

@@ -1,0 +1,177 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.EnvironmentVariables;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using SimpleAgent.Abstractions;
+using SimpleAgent.Logic;
+using SimpleAgent.Mcp;
+using SimpleAgent.OpenAI;
+using SimpleAgent.Tools;
+
+using Microsoft.Extensions.Options;
+using SimpleAgent.Models.Documents;
+
+namespace SimpleAgent.Hosting;
+
+/// <summary>Registers the common agent services independently of the caller's user interface.</summary>
+public static class AgentHost
+{
+    /// <summary>Registers shared adapters while the caller selects output and transport.</summary>
+    /// <param name="builder">The host being composed.</param>
+    /// <param name="demo">Whether to use offline settings.</param>
+    /// <param name="web">Whether external document reads are allowed.</param>
+    /// <param name="mcpPath">An optional path to the MCP settings.</param>
+    /// <param name="transport">Creates the handler owned by this host.</param>
+    public static void Register(HostApplicationBuilder builder, bool demo, bool web, string? mcpPath,
+        Func<HttpMessageHandler> transport)
+    {
+        var section = builder.Configuration.GetSection(SECTION);
+        var apiKey = builder.Configuration[API_KEY_VARIABLE];
+        builder.Services.AddOptions<OpenAiOptions>()
+            .Bind(section)
+            .PostConfigure(o => o.ApiKey = demo ? "offline" : apiKey ?? string.Empty)
+            .Validate(o => !string.IsNullOrWhiteSpace(o.ApiKey), "Set OPENAI_API_KEY to run a live task.")
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Model), "SimpleAgent__Model must contain a model ID.")
+            .Validate(o => !string.IsNullOrWhiteSpace(o.TranscriptionModel),
+                "SimpleAgent__TranscriptionModel must contain a model ID.")
+            .Validate(o => o.TimeoutSeconds is >= 1 and <= OpenAiOptions.MAX_TIMEOUT_SECONDS,
+                $"SimpleAgent__TimeoutSeconds must be between 1 and {OpenAiOptions.MAX_TIMEOUT_SECONDS}.")
+            .ValidateOnStart();
+
+        builder.Services.AddOptions<RunOptions>()
+            .Bind(section)
+            .Validate(o => o.IsValid, $"SimpleAgent__MaxTurns must be between 1 and {RunOptions.MAX_TURNS}.")
+            .ValidateOnStart();
+
+        if (mcpPath is not null)
+        {
+            RegisterMcp(builder, mcpPath);
+        }
+
+        builder.Logging.AddDebug();
+        builder.Services.AddSingleton<IModelConnection>(_ => new ModelConnection(transport()));
+        builder.Services.AddSingleton<IModelClient>(sp => new ResponsesClient(
+            sp.GetRequiredService<IModelConnection>().Http, sp.GetRequiredService<IOptions<OpenAiOptions>>(),
+            sp.GetRequiredService<IResponseProgress>()));
+        builder.Services.AddSingleton<IWebReader>(_ => new WebDocumentReader());
+        builder.Services.AddSingleton<IOcrReader>(sp => new OcrReader(() => new TesseractOCR.Engine(
+            Path.Combine(AppContext.BaseDirectory, "tessdata"), TesseractOCR.Enums.Language.English,
+            TesseractOCR.Enums.EngineMode.LstmOnly, logger: sp.GetRequiredService<ILogger<OcrReader>>())));
+        builder.Services.AddSingleton<IArchiveMemberReader, ArchiveReader>();
+        builder.Services.AddSingleton<IEntityReader>(_ => new WikidataReader());
+        builder.Services.AddSingleton<IWorksheetQueryReader, SqliteWorksheetReader>();
+        builder.Services.AddSingleton<ILocalTools>(sp =>
+        {
+            var reader = web && !demo ? sp.GetRequiredService<IWebReader>() : null;
+            var transcription = new TranscriptionClient(sp.GetRequiredService<IModelConnection>().Http,
+                sp.GetRequiredService<IOptions<OpenAiOptions>>(), sp.GetRequiredService<IResponseProgress>());
+            return new Toolbox(transcription, sp.GetService<IReportWriter>(), reader, reader,
+                sp.GetRequiredService<IOcrReader>(), sp.GetRequiredService<IArchiveMemberReader>(),
+                sp.GetRequiredService<IWorksheetQueryReader>(),
+                reader is null ? null : sp.GetRequiredService<IEntityReader>());
+        });
+        builder.Services.AddSingleton<IAgentRunner, AgentRunner>();
+    }
+
+    /// <summary>Builds a host for a desktop conversation with a single progress sink.</summary>
+    /// <param name="observer">Receives lifecycle notifications.</param>
+    /// <param name="progress">Receives provider events.</param>
+    public static IHost Desktop(IRunObserver observer, IResponseProgress progress)
+    {
+        var builder = CreateBuilder();
+        Register(builder, false, true, null, () => new HttpClientHandler { AllowAutoRedirect = false });
+        builder.Services.AddSingleton(observer);
+        builder.Services.AddSingleton(progress);
+        return builder.Build();
+    }
+
+    /// <summary>Reads and validates a new MCP connection independently of model credentials.</summary>
+    /// <param name="path">Path to the selected MCP settings.</param>
+    /// <param name="token">Cancels discovery.</param>
+    public static async Task<IMcpSession> ConnectAsync(string path, CancellationToken token)
+    {
+        var builder = CreateBuilder();
+        RegisterMcp(builder, path);
+        using var host = builder.Build();
+        return await ConnectAsync(host.Services, token);
+    }
+
+    /// <summary>Opens the configured servers for this invocation.</summary>
+    /// <param name="services">The configured host services.</param>
+    /// <param name="token">Cancels discovery.</param>
+    public static async Task<IMcpSession> ConnectAsync(IServiceProvider services, CancellationToken token) =>
+        await McpToolSession.OpenAsync(services.GetRequiredService<IOptions<McpOptions>>(), token);
+
+    /// <summary>Loads one bounded local attachment.</summary>
+    /// <param name="path">Path selected by the user.</param>
+    /// <param name="token">Cancels local reads.</param>
+    public static Task<Attachment> LoadAttachmentAsync(string path, CancellationToken token) =>
+        AttachmentReader.LoadAsync(path, token);
+
+    private static HostApplicationBuilder CreateBuilder()
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        builder.Configuration.Sources.Add(new EnvironmentVariablesConfigurationSource());
+        return builder;
+    }
+
+    private static void RegisterMcp(HostApplicationBuilder builder, string configPath)
+    {
+        var mcp = ReadMcpOptions(configPath);
+        builder.Services.AddOptions<McpOptions>()
+            .Configure(options => options.Servers = mcp.Servers?.ToDictionary(entry => entry.Key, entry =>
+                entry.Value is { } server ? server with
+                {
+                    Env = ExpandMcpVariables(server.Env, builder.Configuration),
+                    Headers = ExpandMcpVariables(server.Headers, builder.Configuration)
+                } : null))
+            .Validate(options => options.Servers is not null,
+                "The MCP config must contain a 'mcpServers' object.")
+            .Validate(options => options.Servers?.All(server => !string.IsNullOrWhiteSpace(server.Key)
+                && server.Value is { IsValid: true }) == true,
+                "Each MCP server must specify either a command with optional args and env, " +
+                "or an HTTPS/loopback HTTP URL with optional headers.")
+            .ValidateOnStart();
+    }
+
+    private static McpOptions ReadMcpOptions(string path)
+    {
+        try
+        {
+            using var file = File.OpenRead(path);
+            return JsonSerializer.Deserialize<McpOptions>(file, _mcpJson)
+                ?? throw new JsonException();
+        }
+        catch (JsonException)
+        {
+            throw new ArgumentException("The MCP config must be valid JSON with recognized MCP settings.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            throw new ArgumentException("The MCP config file could not be opened.");
+        }
+    }
+
+    private static Dictionary<string, string?>? ExpandMcpVariables(Dictionary<string, string?>? values,
+        IConfiguration settings) => values?.ToDictionary(entry => entry.Key, entry =>
+            entry.Value is { } template ? _mcpVariable.Replace(template, match =>
+            {
+                string name = match.Groups["name"].Value;
+                return settings[name]
+                    ?? throw new ArgumentException($"Set environment variable '{name}' referenced by the MCP config.");
+            }) : null);
+
+    private const string SECTION = "SimpleAgent";
+    private const string API_KEY_VARIABLE = "OPENAI_API_KEY";
+    private static readonly JsonSerializerOptions _mcpJson = new(JsonSerializerDefaults.Web)
+    {
+        AllowDuplicateProperties = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+    };
+    private static readonly Regex _mcpVariable = new(@"\$\{(?<name>[A-Za-z_][A-Za-z0-9_]*)\}",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+}

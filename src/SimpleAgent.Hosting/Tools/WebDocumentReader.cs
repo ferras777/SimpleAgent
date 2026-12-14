@@ -6,7 +6,7 @@ using SimpleAgent.Models.Documents;
 namespace SimpleAgent.Tools;
 
 /// <summary>Streams public PDF and spreadsheet downloads into the existing bounded attachment readers.</summary>
-internal sealed class WebDocumentReader : IWebDocumentReader, IWebPageReader, IDisposable
+internal sealed class WebDocumentReader : IWebReader, IDisposable
 {
     internal WebDocumentReader() : this(new SocketsHttpHandler
     {

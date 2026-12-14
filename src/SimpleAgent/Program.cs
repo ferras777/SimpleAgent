@@ -55,23 +55,22 @@ internal static class Program
             {
                 if (command.ReplayPath is { } path)
                 {
-                    var display = host.Services.GetRequiredService<TraceDisplay>();
+                    var display = host.Services.GetRequiredService<ITracePlayback>();
                     await display.ReplayAsync(path, lifetime.ApplicationStopping);
                 }
                 else
                 {
-                    var session = host.Services.GetRequiredService<ConsoleSession>();
+                    var session = host.Services.GetRequiredService<ITaskSession>();
                     if (command.Evaluation is not null)
                     {
-                        await GaiaEvaluation.RunAsync(command, session, host.Services.GetService<EvaluationObserver>(),
+                        await GaiaEvaluation.RunAsync(command, session, host.Services.GetService<IEvaluationObserver>(),
                             lifetime.ApplicationStopping);
                     }
                     else
                     {
                         var token = lifetime.ApplicationStopping;
                         await using var tools = command.McpConfigPath is null ? null
-                            : await McpToolSession.OpenAsync(
-                                host.Services.GetRequiredService<IOptions<McpOptions>>(), token);
+                            : await AgentHost.ConnectAsync(host.Services, token);
                         await session.RunAsync(command, token, tools);
                     }
                 }

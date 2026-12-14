@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="ModelContextProtocol.Core" />
+    <ProjectReference Include="../SimpleAgent.Abstractions/SimpleAgent.Abstractions.csproj" />
+    <ProjectReference Include="../SimpleAgent.Logic/SimpleAgent.Logic.csproj" />
+    <ProjectReference Include="../SimpleAgent.OpenAI/SimpleAgent.OpenAI.csproj" />
+    <ProjectReference Include="../SimpleAgent.Models/SimpleAgent.Models.csproj" />
+    <PackageReference Include="Microsoft.Playwright" />
+    <EmbeddedResource Include="Tools/Interactive/page-evidence.js" LogicalName="SimpleAgent.Tools.Interactive.page-evidence.js" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
+    <PackageReference Include="AngleSharp" />
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <PackageReference Include="ExcelDataReader" />
+    <PackageReference Include="NAudio.Core" />
+    <PackageReference Include="NLayer" />
+    <PackageReference Include="PDFtoImage" />
+    <PackageReference Include="TesseractOCR" />
+    <PackageReference Include="Tesseract.Data.English" GeneratePathProperty="true" ExcludeAssets="all" />
+    <None Include="$(PkgTesseract_Data_English)/build/tessdata/eng.traineddata" Link="tessdata/eng.traineddata"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <PackageReference Include="PdfPig" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <InternalsVisibleTo Include="SimpleAgent.Tests" />
+  </ItemGroup>
+</Project>

@@ -13,7 +13,7 @@ using SimpleAgent.Models.Turns;
 namespace SimpleAgent.Mcp;
 
 /// <summary>Discovers and calls MCP tools over connections that live for one agent run.</summary>
-internal sealed class McpToolSession : IExternalTools, IAsyncDisposable
+internal sealed class McpToolSession : IMcpSession
 {
     private McpToolSession() { }
 
@@ -41,7 +41,8 @@ internal sealed class McpToolSession : IExternalTools, IAsyncDisposable
     /// <inheritdoc />
     public IReadOnlyList<ExternalToolDefinition> Definitions => _definitions;
 
-    internal IReadOnlyDictionary<string, string[]> ConnectedServers => _servers;
+    /// <inheritdoc/>
+    public IReadOnlyDictionary<string, string[]> ConnectedServers => _servers;
 
     /// <inheritdoc />
     public async Task<ToolExecution> ExecuteAsync(FunctionCall call, CancellationToken token)
