@@ -1,10 +1,12 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace SealBot;
 
 /// <summary>Starts the single-window SealBot chat.</summary>
-internal partial class App : Application
+internal partial class App : Application, IDesktopActions
 {
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -20,9 +22,32 @@ internal partial class App : Application
             // The default palette also works with a read-only profile.
         }
         base.OnStartup(e);
+        var conversation = new ConversationViewModel(feedback => new ChatSession(feedback), this,
+            new DispatcherSynchronizationContext(Dispatcher));
+        MainWindow = new MainWindow(conversation);
+        MainWindow.Show();
     }
 
-    internal void ToggleTheme()
+    /// <inheritdoc/>
+    public string[] PickFiles()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Attach files", Multiselect = true,
+            Filter = "Supported files|*.txt;*.md;*.csv;*.xlsx;*.json;*.pdf;*.docx;*.zip;*.png;*.jpg;*.jpeg;*.mp3;*.wav"
+        };
+        return dialog.ShowDialog(MainWindow) == true ? dialog.FileNames : [];
+    }
+
+    /// <inheritdoc/>
+    public string? PickConfiguration()
+    {
+        var dialog = new OpenFileDialog { Title = "Connect to MCP", Filter = "MCP configuration|*.json" };
+        return dialog.ShowDialog(MainWindow) == true ? dialog.FileName : null;
+    }
+
+    /// <inheritdoc/>
+    public void ToggleTheme()
     {
         ApplyTheme(!IsDark);
         try
@@ -46,7 +71,7 @@ internal partial class App : Application
         IsDark = dark;
     }
 
-    internal bool IsDark { get; private set; }
+    public bool IsDark { get; private set; }
     private const string DARK_THEME = "dark";
     private const string LIGHT_THEME = "light";
     private static readonly string _preference = Path.Combine(

@@ -7,7 +7,7 @@ public sealed class ConversationViewModelTests
     [Fact]
     public async Task OnlyOneNonBlankReplyCompletesThePendingQuestionAsync()
     {
-        var model = new ConversationViewModel();
+        var model = new ConversationState();
         var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         model.Begin();
         model.RequestReply(pending);
@@ -24,7 +24,7 @@ public sealed class ConversationViewModelTests
     [Fact]
     public void StoppingPreventsASecondRunAndLateRepliesUntilCompletion()
     {
-        var model = new ConversationViewModel();
+        var model = new ConversationState();
         model.PrepareConnection();
         var token = model.Begin();
         Assert.True(model.Connecting);
@@ -43,7 +43,7 @@ public sealed class ConversationViewModelTests
     [Fact]
     public void AttachmentsKeepTheirOrderAndIgnoreDuplicateWindowsPaths()
     {
-        var model = new ConversationViewModel();
+        var model = new ConversationState();
         model.Attach(["a.txt", "B.pdf", "A.txt"]);
         model.Attach(["b.pdf", "c.csv"]);
         Assert.Equal(["a.txt", "B.pdf", "c.csv"], model.Paths);

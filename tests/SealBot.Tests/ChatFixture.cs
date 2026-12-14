@@ -1,0 +1,59 @@
+namespace SealBot.Tests;
+
+internal sealed class ChatFixture : IChatSession
+{
+    internal ConversationViewModel CreateModel(DesktopFixture desktop) => new(feedback =>
+    {
+        Feedback = feedback;
+        return this;
+    }, desktop, new SynchronizationContext());
+
+    public void ResetConversation() => Resets++;
+
+    public Task ConnectAsync(string path, CancellationToken token)
+    {
+        if (path == "invalid.json")
+        {
+            throw new InvalidOperationException("Bad configuration");
+        }
+        Servers = new Dictionary<string, string[]> { ["Research"] = ["read", "list"] };
+        return Task.CompletedTask;
+    }
+
+    public async Task<string> SendAsync(string text, string[] paths, CancellationToken token)
+    {
+        Requests.Add((text, paths));
+        Feedback.Report("Model", "Thinking", "Turn 1");
+        if (Clarify)
+        {
+            var reply = Feedback.AskAsync("Which day?", token);
+            Asked.TrySetResult();
+            try
+            {
+                return await reply;
+            }
+            finally
+            {
+                Ended = true;
+            }
+        }
+        return "Done";
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Disposals++;
+        DisposedAfterReply = Ended;
+        return ValueTask.CompletedTask;
+    }
+
+    public IReadOnlyDictionary<string, string[]>? Servers { get; private set; }
+    internal IChatFeedback Feedback { get; private set; } = null!;
+    internal List<(string Text, string[] Files)> Requests { get; } = [];
+    internal bool Clarify { get; init; }
+    internal TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal bool Ended { get; private set; }
+    internal bool DisposedAfterReply { get; private set; }
+    internal int Disposals { get; private set; }
+    internal int Resets { get; private set; }
+}

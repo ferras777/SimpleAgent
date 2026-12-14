@@ -19,11 +19,7 @@ namespace SealBot;
 internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgress, IResponseDiagnostics,
     IUserClarification
 {
-    internal ChatSession(Action<string, string?, string> report, Func<string, CancellationToken, Task<string>> ask)
-    {
-        _report = report;
-        _ask = ask;
-    }
+    internal ChatSession(IChatFeedback feedback) => _feedback = feedback;
 
     public IReadOnlyDictionary<string, string[]>? Servers => _mcp?.ConnectedServers;
 
@@ -99,15 +95,15 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
             return ToolExecution.Failed(call, "Expected one short clarification question.");
         }
 
-        string reply = await _ask(question, token);
+        string reply = await _feedback.AskAsync(question, token);
         return ToolExecution.FromClarification(call, reply);
     }
 
     /// <inheritdoc/>
-    public void Detail(string name, string detail) => _report(name, detail, detail);
+    public void Detail(string name, string detail) => _feedback.Report(name, detail, detail);
 
     /// <inheritdoc/>
-    public void Trace(string name, string description) => _report(name, null, description);
+    public void Trace(string name, string description) => _feedback.Report(name, null, description);
 
     /// <inheritdoc/>
     public void ModelStarted(int turn)
@@ -121,7 +117,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     {
         _usage.Include(response.Tokens);
         string summary = response.Calls.IsEmpty ? "Complete" : $"Tool calls: {response.Calls.Length}";
-        _report("Model response", summary, $"{response.Id.Value} · {_modelTimer.Elapsed.TotalMilliseconds:N0} ms\n" +
+        _feedback.Report("Model response", summary, $"{response.Id.Value} · {_modelTimer.Elapsed.TotalMilliseconds:N0} ms\n" +
             $"{summary} · {response.Sources.Length} citations\n" +
             $"Responses tokens this turn: {response.Tokens?.ToString("N0") ?? "unreported"} · " +
             $"run to date: {_usage.Tokens?.ToString("N0") ?? "unreported"}");
@@ -132,7 +128,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     {
         _toolTimer.Restart();
         bool external = _mcp?.Definitions.Any(tool => tool.Name == call.Name) == true;
-        _report(call.Name, Preview(call.Arguments), $"{(external ? "MCP" : "Local")} call {call.Id.Value}\n" +
+        _feedback.Report(call.Name, Preview(call.Arguments), $"{(external ? "MCP" : "Local")} call {call.Id.Value}\n" +
             $"Arguments\n{call.Arguments}");
     }
 
@@ -144,13 +140,13 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
         string status = result.Error is null ? "Completed" : "Failed";
         string image = result.Image is { } preview
             ? $"\nJPEG preview: {preview.Width} × {preview.Height} · {preview.Jpeg.Length:N0} bytes" : string.Empty;
-        _report(result.Call.Name, Preview(output), $"{status} · {result.Call.Id.Value} · " +
+        _feedback.Report(result.Call.Name, Preview(output), $"{status} · {result.Call.Id.Value} · " +
             $"{_toolTimer.Elapsed.TotalMilliseconds:N0} ms\n{output}{image}");
     }
 
     /// <inheritdoc/>
     public void CheckpointObserved(TaskCheckpoint checkpoint, int remainingTurns) =>
-        _report(checkpoint.Requirement, checkpoint.Evidence,
+        _feedback.Report(checkpoint.Requirement, checkpoint.Evidence,
             $"{(checkpoint.Verified ? "Verified" : "Retry")} · {remainingTurns} turns remaining\n" +
             $"Source: {checkpoint.Source}\n{checkpoint.Evidence}");
 
@@ -174,10 +170,9 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     }
 
     private const int MAX_PREVIEW_LENGTH = 600;
-    private readonly Action<string, string?, string> _report;
+    private readonly IChatFeedback _feedback;
     private readonly Stopwatch _modelTimer = new();
     private readonly Stopwatch _toolTimer = new();
-    private readonly Func<string, CancellationToken, Task<string>> _ask;
     private ResponseId? _previous;
     private RunUsage _usage = new();
     private IReadOnlyList<Attachment> _files = [];
