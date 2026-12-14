@@ -5,6 +5,44 @@ namespace SealBot.Tests;
 public sealed class TranscriptTests
 {
     [Fact]
+    public void AppendingVisibleEntriesNotifiesTheWindowOnlyWhenContentFirstAppears()
+    {
+        var transcript = new TranscriptViewModel();
+        var changes = new List<string?>();
+        transcript.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+
+        transcript.Detail("Model", null, "Trace only");
+        Assert.Empty(changes);
+        transcript.Detail("Model", "Reading", "First visible step");
+        Assert.True(transcript.HasContent);
+        transcript.Detail("Tool", "Done", "Last step");
+        transcript.Message("SealBot", "Done", MessageKind.Answer);
+        transcript.Message("You", "Again", MessageKind.User);
+        Assert.Equal(3, transcript.Entries.Count);
+        Assert.Equal([nameof(TranscriptViewModel.HasContent)], changes);
+
+        transcript.Clear();
+        Assert.False(transcript.HasContent);
+        Assert.Equal([nameof(TranscriptViewModel.HasContent), nameof(TranscriptViewModel.HasContent)], changes);
+    }
+
+    [Fact]
+    public void HiddenGroupsStayHiddenUntilTheModeChangesOrAMessageArrives()
+    {
+        var transcript = new TranscriptViewModel { AnswerMode = true };
+        transcript.Detail("Tool", "Done", "Result");
+        Assert.False(transcript.HasContent);
+        transcript.ActivityMode = true;
+        Assert.True(transcript.HasContent);
+        transcript.AnswerMode = true;
+        Assert.False(transcript.HasContent);
+        transcript.Message("SealBot", "Done", MessageKind.Answer);
+        Assert.True(transcript.HasContent);
+        transcript.TraceMode = true;
+        Assert.True(transcript.HasContent);
+    }
+
+    [Fact]
     public void TraceOnlyStepsDoNotHideWelcomeInActivityOrAnswerMode()
     {
         var transcript = new TranscriptViewModel();

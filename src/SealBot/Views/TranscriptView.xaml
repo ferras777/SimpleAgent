@@ -45,7 +45,7 @@
     </ItemsControl.Template>
     <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
-            <VirtualizingStackPanel/>
+            <local:TranscriptPanel/>
         </ItemsPanelTemplate>
     </ItemsControl.ItemsPanel>
 </ItemsControl>

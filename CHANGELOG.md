@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.49.1** [reduces layout passes when appending messages](docs/transcript-append-performance.md).
+SealBot targets the end before layout when following a conversation and skips redundant window notifications.
+
 **v0.49.0** [virtualizes the SealBot transcript](docs/transcript-virtualization.md) for long conversations.
 Scrolling back preserves selected message text and checklist progress. New messages follow the reader only
 at the bottom of the transcript.

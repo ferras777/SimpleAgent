@@ -14,7 +14,7 @@ internal partial class TranscriptView : ItemsControl
         base.OnItemsChanged(e);
         if (e.Action == NotifyCollectionChangedAction.Reset)
         {
-            _followTranscript = true;
+            FollowsEnd = true;
         }
     }
 
@@ -30,11 +30,11 @@ internal partial class TranscriptView : ItemsControl
         // Moving up can also change the estimated extent as older messages are measured.
         if (atEnd || e.VerticalChange < 0 || (e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0))
         {
-            _followTranscript = atEnd;
+            FollowsEnd = atEnd;
         }
-        else if (_followTranscript)
+        else if (FollowsEnd)
         {
-            scroll.ScrollToEnd();
+            scroll.ScrollToBottom();
         }
     }
 
@@ -46,6 +46,7 @@ internal partial class TranscriptView : ItemsControl
         }
     }
 
+    internal bool FollowsEnd { get; private set; } = true;
+
     private const double END_TOLERANCE = 1;
-    private bool _followTranscript = true;
 }
