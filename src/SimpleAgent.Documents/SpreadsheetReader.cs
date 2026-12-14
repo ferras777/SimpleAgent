@@ -9,8 +9,13 @@ using SimpleAgent.Models.Tables;
 namespace SimpleAgent.Tools;
 
 /// <summary>Decodes a bounded XLSX or UTF-8 CSV snapshot into local worksheet values.</summary>
-internal static class SpreadsheetReader
+internal sealed class SpreadsheetReader : IAttachmentFormat
 {
+    bool IAttachmentFormat.Supports(string extension) => extension is ".csv" or ".xlsx";
+
+    Task<Attachment> IAttachmentFormat.ReadAsync(Stream stream, string name, bool local, CancellationToken token) =>
+        LoadAsync(stream, name, name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase), token);
+
     static SpreadsheetReader()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);

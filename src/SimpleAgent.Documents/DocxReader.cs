@@ -9,8 +9,13 @@ using SimpleAgent.Models.Documents;
 namespace SimpleAgent.Tools;
 
 /// <summary>Reads the main Word document body locally and indexes paragraphs and table rows.</summary>
-internal static class DocxReader
+internal sealed class DocxReader : IAttachmentFormat
 {
+    bool IAttachmentFormat.Supports(string extension) => extension is ".docx";
+
+    Task<Attachment> IAttachmentFormat.ReadAsync(Stream stream, string name, bool local, CancellationToken token) =>
+        Task.FromResult(Load(stream, name, token));
+
     internal static Attachment Load(Stream file, string name, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

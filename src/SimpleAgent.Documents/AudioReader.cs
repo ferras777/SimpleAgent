@@ -5,9 +5,14 @@ using SimpleAgent.Models.Documents;
 namespace SimpleAgent.Tools;
 
 /// <summary>Decodes a selected WAV or MP3 locally and bounds the actual audio frames before upload.</summary>
-internal static class AudioReader
+internal sealed class AudioReader : IAttachmentFormat
 {
-    internal static Attachment Load(FileStream file, string name, bool mp3, CancellationToken token)
+    bool IAttachmentFormat.Supports(string extension) => extension is ".wav" or ".mp3";
+
+    Task<Attachment> IAttachmentFormat.ReadAsync(Stream stream, string name, bool local, CancellationToken token) =>
+        Task.FromResult(Load(stream, name, name.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase), token));
+
+    internal static Attachment Load(Stream file, string name, bool mp3, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (file.Length is 0 or > MAX_INPUT_BYTES)

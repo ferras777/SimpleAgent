@@ -28,7 +28,7 @@ public sealed class SearchRecoveryRunTests
             Complete("final", Message("25 December — Elena Morozova.")));
         var web = new DocumentHandler(_ => Body(
             "<title>Holiday calendar</title><p>2026-12-25 (Christmas Day)</p>"u8.ToArray(), "text/html"));
-        using var pages = new WebDocumentReader(web);
+        using var pages = new WebDocumentReader(new DownloadDecoder(), web);
         using var input = new StringReader(url);
         using var prompt = new StringWriter();
         using var session = new Session(responses, maxTurns: 5, pages: pages,

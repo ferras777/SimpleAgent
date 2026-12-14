@@ -14,7 +14,7 @@ public sealed class TableComparisonRunTests
     [Fact]
     public async Task ComparesLocalWorkbookAndRemoteCsvOnlyAfterHandleIsAdvertisedAsync()
     {
-        using var reader = new WebDocumentReader(new DocumentHandler(_ =>
+        using var reader = new WebDocumentReader(new DownloadDecoder(), new DocumentHandler(_ =>
             Body("Zone,Count\nMoor,200\nRidge,424"u8.ToArray(), "text/csv")));
         var left = new { document = "local", sheet = "FY2023", range = "A1:B9", key_column = "Region",
             value_column = "Units" };

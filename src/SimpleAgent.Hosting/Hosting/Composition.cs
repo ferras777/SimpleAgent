@@ -57,12 +57,11 @@ public static class AgentHost
         builder.Services.AddSingleton<IModelClient>(sp => new ResponsesClient(
             sp.GetRequiredService<IModelConnection>().Http, sp.GetRequiredService<IOptions<OpenAiOptions>>(),
             sp.GetRequiredService<IResponseProgress>()));
-        builder.Services.AddSingleton<IWebReader>(_ => new WebDocumentReader());
-        builder.Services.AddSingleton<IOcrReader>(sp => new OcrReader(() => new TesseractOCR.Engine(
-            Path.Combine(AppContext.BaseDirectory, "tessdata"), TesseractOCR.Enums.Language.English,
-            TesseractOCR.Enums.EngineMode.LstmOnly, logger: sp.GetRequiredService<ILogger<OcrReader>>())));
+        builder.Services.AddSingleton<IDownloadDecoder, DownloadDecoder>();
+        builder.Services.AddSingleton<IWebReader>(sp => WebAdapters.Reader(sp.GetRequiredService<IDownloadDecoder>()));
+        builder.Services.AddSingleton<IOcrReader>(OcrReader.Create);
         builder.Services.AddSingleton<IArchiveMemberReader, ArchiveReader>();
-        builder.Services.AddSingleton<IEntityReader>(_ => new WikidataReader());
+        builder.Services.AddSingleton<IEntityReader>(_ => WebAdapters.Entities());
         builder.Services.AddSingleton<IWorksheetQueryReader, SqliteWorksheetReader>();
         builder.Services.AddSingleton<ILocalTools>(sp =>
         {

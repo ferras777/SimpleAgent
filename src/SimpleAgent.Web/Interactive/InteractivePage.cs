@@ -7,7 +7,7 @@ namespace SimpleAgent.Tools;
 /// <summary>Operates named controls on one document and brokers its read-only network requests.</summary>
 internal sealed class InteractivePage : IAsyncDisposable
 {
-    private InteractivePage(IBrowserContext context, IPage page, WebDocumentReader transport, BrowserResource main,
+    private InteractivePage(IBrowserContext context, IPage page, IBrowserTransport transport, BrowserResource main,
         PageActionAllowance allowance)
     {
         _context = context;
@@ -17,7 +17,7 @@ internal sealed class InteractivePage : IAsyncDisposable
         _allowance = allowance;
     }
 
-    internal static async Task<InteractivePage> OpenAsync(IBrowser browser, WebDocumentReader transport,
+    internal static async Task<InteractivePage> OpenAsync(IBrowser browser, IBrowserTransport transport,
         BrowserResource main, PageActionAllowance allowance, CancellationToken token)
     {
         var context = await browser.NewContextAsync(new()
@@ -233,7 +233,7 @@ internal sealed class InteractivePage : IAsyncDisposable
     private static readonly Lazy<string> _evidenceScript = new(LoadEvidenceScript);
     private readonly IBrowserContext _context;
     private readonly IPage _page;
-    private readonly WebDocumentReader _transport;
+    private readonly IBrowserTransport _transport;
     private readonly BrowserResource _main;
     private readonly CancellationTokenSource _lifetime = new();
     private bool _mainServed;

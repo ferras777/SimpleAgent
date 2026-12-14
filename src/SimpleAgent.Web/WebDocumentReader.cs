@@ -6,19 +6,23 @@ using SimpleAgent.Models.Documents;
 namespace SimpleAgent.Tools;
 
 /// <summary>Streams public PDF and spreadsheet downloads into the existing bounded attachment readers.</summary>
-internal sealed class WebDocumentReader : IWebReader, IDisposable
+internal sealed class WebDocumentReader : IWebReader, IBrowserTransport, IDisposable
 {
-    internal WebDocumentReader() : this(new SocketsHttpHandler
+    internal WebDocumentReader(IDownloadDecoder decoder) : this(decoder, new SocketsHttpHandler
     {
         ConnectCallback = PublicHttps.ConnectAsync, AllowAutoRedirect = false, UseCookies = false, UseProxy = false
     }) { }
 
-    internal WebDocumentReader(HttpMessageHandler transport) => _http = new HttpClient(transport);
+    internal WebDocumentReader(IDownloadDecoder decoder, HttpMessageHandler transport)
+    {
+        _decoder = decoder;
+        _http = new HttpClient(transport);
+    }
 
     /// <inheritdoc/>
     public IInteractiveWebSession StartSession() => new InteractiveWebSession(this);
 
-    internal Task<BrowserResource> FetchResourceAsync(Uri url, CancellationToken token, Uri? origin = null) =>
+    Task<BrowserResource> IBrowserTransport.FetchResourceAsync(Uri url, CancellationToken token, Uri? origin) =>
         DownloadAsync(url, async (final, response, ct) =>
         {
             var content = response.Content;
@@ -86,15 +90,12 @@ internal sealed class WebDocumentReader : IWebReader, IDisposable
         throw new InvalidDataException("Too many document redirects.");
     }
 
-    private static async Task<WebDocument> ParseDocumentAsync(Uri requested, Uri final, HttpContent content,
+    private async Task<WebDocument> ParseDocumentAsync(Uri requested, Uri final, HttpContent content,
         CancellationToken token)
     {
         string name = DocumentName(requested, final, content.Headers);
-        string extension = Path.GetExtension(name).ToLowerInvariant();
-        int limit = extension == PDF ? PdfReader.MAX_BYTES : SpreadsheetReader.MAX_BYTES;
-        using var file = await ReadBodyAsync(content, limit, token);
-        var attachment = extension == PDF ? await PdfReader.LoadAsync(file, name, token) :
-            await SpreadsheetReader.LoadAsync(file, name, extension == CSV, token);
+        using var file = await ReadBodyAsync(content, _decoder.Limit(name), token);
+        var attachment = await _decoder.DecodeAsync(file, name, token);
         return new WebDocument(final, attachment);
     }
 
@@ -155,5 +156,6 @@ internal sealed class WebDocumentReader : IWebReader, IDisposable
     private const string CSV = ".csv";
     private const string XLSX = ".xlsx";
     private static readonly TimeSpan _downloadTimeout = TimeSpan.FromSeconds(20);
+    private readonly IDownloadDecoder _decoder;
     private readonly HttpClient _http;
 }

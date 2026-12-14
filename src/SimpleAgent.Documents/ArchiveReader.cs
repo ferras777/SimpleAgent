@@ -5,8 +5,13 @@ using SimpleAgent.Models.Documents;
 namespace SimpleAgent.Tools;
 
 /// <summary>Indexes local ZIP files and decodes selected entries in memory.</summary>
-internal sealed class ArchiveReader : IArchiveMemberReader
+public sealed class ArchiveReader : IArchiveMemberReader, IAttachmentFormat
 {
+    bool IAttachmentFormat.Supports(string extension) => extension is ".zip";
+
+    Task<Attachment> IAttachmentFormat.ReadAsync(Stream stream, string name, bool local, CancellationToken token) =>
+        LoadAsync(stream, name, token);
+
     internal static async Task<Attachment> LoadAsync(Stream stream, string name, CancellationToken token)
     {
         if (stream.Length is 0 or > ArchiveBundle.MAX_BYTES)
@@ -78,12 +83,6 @@ internal sealed class ArchiveReader : IArchiveMemberReader
         }
 
         using var data = new MemoryStream(bytes, writable: false);
-        return member.Extension switch
-        {
-            ".csv" or ".xlsx" => await SpreadsheetReader.LoadAsync(data, member.Path, member.Extension == ".csv", token),
-            ".pdf" => await PdfReader.LoadAsync(data, member.Path, token, allowLocalOcr: false),
-            ".json" => JsonRecordReader.Decode(Attachment.FromUtf8(member.Path, bytes), token),
-            _ => Attachment.FromUtf8(member.Path, bytes)
-        };
+        return await AttachmentReader.ReadAsync(data, member.Path, false, token);
     }
 }
