@@ -1,84 +1,295 @@
 using System.ComponentModel;
+using System.IO;
 
 namespace SealBot;
 
-/// <summary>Owns the draft files, active operation and single pending clarification of a conversation.</summary>
-internal sealed class ConversationViewModel : INotifyPropertyChanged
+/// <summary>Coordinates one desktop conversation and its commands on the caller's synchronization context.</summary>
+internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedback, IAsyncDisposable
 {
-    internal void Attach(IEnumerable<string> paths) =>
-        _paths.AddRange(paths.Except(_paths, StringComparer.OrdinalIgnoreCase));
-
-    internal void Remove(string path) => _paths.Remove(path);
-
-    internal void ClearFiles() => _paths.Clear();
-
-    internal void PrepareConnection() => Connecting = true;
-
-    internal CancellationToken Begin()
+    internal ConversationViewModel(Func<IChatFeedback, IChatSession> createSession, IDesktopActions desktop,
+        SynchronizationContext context)
     {
-        if (Busy)
+        _desktop = desktop;
+        _context = context;
+        _session = createSession(this);
+        Send = new ChatCommand(_ => SubmitAsync(), () => !ReadOnly && !string.IsNullOrWhiteSpace(Draft));
+        Stop = new ChatCommand(_ => Cancel(), () => Busy && !_state.Stopping && !_closing);
+        NewChat = new ChatCommand(_ => Reset(), () => Idle);
+        Attach = new ChatCommand(_ => PickFiles(), () => Idle);
+        RemoveFile = new ChatCommand(Remove, () => Idle);
+        UseExample = new ChatCommand(UsePrompt, () => ShowExamples);
+        Connect = new ChatCommand(_ => ConnectAsync(), () => Idle);
+        ToggleConnections = new ChatCommand(_ => ConnectionsOpen = !ConnectionsOpen, () => !_closing);
+        SwitchTheme = new ChatCommand(_ =>
         {
-            throw new InvalidOperationException("Another operation is already in progress.");
+            _desktop.ToggleTheme();
+            Notify(nameof(Dark));
+            Notify(nameof(ThemeAction));
+        }, () => !_closing);
+        _state.PropertyChanged += (_, _) => Refresh();
+        Transcript.PropertyChanged += (_, _) => UpdateLayout();
+        LoadServers();
+    }
+
+    /// <inheritdoc/>
+    public void Report(string label, string? summary, string trace) =>
+        _context.Send(_ => Transcript.Detail(label, summary, trace), null);
+
+    /// <inheritdoc/>
+    public Task<string> AskAsync(string question, CancellationToken token)
+    {
+        var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _context.Send(_ =>
+        {
+            token.ThrowIfCancellationRequested();
+            _state.RequestReply(pending);
+            Transcript.Message("SealBot · Clarification", question);
+            ConnectionsOpen = false;
+            FocusRequested?.Invoke(false);
+        }, null);
+        return pending.Task.WaitAsync(token);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask DisposeAsync() => new(_shutdown ??= ShutdownAsync());
+
+    private async Task ShutdownAsync()
+    {
+        _closing = true;
+        Refresh();
+        if (_running is { } running)
+        {
+            _state.Cancel();
+            await running.Task;
+        }
+        await _session.DisposeAsync();
+    }
+
+    private void UsePrompt(object? prompt)
+    {
+        if (prompt is string text)
+        {
+            Draft = text;
+            FocusRequested?.Invoke(true);
+        }
+    }
+
+    private void Reset()
+    {
+        _session.ResetConversation();
+        Transcript.Clear();
+        _state.ClearFiles();
+        UpdateFiles();
+        ConnectionsOpen = false;
+        Draft = string.Empty;
+        DraftReset?.Invoke();
+        FocusRequested?.Invoke(false);
+    }
+
+    private void PickFiles()
+    {
+        _state.Attach(_desktop.PickFiles());
+        UpdateFiles();
+        FocusRequested?.Invoke(false);
+    }
+
+    private void Remove(object? value)
+    {
+        if (value is AttachmentChip file)
+        {
+            _state.Remove(file.Path);
+            UpdateFiles();
+            FocusRequested?.Invoke(false);
+        }
+    }
+
+    private void UpdateFiles()
+    {
+        Files = _state.Paths.Select(path => new AttachmentChip(path)).ToArray();
+        Notify(nameof(Files));
+        UpdateLayout();
+    }
+
+    private void LoadServers()
+    {
+        Servers = _session.Servers?.Select(pair => new ServerInfo(pair.Key,
+            pair.Value.Length == 0 ? "No tools available" : string.Join("\n", pair.Value))).ToArray() ?? [];
+        Notify(nameof(Servers));
+        Notify(nameof(ServerCount));
+        Notify(nameof(NoServers));
+    }
+
+    private async Task ConnectAsync()
+    {
+        if (_desktop.PickConfiguration() is not { } path || !Idle)
+        {
+            return;
         }
 
-        _operation = new CancellationTokenSource();
-        Notify();
-        return _operation.Token;
+        ConnectionsOpen = false;
+        _state.PrepareConnection();
+        await RunAsync(async token =>
+        {
+            await Task.Run(() => _session.ConnectAsync(path, token), token);
+            ConnectionsOpen = true;
+        });
     }
 
-    internal void RequestReply(TaskCompletionSource<string> reply)
+    private async Task SubmitAsync()
     {
-        if (!Busy || Stopping || _reply is not null)
+        var text = Draft.Trim();
+        if (_state.TryReply(text))
         {
-            throw new InvalidOperationException("A clarification requires one active request.");
+            Transcript.Message("You", text, MessageKind.User);
+            Draft = string.Empty;
+            return;
         }
 
-        _reply = reply;
-        Notify();
-    }
-
-    internal bool TryReply(string text)
-    {
-        if (_reply is null || Stopping || string.IsNullOrWhiteSpace(text))
+        string[] paths = [.. _state.Paths];
+        var names = string.Join(" · ", paths.Select(Path.GetFileName));
+        Transcript.Message("You", names.Length == 0 ? text : text + "\n\n📎 " + names, MessageKind.User);
+        Draft = string.Empty;
+        _state.ClearFiles();
+        UpdateFiles();
+        await RunAsync(async token =>
         {
-            return false;
+            var answer = await Task.Run(() => _session.SendAsync(text, paths, token), token);
+            Transcript.Message("SealBot", answer, MessageKind.Answer, text);
+        });
+    }
+
+    private void Cancel()
+    {
+        Transcript.Detail("Cancellation requested", null, "Stop selected.");
+        _state.Cancel();
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task> action)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _running = completion;
+        var operation = _state.Begin();
+        Transcript.Begin();
+        try
+        {
+            await action(operation);
+            Transcript.Detail("Execution completed", null, "Operation finished.");
         }
-
-        var pending = _reply;
-        _reply = null;
-        Notify();
-        return pending.TrySetResult(text);
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
+        {
+            Transcript.Detail("Execution cancelled", null, "Cancellation observed by the active operation.");
+            Transcript.Message("SealBot", "Run stopped.");
+        }
+        catch (Exception ex)
+        {
+            var reason = ex.GetBaseException().Message;
+            Transcript.Detail("Execution failed", null, $"{ex.GetType().Name}: {reason}");
+            Transcript.Message("SealBot", reason, MessageKind.Error, connecting: _state.Connecting);
+        }
+        finally
+        {
+            if (_state.Connecting)
+            {
+                LoadServers();
+            }
+            _running = null;
+            _state.Complete();
+            completion.TrySetResult();
+            if (!_closing)
+            {
+                FocusRequested?.Invoke(false);
+            }
+        }
     }
 
-    internal void Cancel()
+    private void Refresh()
     {
-        _operation?.Cancel();
-        Notify();
+        Notify(null);
+        foreach (var command in new[] { Send, Stop, NewChat, Attach, RemoveFile, UseExample, Connect,
+                     ToggleConnections, SwitchTheme })
+        {
+            command.Refresh();
+        }
     }
 
-    internal void Complete()
+    private void UpdateLayout()
     {
-        _reply = null;
-        _operation?.Dispose();
-        _operation = null;
-        Connecting = false;
-        Notify();
+        Notify(nameof(Welcome));
+        Notify(nameof(ShowActivity));
+        Notify(nameof(ShowExamples));
+        Notify(nameof(ShowDraftHint));
+        UseExample.Refresh();
     }
 
-    private void Notify() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+    private void Notify(string? name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    internal event Action<bool>? FocusRequested;
+    internal event Action? DraftReset;
     public TranscriptViewModel Transcript { get; } = new();
-    public string Status => Stopping ? "Stopping…" : Waiting ? "Waiting for your reply" :
-        Connecting ? "Connecting to MCP…" : Busy ? "SealBot is thinking…" : "Ready";
-    public string Placeholder => Waiting ? "Type your reply…" : Busy ? "Request in progress…" : "Message SealBot…";
-    internal bool Busy => _operation is not null;
-    internal bool Stopping => _operation?.IsCancellationRequested == true;
-    internal bool Waiting => _reply is not null && !Stopping;
-    internal bool Connecting { get; private set; }
-    internal IReadOnlyList<string> Paths => _paths.AsReadOnly();
+    public ChatCommand Send { get; }
+    public ChatCommand Stop { get; }
+    public ChatCommand NewChat { get; }
+    public ChatCommand Attach { get; }
+    public ChatCommand RemoveFile { get; }
+    public ChatCommand UseExample { get; }
+    public ChatCommand Connect { get; }
+    public ChatCommand ToggleConnections { get; }
+    public ChatCommand SwitchTheme { get; }
+    public bool Dark => _desktop.IsDark;
+    public string ThemeAction => Dark ? "Switch to light theme" : "Switch to dark theme";
+    public bool Busy => _state.Busy;
+    public bool Idle => !Busy && !_closing;
+    public bool ReadOnly => _closing || (Busy && !_state.Waiting);
+    public bool ShowSend => !Busy || _state.Waiting;
+    public bool Thinking => Busy && !_state.Connecting && !_state.Waiting && !_state.Stopping;
+    public string Status => _state.Status;
+    public string Placeholder => _state.Placeholder;
+    public string SendAction => _state.Waiting ? "Reply" : "Send";
+    public string SendHint => SendAction + " (Enter)";
+    public bool Empty => Draft.Length == 0;
+    public bool Welcome => !Busy && !Transcript.HasContent;
+    public bool ShowActivity => !Welcome;
+    public bool ShowExamples => Welcome && Empty && Files.Count == 0;
+    public bool ShowDraftHint => Welcome && !ShowExamples;
+    public IReadOnlyList<AttachmentChip> Files { get; private set; } = [];
+    public IReadOnlyList<ServerInfo> Servers { get; private set; } = [];
+    public string ServerCount => $"MCP · {Servers.Count}";
+    public bool NoServers => Servers.Count == 0;
+    public bool ConnectionsOpen
+    {
+        get => _connectionsOpen;
+        private set
+        {
+            _connectionsOpen = value;
+            Notify(nameof(ConnectionsOpen));
+        }
+    }
 
-    private readonly List<string> _paths = [];
-    private TaskCompletionSource<string>? _reply;
-    private CancellationTokenSource? _operation;
+    public string Draft
+    {
+        get => _draft;
+        set
+        {
+            if (_draft == value)
+            {
+                return;
+            }
+            _draft = value;
+            Notify(nameof(Draft));
+            Notify(nameof(Empty));
+            Send.Refresh();
+            UpdateLayout();
+        }
+    }
+
+    private readonly ConversationState _state = new();
+    private readonly IChatSession _session;
+    private readonly IDesktopActions _desktop;
+    private readonly SynchronizationContext _context;
+    private TaskCompletionSource? _running;
+    private Task? _shutdown;
+    private string _draft = string.Empty;
+    private bool _connectionsOpen;
+    private bool _closing;
 }
