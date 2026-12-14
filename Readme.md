@@ -1203,6 +1203,7 @@ Each run gets a new document catalog, operation limits, search retry state and e
 | `SimpleAgent.Hosting` | Common service registration, options and transport lifetime |
 | `SimpleAgent` | Terminal, demo, replay, file output and GAIA batches |
 | `SealBot` | Desktop conversation, native answer cards, theme and activity display |
+| `SealBot.Performance` | Development-only [offline performance audit](docs/sealbot-performance.md) for the WPF transcript |
 | `ResearchMcp`, `ResearchMcp.Http` | Independent stdio and HTTP example servers |
 
 Domain files are grouped under `Runs`, `Turns`, `Tools`, `Tables` and `Documents`. Each type enforces the rules it owns at construction.

@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.48.0** adds an [offline SealBot performance audit](docs/sealbot-performance.md) with repeatable
+measurements for startup, long conversations, Markdown, checklists, display changes and memory after reset.
+
 **v0.47.1** updates all four verification actions to Node.js 24, pins them to reviewed commits and disables
 credential persistence after checkout.
 

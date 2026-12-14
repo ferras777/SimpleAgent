@@ -103,6 +103,13 @@ the rendered instructions and exercise the parser at each limit and one characte
 
 The [architecture review of v0.46.15](architecture-review.md) records the findings, reproduction steps and proposed changes in Russian.
 
+## Measuring SealBot
+
+The [performance probe](../build/SealBot.Performance) is a development executable. Each sample needs its own
+process to measure first use and memory without a test host or previous chat. It references SealBot to reuse the
+actual window and transcript bindings. Neither application references the probe. CI builds it with the solution.
+Run the [offline measurements](sealbot-performance.md) on an idle Windows desktop for comparable timings.
+
 ## Verification on Windows
 
 Run the following commands at the repository root with .NET 10, Python 3 and PowerShell 7.

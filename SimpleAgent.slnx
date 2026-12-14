@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/build/">
     <Project Path="build/AgentRules/AgentRules.csproj" />
+    <Project Path="build/SealBot.Performance/SealBot.Performance.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/SealBot/SealBot.csproj" />
