@@ -1,0 +1,102 @@
+using System.Runtime.CompilerServices;
+using Microsoft.Extensions.AI;
+using SimpleAgent.Models.Tools;
+using SimpleAgent.Models.Turns;
+
+namespace SimpleAgent.Logic;
+
+/// <summary>Adapts one task's provider turns and evidence to the framework's stateful chat protocol.</summary>
+internal sealed class RunChatClient : IChatClient
+{
+    internal RunChatClient(RunContext run) => _run = run;
+
+    internal List<AITool> Functions { get; } = [];
+
+    /// <inheritdoc/>
+    public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        AcceptInput(messages, options);
+        var (turn, response, tokens) = await _run.RequestAsync(cancellationToken);
+        var message = new ChatMessage(ChatRole.Assistant, response.Answer);
+        Functions.Clear();
+        if (response.Calls.IsEmpty)
+        {
+            // Validate evidence before the agent reports a successful completion to telemetry.
+            message.RawRepresentation = _run.History.Complete(response);
+        }
+        else
+        {
+            _pending = response;
+            message.RawRepresentation = response;
+            RunFunction.Bind(_run, turn, Functions);
+            foreach (var call in response.Calls)
+            {
+                message.Contents.Add(RunFunction.Request(turn, call));
+            }
+        }
+
+        return new ChatResponse(message)
+        {
+            ResponseId = response.Id.Value,
+            ConversationId = response.Id.Value,
+            FinishReason = response.Calls.IsEmpty ? ChatFinishReason.Stop : ChatFinishReason.ToolCalls,
+            Usage = tokens.HasValue ? new UsageDetails { TotalTokenCount = tokens } : null
+        };
+    }
+
+    private void AcceptInput(IEnumerable<ChatMessage> messages, ChatOptions? options)
+    {
+        if (_pending is null)
+        {
+            var input = messages.Single();
+            if (input.Role != ChatRole.User || input.Text != _run.Question)
+            {
+                throw new InvalidDataException("Expected the original task as the first user message.");
+            }
+            return;
+        }
+
+        if (options?.ConversationId != _pending.Id.Value)
+        {
+            throw new InvalidDataException("The tool results belong to a different response.");
+        }
+
+        var outputs = messages.SelectMany(message => message.Contents).Select(ReadExecution);
+        _run.History.Append(_pending, outputs);
+        _pending = null;
+    }
+
+    private static ToolExecution ReadExecution(AIContent content)
+    {
+        if (content is FunctionResultContent { RawRepresentation: ToolExecution result } function
+            && function.CallId == result.Call.Id.Value)
+        {
+            return result;
+        }
+
+        throw new InvalidDataException("Expected a correlated tool execution.");
+    }
+
+    /// <inheritdoc/>
+    public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        // Live provider events already flow to the UI. Publish only validated turns to the framework.
+        var response = await GetResponseAsync(messages, options, cancellationToken);
+        foreach (var update in response.ToChatResponseUpdates())
+        {
+            yield return update;
+        }
+    }
+
+    /// <inheritdoc/>
+    public object? GetService(Type serviceType, object? serviceKey = null) =>
+        serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
+
+    /// <inheritdoc/>
+    public void Dispose() => Functions.Clear();
+
+    private readonly RunContext _run;
+    private ModelTurn? _pending;
+}

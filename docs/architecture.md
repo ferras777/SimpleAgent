@@ -7,10 +7,16 @@ flowchart TD
     CLI[CLI or GAIA] --> Host[Shared host]
     WPF[SealBot] --> Host
     Host --> Runner[Agent runner]
-    Runner --> Model[IModelClient]
+    Runner --> Agent[OpenTelemetryAgent and ChatClientAgent]
+    Agent --> Loop[FunctionInvokingChatClient]
+    Loop --> Chat[RunChatClient]
+    Chat --> Context[RunContext]
+    Context --> Model[IModelClient]
     Model --> Provider[OpenAI transport and SSE]
     Provider --> Prompts[Versioned instructions]
-    Runner --> Dispatch[Run tool dispatcher]
+    Loop --> Function[RunFunction]
+    Function --> Context
+    Context --> Dispatch[Run tool dispatcher]
     Dispatch --> Local[ILocalTools]
     Local --> Documents[Document formats and OCR]
     Local --> Web[Pages and downloads]
@@ -18,7 +24,7 @@ flowchart TD
     Decoder --> Documents
     Dispatch --> External[MCP session]
     Dispatch --> Clarification[User clarification]
-    Runner --> Observer[Progress observer]
+    Context --> Observer[Progress observer]
 ```
 
 Arrows show runtime calls. [ProjectBoundaryTests](../tests/SimpleAgent.Tests/Architecture/ProjectBoundaryTests.cs) and [DesktopBoundaryTests](../tests/SealBot.Tests/DesktopBoundaryTests.cs) check the build dependencies.
@@ -40,11 +46,18 @@ and the JSONL recording. Replay renders the stored events without calling the to
 
 1. A CLI invocation builds one host. Replay exits through the recording reader without registering model services. An evaluation shares its request ceiling across the batch.
 2. SealBot creates its host on the first message. A new conversation clears the previous response ID and attachments. A successful MCP reconnection replaces the previous session. Closing the window disposes the connection and host.
-3. [AgentRunner](../src/SimpleAgent.Logic/AgentRunner.cs) creates new limits, a document catalog, history and optional browser session for each task. The next turn sees files opened during the previous turn. Multiple calls in one response use the file selection advertised for that turn.
-4. [RunHistory](../src/SimpleAgent.Logic/RunHistory.cs) allows one search retry after an empty failed search when a retry and final turn still fit. Unresolved checkpoints prevent completion. Transport failures preserve the HTTP status and do not trigger automatic resubmission.
+3. [AgentRunner](../src/SimpleAgent.Logic/AgentRunner.cs) creates a ChatClientAgent per task. [RunContext](../src/SimpleAgent.Logic/RunContext.cs) owns the limits, document catalog, history and optional browser session. Multiple calls in one response use the same snapshot. The next turn sees newly opened files.
+4. [RunHistory](../src/SimpleAgent.Logic/RunHistory.cs) allows one recovery for an empty failed search and one for a premature answer with pending checks. Each requires space for both a retry and a final turn. Unresolved checkpoints prevent completion. Transport failures preserve the HTTP status and do not trigger automatic resubmission.
 5. [RunUsage](../src/SimpleAgent.Models/Runs/RunUsage.cs) totals completed model turns. An unreported count makes the total unknown. The evaluation observer also checks for requests without a completed response.
 
 ### Tool dispatch
+
+The [framework walkthrough](agent-framework.md) compares the original and current implementations.
+One FunctionInvokingChatClient owns the tool loop. [RunChatClient](../src/SimpleAgent.Logic/RunChatClient.cs)
+uses the provider response ID as the framework conversation ID so only new results return to the adapter.
+[RunFunction](../src/SimpleAgent.Logic/RunFunction.cs) binds the current tool names and preserves typed
+executions in the returned messages. Keep these bindings local to the task. The OpenAI adapter still
+builds the provider's strict tool schemas and streams progress directly to the host.
 
 [RunToolDispatcher](../src/SimpleAgent.Logic/RunToolDispatcher.cs) checks each function against the
 names offered at the start of the turn. Hosted search runs at the provider. A clarification channel

@@ -1,0 +1,98 @@
+using SimpleAgent.Abstractions;
+using SimpleAgent.Models.Runs;
+using SimpleAgent.Models.Tools;
+using SimpleAgent.Models.Turns;
+
+namespace SimpleAgent.Logic;
+
+/// <summary>Owns the permissions, evidence, browser and request budget of one task.</summary>
+internal sealed class RunContext : IAsyncDisposable
+{
+    internal RunContext(AgentTask task, IModelClient client, IRunObserver observer, ILocalTools tools,
+        IExternalTools? externalTools, IUserClarification? clarification, int maxTurns)
+    {
+        _task = task;
+        _client = client;
+        _observer = observer;
+        _maxTurns = maxTurns;
+        _dispatcher = new RunToolDispatcher(tools, externalTools, clarification);
+        _allowance = new AttachmentAllowance(task.OffersBuiltInTool(ToolNames.OPEN_DOCUMENT));
+        _webSession = _allowance.WebDocumentsEnabled ? tools.StartWebSession() : null;
+    }
+
+    internal string Question => _task.Question;
+
+    internal RunHistory History { get; } = new();
+
+    internal async Task<(AgentTask Turn, ModelTurn Response, long? Tokens)> RequestAsync(CancellationToken token)
+    {
+        // A provider-only recovery consumes a real request even though no function was invoked.
+        var usage = new RunUsage();
+        AgentTask turn;
+        ModelTurn response;
+        do
+        {
+            token.ThrowIfCancellationRequested();
+            if (Remaining <= 0)
+            {
+                throw new TurnLimitExceededException(_maxTurns);
+            }
+
+            _observer.ModelStarted(History.Count + 1);
+            var available = _task.WithUserClarification(_dispatcher.CanClarify && Remaining > 1);
+            turn = _allowance.PrepareTurn(available).WithTurnBudget(Remaining, History.Count, History.PendingChecks);
+            response = await _client.SendAsync(turn, History.Last, token);
+            _observer.ModelFinished(response);
+            usage.Include(response.Tokens);
+        }
+        while (response.Calls.IsEmpty && History.TryRecover(response, turn, Remaining - 1));
+
+        if (turn.IsFinalTurn && !response.Calls.IsEmpty)
+        {
+            throw new TurnLimitExceededException(_maxTurns);
+        }
+
+        return (turn, response, usage.Tokens);
+    }
+
+    internal async Task<ToolExecution> ExecuteAsync(AgentTask turn, FunctionCall call, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        _observer.ToolStarted(call);
+        var execution = await _dispatcher.ExecuteAsync(turn, call, _allowance, _webSession, token);
+        if (execution.FileNumber is { } number)
+        {
+            if (_task.Files.Length > 1 && number > 0 && number <= _task.Files.Length)
+            {
+                _task = _task.SelectFile(number);
+            }
+            else
+            {
+                execution = ToolExecution.Failed(call, "Choose an attachment number offered for this message.");
+            }
+        }
+
+        var result = _allowance.Admit(execution);
+        _observer.ToolFinished(result);
+        if (result.Checkpoint is { } check)
+        {
+            History.Observe(check);
+            _observer.CheckpointObserved(check, Remaining - 1);
+        }
+
+        return result;
+    }
+
+    /// <inheritdoc/>
+    public ValueTask DisposeAsync() => _webSession?.DisposeAsync() ?? ValueTask.CompletedTask;
+
+    private int Remaining => _maxTurns - History.Count;
+
+    private readonly IModelClient _client;
+    private readonly IRunObserver _observer;
+    private readonly RunToolDispatcher _dispatcher;
+    private readonly AttachmentAllowance _allowance;
+    private readonly IInteractiveWebSession? _webSession;
+    private readonly int _maxTurns;
+    private AgentTask _task;
+}
