@@ -10,8 +10,8 @@ namespace SimpleAgent.OpenAI;
 /// <summary>Maps task permissions, conversation state and results to a Responses payload.</summary>
 internal static class ResponsesRequestBuilder
 {
-    internal static Dictionary<string, object> Build(AgentTask task, ToolContinuation? continuation,
-        OpenAiOptions options, IResponseProgress trace, TimeProvider timeProvider)
+    internal static (Dictionary<string, object> Payload, bool StructuredAnswer) Build(AgentTask task,
+        ToolContinuation? continuation, OpenAiOptions options, IResponseProgress trace, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(task);
         bool directDocument = continuation is null && task.OffersBuiltInTool(ToolNames.OPEN_DOCUMENT)
@@ -43,6 +43,12 @@ internal static class ResponsesRequestBuilder
         if (task.PreferSequentialOpens)
         {
             payload["parallel_tool_calls"] = false;
+        }
+
+        bool structuredAnswer = task.IsFinalTurn && task.AnswerOnly && options.Model == OpenAiOptions.DEFAULT_MODEL;
+        if (structuredAnswer)
+        {
+            payload["text"] = EvaluationAnswerFormat.Text;
         }
 
         if (task.IsFinalTurn)
@@ -89,7 +95,7 @@ internal static class ResponsesRequestBuilder
                 $"tool results submitted: {outputs}\nTool choice: {choice}\nTools: {string.Join(", ", advertised)}");
         }
 
-        return payload;
+        return (payload, structuredAnswer);
     }
 
     private static object TurnInput(AgentTask task, ToolContinuation? continuation, string? dateContext)

@@ -30,19 +30,26 @@ public sealed class ResponsesClient : IModelClient
         _timeProvider = timeProvider;
         _options = options.Value;
         _trace = trace;
-        var reader = new ResponsesStreamReader(trace, new ResponseParser());
-        _transport = new ResponsesTransport(http, _options, trace, reader);
+        _transport = CreateTransport(http, structuredAnswer: false);
+        _evaluation = CreateTransport(http, structuredAnswer: true);
     }
 
     /// <inheritdoc/>
     public Task<ModelTurn> SendAsync(AgentTask task, ToolContinuation? continuation, CancellationToken token)
     {
-        var request = ResponsesRequestBuilder.Build(task, continuation, _options, _trace, _timeProvider);
-        return _transport.SendAsync(request, token);
+        var (request, structured) = ResponsesRequestBuilder.Build(task, continuation, _options, _trace, _timeProvider);
+        return (structured ? _evaluation : _transport).SendAsync(request, token);
+    }
+
+    private ResponsesTransport CreateTransport(HttpClient http, bool structuredAnswer)
+    {
+        var reader = new ResponsesStreamReader(_trace, new ResponseParser(structuredAnswer));
+        return new ResponsesTransport(http, _options, _trace, reader);
     }
 
     private readonly TimeProvider _timeProvider;
     private readonly IResponsesTransport _transport;
+    private readonly IResponsesTransport _evaluation;
     private readonly OpenAiOptions _options;
     private readonly IResponseProgress _trace;
 }

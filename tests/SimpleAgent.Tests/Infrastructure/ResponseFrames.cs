@@ -23,6 +23,8 @@ internal static class ResponseFrames
     internal static object Message(string text) =>
         new { type = "message", content = new[] { new { type = "output_text", text } } };
 
+    internal static object EvaluationAnswer(string answer) => Message(JsonSerializer.Serialize(new { answer }));
+
     internal static string Complete(string id, params object[] output)
     {
         var response = new { id, output, usage = new { total_tokens = 7 } };
