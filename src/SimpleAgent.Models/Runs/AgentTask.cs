@@ -22,88 +22,7 @@ public sealed class AgentTask
         Question = question;
         AnswerOnly = answerOnly;
         Attachment = attachment;
-        var tools = ImmutableArray.CreateBuilder<string>();
-        if (web)
-        {
-            tools.Add(ToolNames.WEB);
-        }
-
-        tools.Add(ToolNames.CALCULATOR);
-        if (attachment is { HasText: true })
-        {
-            tools.Add(ToolNames.READ_FILE);
-        }
-
-        if (attachment?.Archive is not null)
-        {
-            tools.Add(ToolNames.ARCHIVE_LIST);
-            tools.Add(ToolNames.ARCHIVE_OPEN);
-        }
-
-        if (attachment?.Audio is not null)
-        {
-            tools.Add(ToolNames.TRANSCRIBE_AUDIO);
-        }
-
-        if (attachment?.Json is not null)
-        {
-            tools.Add(ToolNames.JSON_LIST);
-        }
-
-        if (attachment?.Word is not null)
-        {
-            tools.Add(ToolNames.DOCX_FIND);
-        }
-
-        if (attachment?.Pdf is not null)
-        {
-            tools.Add(ToolNames.PDF_SEARCH);
-            tools.Add(ToolNames.PDF_READ_PAGE);
-        }
-
-        if (attachment?.Image is not null)
-        {
-            tools.Add(ToolNames.INSPECT_IMAGE);
-        }
-
-        if (attachment?.Ocr is not null)
-        {
-            tools.Add(ToolNames.OCR_READ);
-        }
-
-        if (attachment is { Sheets.IsEmpty: false })
-        {
-            tools.Add(ToolNames.TABLE_LIST);
-            tools.Add(ToolNames.TABLE_READ);
-            tools.Add(ToolNames.TABLE_QUERY);
-            tools.Add(ToolNames.TABLE_COMPARE);
-            tools.Add(ToolNames.TABLE_JOIN);
-            tools.Add(ToolNames.DATA_QUERY);
-        }
-
-        if (exportReport)
-        {
-            tools.Add(ToolNames.WRITE_REPORT);
-        }
-
-        if (web && allowWebDocuments)
-        {
-            tools.Add(ToolNames.OPEN_DOCUMENT);
-            tools.Add(ToolNames.READ_WEB_PAGE);
-            tools.Add(ToolNames.INTERACT_WEB_PAGE);
-            tools.Add(ToolNames.READ_ARCHIVED_PAGE);
-            tools.Add(ToolNames.ENTITY_LOOKUP);
-            tools.Add(ToolNames.ENTITY_PATH);
-        }
-
-        if (attachment?.CanFindEvidence == true)
-        {
-            tools.Add(ToolNames.EVIDENCE_FIND);
-        }
-
-        tools.Add(ToolNames.UNIT_CONVERT);
-        tools.Add(ToolNames.DATE_MATH);
-        _tools = tools.ToImmutable();
+        _tools = ToolAvailability.Initial(attachment, web, exportReport, allowWebDocuments);
     }
 
     /// <summary>Prepares a task for one model request within the run's turn budget.</summary>
@@ -198,39 +117,7 @@ public sealed class AgentTask
 
         var turn = (AgentTask)MemberwiseClone();
         turn.Documents = documents;
-        var tools = Tools.ToBuilder();
-        if (!tools.Contains(ToolNames.PDF_SEARCH) && documents.HandlesFor(ToolNames.PDF_SEARCH, null).Length > 0)
-        {
-            tools.Add(ToolNames.PDF_SEARCH);
-            tools.Add(ToolNames.PDF_READ_PAGE);
-        }
-
-        if (!tools.Contains(ToolNames.EVIDENCE_FIND) && documents.HandlesFor(ToolNames.EVIDENCE_FIND, null).Length > 0)
-        {
-            tools.Add(ToolNames.EVIDENCE_FIND);
-        }
-
-        if (!tools.Contains(ToolNames.JSON_LIST) && documents.HandlesFor(ToolNames.JSON_LIST, null).Length > 0)
-        {
-            tools.Add(ToolNames.JSON_LIST);
-        }
-
-        if (!tools.Contains(ToolNames.TABLE_LIST) && documents.HandlesFor(ToolNames.TABLE_LIST, null).Length > 0)
-        {
-            tools.Add(ToolNames.TABLE_LIST);
-            tools.Add(ToolNames.TABLE_READ);
-            tools.Add(ToolNames.TABLE_QUERY);
-            tools.Add(ToolNames.TABLE_COMPARE);
-            tools.Add(ToolNames.TABLE_JOIN);
-            tools.Add(ToolNames.DATA_QUERY);
-        }
-
-        if (Attachment?.Archive is not null && documents.HandlesFor(ToolNames.READ_FILE, null).Length > 0)
-        {
-            tools.Add(ToolNames.READ_FILE);
-        }
-
-        turn._tools = tools.ToImmutable();
+        turn._tools = ToolAvailability.WithDocuments(Tools, Attachment, documents);
         return turn;
     }
 

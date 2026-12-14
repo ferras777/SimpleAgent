@@ -31,7 +31,7 @@ internal sealed class ChatSession : IAsyncDisposable, IRunObserver, IResponsePro
     {
         _previous = null;
         _files = [];
-        _runTokens = 0;
+        _usage = new RunUsage();
     }
 
     internal async Task ConnectAsync(string path, CancellationToken token)
@@ -52,7 +52,7 @@ internal sealed class ChatSession : IAsyncDisposable, IRunObserver, IResponsePro
 
     internal async Task<string> SendAsync(string text, string[] paths, CancellationToken token)
     {
-        _runTokens = 0;
+        _usage = new RunUsage();
         var host = _host ??= AgentHost.Desktop(this, this);
         host.Services.GetRequiredService<IStartupValidator>().Validate();
         var options = host.Services.GetRequiredService<IOptions<RunOptions>>().Value;
@@ -116,12 +116,12 @@ internal sealed class ChatSession : IAsyncDisposable, IRunObserver, IResponsePro
     /// <inheritdoc/>
     public void ModelFinished(ModelTurn response)
     {
-        _runTokens += response.Tokens;
+        _usage.Include(response.Tokens);
         string summary = response.Calls.IsEmpty ? "Complete" : $"Tool calls: {response.Calls.Length}";
         _report("Model response", summary, $"{response.Id.Value} · {_modelTimer.Elapsed.TotalMilliseconds:N0} ms\n" +
             $"{summary} · {response.Sources.Length} citations\n" +
             $"Responses tokens this turn: {response.Tokens?.ToString("N0") ?? "unreported"} · " +
-            $"run to date: {_runTokens?.ToString("N0") ?? "unreported"}");
+            $"run to date: {_usage.Tokens?.ToString("N0") ?? "unreported"}");
     }
 
     /// <inheritdoc/>
@@ -176,7 +176,7 @@ internal sealed class ChatSession : IAsyncDisposable, IRunObserver, IResponsePro
     private readonly Stopwatch _toolTimer = new();
     private readonly Func<string, CancellationToken, Task<string>> _ask;
     private ResponseId? _previous;
-    private long? _runTokens;
+    private RunUsage _usage = new();
     private IReadOnlyList<Attachment> _files = [];
     private IHost? _host;
     private IMcpSession? _mcp;

@@ -59,39 +59,25 @@ public sealed class AgentRunner : IAgentRunner
         ArgumentNullException.ThrowIfNull(task);
         var allowance = new AttachmentAllowance(task.Tools.Contains(ToolNames.OPEN_DOCUMENT));
         await using var webSession = allowance.WebDocumentsEnabled ? _tools.StartWebSession() : null;
-        List<ToolContinuation> history = [];
-        HashSet<string> unresolved = new(StringComparer.OrdinalIgnoreCase);
-        bool retriedSearch = false;
+        var history = new RunHistory();
         for (int turn = 1; turn <= _maxTurns; turn++)
         {
             token.ThrowIfCancellationRequested();
             _observer.ModelStarted(turn);
             var availableTask = task.WithUserClarification(clarification is not null && turn < _maxTurns);
             var turnTask = allowance.PrepareTurn(availableTask).WithRemainingTurns(_maxTurns - turn + 1);
-            var response = await _client.SendAsync(turnTask, history.LastOrDefault(), token);
+            var response = await _client.SendAsync(turnTask, history.Last, token);
             _observer.ModelFinished(response);
             if (response.Calls.IsEmpty)
             {
-                if (!retriedSearch && response.AllSearchesFailed && string.IsNullOrWhiteSpace(response.Answer)
-                    && turnTask.Tools.Contains(ToolNames.WEB) && turn + 1 < _maxTurns)
+                if (history.TryRetrySearch(response, turnTask, _maxTurns - turn))
                 {
-                    history.Add(ToolContinuation.RetrySearch(response));
-                    retriedSearch = true;
                     continue;
                 }
 
-                if (unresolved.Count != 0)
-                {
-                    throw new InvalidDataException("Unresolved task checkpoints: " + string.Join(", ", unresolved));
-                }
-
-                if (string.IsNullOrWhiteSpace(response.Answer))
-                {
-                    throw new InvalidDataException("Web search failed and the model returned no answer.");
-                }
-
+                var completed = history.Complete(response);
                 _logger.LogDebug("Run completed after {TurnCount} model turns", turn);
-                return new RunResult(response, history);
+                return completed;
             }
 
             if (turnTask.IsFinalTurn)
@@ -136,22 +122,14 @@ public sealed class AgentRunner : IAgentRunner
                 _observer.ToolFinished(result);
                 if (result.Checkpoint is { } check)
                 {
-                    if (check.Verified)
-                    {
-                        unresolved.Remove(check.Requirement);
-                    }
-                    else
-                    {
-                        unresolved.Add(check.Requirement);
-                    }
-
+                    history.Observe(check);
                     _observer.CheckpointObserved(check, _maxTurns - turn);
                 }
 
                 outputs.Add(result);
             }
 
-            history.Add(new ToolContinuation(response, outputs));
+            history.Append(response, outputs);
             task = nextTask;
         }
 
