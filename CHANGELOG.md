@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.50.1** [limits local build artifacts](docs/build-artifacts.md), removes temporary verification publishes and
+adds an opt-in cleanup script for solution projects.
+
 **v0.50.0** adds [SealBot performance checks](docs/performance-regression.md) to Windows CI with per-run reports,
 resource limits and comparisons to earlier main builds.
 

@@ -1,10 +1,16 @@
 # Run after the Release solution build. Each invocation verifies a fresh publish directory.
+#Requires -Version 7.0
+param([switch]$KeepOutput)
+
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'BuildArtifacts.psm1') -Force
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$output = Join-Path $root "obj/publish-checks/$([Guid]::NewGuid().ToString('N'))"
+$relative = "obj/publish-checks/$([Guid]::NewGuid().ToString('N'))"
+$output = Get-ArtifactPath $relative
 $cli = Join-Path $output 'cli/SimpleAgent.dll'
 $oldKey = $env:OPENAI_API_KEY
 $oldNative = $PSNativeCommandUseErrorActionPreference
+[void](New-Item -ItemType Directory -Path $output)
 try {
     $PSNativeCommandUseErrorActionPreference = $true
     foreach ($target in @('SimpleAgent', 'SealBot')) {
@@ -50,4 +56,5 @@ try {
 finally {
     $env:OPENAI_API_KEY = $oldKey
     $PSNativeCommandUseErrorActionPreference = $oldNative
+    if (!$KeepOutput) { Remove-TemporaryBuild $relative }
 }

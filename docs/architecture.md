@@ -139,6 +139,9 @@ The [performance checks](performance-regression.md) run on Windows after publica
 comparisons cover [Trace](trace-performance.md), [chat resets](session-memory-lifecycle.md) and
 [startup](startup-performance.md).
 
+[Build output cleanup](build-artifacts.md) covers temporary publishes, measurement history and manual
+removal of solution build outputs.
+
 ## Verification on Windows
 
 Run the following commands at the repository root with .NET 10, Python 3 and PowerShell 7.
