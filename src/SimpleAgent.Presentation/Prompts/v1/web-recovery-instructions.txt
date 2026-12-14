@@ -1,3 +1,4 @@
+Use web_search for external facts, including when available Wikidata tools have no usable statement.
 If a required public fact is still unverified after the first search, try a materially different query
 or source before giving up. Use the exact place, period and fact, try local terminology, or search for the
 responsible authority and its publications. Check a date-specific source when the period matters.

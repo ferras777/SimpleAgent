@@ -7,9 +7,10 @@ namespace SealBot.Answers;
 /// <summary>Accepts a small set of typed data blocks. Unknown or invalid blocks stay readable as code.</summary>
 internal static class WidgetParser
 {
-    internal static (string Tag, IWidgetData Data)? Parse(string? kind, string content, DesktopTopic topic = DesktopTopic.Default)
+    internal static (string Tag, IWidgetData Data)? Parse(string? kind, string content,
+        DesktopTopic topic = DesktopTopic.Default)
     {
-        if (content.Length > MAX_WIDGET_LENGTH)
+        if (content.Length > WidgetTextLimits.BLOCK)
         {
             return null;
         }
@@ -62,15 +63,13 @@ internal static class WidgetParser
             document.RootElement.TryGetProperty("events", out _) ? "timeline" : "sports";
     }
 
-    internal static bool IsLabel(string? text) => IsSingleLine(text, MAX_LABEL_LENGTH);
+    internal static bool IsLabel(string? text) => IsSingleLine(text, WidgetTextLimits.LABEL);
 
     internal static bool IsSingleLine(string? text, int limit) => !string.IsNullOrWhiteSpace(text) &&
         text.Length <= limit && !text.Any(char.IsControl);
 
     private static T? Read<T>(string content) => JsonSerializer.Deserialize<T>(content, _json);
 
-    private const int MAX_WIDGET_LENGTH = 4096;
-    private const int MAX_LABEL_LENGTH = 120;
     private static readonly JsonSerializerOptions _json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase, MaxDepth = 5, AllowDuplicateProperties = false,

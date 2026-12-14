@@ -1,3 +1,5 @@
+using SimpleAgent.Models.Runs;
+
 namespace SealBot.Answers;
 
 /// <summary>Local opening times for a single branch.</summary>
@@ -7,7 +9,7 @@ namespace SealBot.Answers;
 internal sealed record OpeningHours(string Title, HoursRow[] Schedule, string? Address) : IWidgetData
 {
     internal bool IsValid => WidgetParser.IsLabel(Title)
-        && (Address is null || WidgetParser.IsSingleLine(Address, Place.MAX_ADDRESS))
+        && (Address is null || WidgetParser.IsSingleLine(Address, WidgetTextLimits.ADDRESS))
         && Schedule is { Length: > 0 and <= MAX_PERIODS }
         && Schedule.All(row => row is not null && WidgetParser.IsLabel(row.Day) && WidgetParser.IsLabel(row.Time));
 

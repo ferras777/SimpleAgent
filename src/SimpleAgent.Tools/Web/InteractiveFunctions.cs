@@ -27,10 +27,7 @@ internal static class InteractiveFunctions
             }
 
             var steps = args.GetProperty("actions");
-            if (steps.GetArrayLength() > PageAction.LIMIT)
-            {
-                throw new FormatException("Choose at most three actions on a page.");
-            }
+            PageAction.ValidateBatchSize(steps.GetArrayLength());
 
             var actions = steps.EnumerateArray().Select(step => new PageAction(step.Required("kind"),
                 step.Required("label"), step.GetProperty("value").GetString()!)).ToArray();

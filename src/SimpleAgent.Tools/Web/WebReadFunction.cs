@@ -33,9 +33,15 @@ internal static class WebReadFunction
             if (call.Name is ToolNames.READ_WEB_PAGE or ToolNames.READ_ARCHIVED_PAGE)
             {
                 string find = args.RootElement.Required("find");
-                if (pages is null || !allowance.TryReadPage())
+                if (pages is null)
                 {
-                    return ToolExecution.Failed(call, "The page reader is unavailable or its three reads have been used.");
+                    return ToolExecution.Failed(call, "The page reader is unavailable.");
+                }
+
+                if (!allowance.TryReadPage())
+                {
+                    return ToolExecution.Failed(call,
+                        $"The task has used all {AttachmentAllowance.MAX_PAGE_READS} live or archived page reads.");
                 }
 
                 if (call.Name == ToolNames.READ_ARCHIVED_PAGE)

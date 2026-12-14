@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using SimpleAgent.Hosting;
 using SimpleAgent.Models.Documents;
+using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Tools;
 using Xunit;
@@ -118,6 +119,8 @@ public sealed class HistoricalPageTests
             tool.TryGetProperty("name", out var name) && name.GetString() == ToolNames.READ_ARCHIVED_PAGE));
         if (web)
         {
+            Assert.Contains($"all {AttachmentAllowance.MAX_PAGE_READS} live or archived page reads",
+                run.Executions.Last().Error);
             Assert.Contains("Snapshot  2021-01-07", session.Output.ToString());
             Assert.Contains("Adults $20", run.Executions[2].Output);
             Assert.Single(run.Sources.Where(source => source.Url.Contains("id_/", StringComparison.Ordinal)));

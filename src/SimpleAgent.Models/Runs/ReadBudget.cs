@@ -10,11 +10,10 @@ internal sealed class ReadBudget
     internal bool TryLookupEntity() => Interlocked.Increment(ref _entityLookups) <= MAX_LOOKUPS;
 
     /// <summary>Reserves one HTML fetch before sending the request.</summary>
-    internal bool TryReadPage() => Interlocked.Increment(ref _pageReads) <= MAX_PAGE_READS;
+    internal bool TryReadPage() => Interlocked.Increment(ref _pageReads) <= AttachmentAllowance.MAX_PAGE_READS;
 
     private const int MAX_LOOKUPS = 8;
     private int _entityLookups;
-    private const int MAX_PAGE_READS = 3;
     private const int MAX_OCR_READS = 2;
     private int _ocrReads;
     private int _pageReads;

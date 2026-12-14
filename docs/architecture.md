@@ -86,6 +86,16 @@ context even if a cancellation callback fails. Multiple shutdown failures are co
 
 ## Extending one boundary
 
+[AgentInstructions](../src/SimpleAgent.Presentation/AgentInstructions.cs) composes the prompt for each turn.
+The host supplies a clock. A chat request reads it once for both the local date and the meaning of “last year”.
+[ResponsesRequestBuilder](../src/SimpleAgent.OpenAI/ResponsesRequestBuilder.cs) chooses whether to offer search
+and maps the resulting text to provider roles. Search guidance and document reader guidance are independent.
+[PromptContractTests](../tests/SimpleAgent.Tests/OpenAI/PromptContractTests.cs) inspect the serialized requests.
+
+Use [WidgetTextLimits](../src/SimpleAgent.Models/Presentation/WidgetTextLimits.cs) for the block size and string
+lengths shared with the desktop parser. [WidgetPromptTests](../tests/SealBot.Tests/WidgetPromptTests.cs) check
+the rendered instructions and exercise the parser at each limit and one character beyond it.
+
 - **New local operation** — declare availability in [ToolAvailability](../src/SimpleAgent.Models/Runs/ToolAvailability.cs), describe the provider schema in [Schemas](../src/SimpleAgent.OpenAI/Schemas), and register a handler in [Tools](../src/SimpleAgent.Tools). The public OpenAI Toolbox delegates to the same dispatcher for compatibility. Keep provider field names inside the protocol and argument adapters.
 - **New attachment** — implement [IAttachmentFormat](../src/SimpleAgent.Documents/IAttachmentFormat.cs) and set its priority before the UTF-8 fallback. A decoder error ends selection. Explicitly decide whether archives and public downloads may contain that format. Local PDF OCR stays disabled for remote files and ZIP members.
 - **New desktop card** — add a typed payload under [Data](../src/SealBot/Answers/Data), validate it in [WidgetParser](../src/SealBot/Answers/Parsing/WidgetParser.cs), and build the control in [AnswerWidget](../src/SealBot/Answers/AnswerWidget.cs). Unknown or malformed blocks stay readable as code. The public topic types retain their original namespace. Prompt text lives in [Prompts/v1](../src/SimpleAgent.Presentation/Prompts/v1).

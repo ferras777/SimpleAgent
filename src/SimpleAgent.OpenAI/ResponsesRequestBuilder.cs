@@ -1,9 +1,5 @@
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using System.Net.ServerSentEvents;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.Extensions.Options;
 using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
@@ -15,7 +11,7 @@ namespace SimpleAgent.OpenAI;
 internal static class ResponsesRequestBuilder
 {
     internal static Dictionary<string, object> Build(AgentTask task, ToolContinuation? continuation,
-        OpenAiOptions options, IResponseProgress trace)
+        OpenAiOptions options, IResponseProgress trace, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(task);
         bool directDocument = continuation is null && task.OffersBuiltInTool(ToolNames.OPEN_DOCUMENT)
@@ -27,11 +23,12 @@ internal static class ResponsesRequestBuilder
             && !(directDocument || linkedPage || readingDocument);
         var advertised = task.Tools.Where(name =>
             name != ToolNames.WEB || canSearchWeb || task.ExternalTools.ContainsKey(name));
+        var prompt = AgentInstructions.Compose(task, continuation, canSearchWeb, timeProvider);
         var payload = new Dictionary<string, object>
         {
             ["model"] = options.Model,
-            ["instructions"] = AgentInstructions.InstructionsFor(task, continuation, canSearchWeb),
-            ["input"] = TurnInput(task, continuation),
+            ["instructions"] = prompt.Instructions,
+            ["input"] = TurnInput(task, continuation, prompt.DateContext),
             ["tools"] = ToolSchemaMapper.Definitions(task, advertised),
             ["max_output_tokens"] = MAX_OUTPUT_TOKENS,
             ["stream"] = true,
@@ -80,22 +77,16 @@ internal static class ResponsesRequestBuilder
         return payload;
     }
 
-    private static object TurnInput(AgentTask task, ToolContinuation? continuation)
+    private static object TurnInput(AgentTask task, ToolContinuation? continuation, string? dateContext)
     {
         if (continuation is null)
         {
-            if (task.IsChat && _lastYear.IsMatch(task.Question))
+            if (dateContext is not null)
             {
-                int lastYear = DateTimeOffset.Now.Year - 1;
-                string context = FormattableString.Invariant($"""
-                    Last year means {lastYear}. Include {lastYear} in searches for last year's results.
-                    Verify that the dates refer to {lastYear}. If no data is available for {lastYear},
-                    explain the gap instead of presenting results from another year.
-                    """);
                 return new[]
                 {
                     new { role = "user", content = task.Question },
-                    new { role = "developer", content = context }
+                    new { role = "developer", content = dateContext }
                 };
             }
             return task.Question;
@@ -140,9 +131,6 @@ internal static class ResponsesRequestBuilder
     private static readonly Regex _documentLink = new(
         """https://[^/\s<>"']+/[^\s<>"'?#]*\.(?:pdf|csv|xlsx)(?=[?#\s)\]>"',;!]|\.(?:\s|$)|$)""",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    private static readonly Regex _lastYear = new(
-        @"\b(?:last year|прошл(?:ого года|ом году|ый год)|прошлогодн\p{IsCyrillic}*)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private const int MAX_OUTPUT_TOKENS = 1024;
     private const int MAX_HOSTED_CALLS_PER_TURN = 3;
 }

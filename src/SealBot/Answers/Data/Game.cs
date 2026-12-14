@@ -1,3 +1,5 @@
+using SimpleAgent.Models.Runs;
+
 namespace SealBot.Answers;
 
 /// <summary>One game with a reason to play or an explanation of the rules.</summary>
@@ -8,8 +10,7 @@ internal sealed record Game(string Name, string Description, string? Info) : ICa
 {
     public string CopyText => (Info is null ? Name : $"{Name} · {Info}") + $" — {Description}";
 
-    internal bool IsValid => WidgetParser.IsLabel(Name) && WidgetParser.IsSingleLine(Description, MAX_DESCRIPTION)
+    internal bool IsValid => WidgetParser.IsLabel(Name)
+        && WidgetParser.IsSingleLine(Description, WidgetTextLimits.GAME_DESCRIPTION)
         && (Info is null || WidgetParser.IsLabel(Info));
-
-    private const int MAX_DESCRIPTION = 360;
 }
