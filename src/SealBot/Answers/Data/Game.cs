@@ -8,8 +8,8 @@ internal sealed record Game(string Name, string Description, string? Info) : ICa
 {
     public string CopyText => (Info is null ? Name : $"{Name} · {Info}") + $" — {Description}";
 
-    internal bool IsValid => AnswerWidget.IsLabel(Name) && AnswerWidget.IsSingleLine(Description, MAX_DESCRIPTION)
-        && (Info is null || AnswerWidget.IsLabel(Info));
+    internal bool IsValid => WidgetParser.IsLabel(Name) && WidgetParser.IsSingleLine(Description, MAX_DESCRIPTION)
+        && (Info is null || WidgetParser.IsLabel(Info));
 
     private const int MAX_DESCRIPTION = 360;
 }

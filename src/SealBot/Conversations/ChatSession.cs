@@ -16,7 +16,7 @@ using Microsoft.Extensions.Hosting;
 namespace SealBot;
 
 /// <summary>Connects one in-memory desktop conversation to the shared agent and MCP sessions.</summary>
-internal sealed class ChatSession : IAsyncDisposable, IRunObserver, IResponseProgress, IResponseDiagnostics,
+internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgress, IResponseDiagnostics,
     IUserClarification
 {
     internal ChatSession(Action<string, string?, string> report, Func<string, CancellationToken, Task<string>> ask)
@@ -25,16 +25,18 @@ internal sealed class ChatSession : IAsyncDisposable, IRunObserver, IResponsePro
         _ask = ask;
     }
 
-    internal IReadOnlyDictionary<string, string[]>? Servers => _mcp?.ConnectedServers;
+    public IReadOnlyDictionary<string, string[]>? Servers => _mcp?.ConnectedServers;
 
-    internal void ResetConversation()
+    /// <inheritdoc/>
+    public void ResetConversation()
     {
         _previous = null;
         _files = [];
         _usage = new RunUsage();
     }
 
-    internal async Task ConnectAsync(string path, CancellationToken token)
+    /// <inheritdoc/>
+    public async Task ConnectAsync(string path, CancellationToken token)
     {
         Trace("MCP discovery", $"Opening configuration {Path.GetFileName(path)}");
         var next = await AgentHost.ConnectAsync(path, token);
@@ -50,7 +52,8 @@ internal sealed class ChatSession : IAsyncDisposable, IRunObserver, IResponsePro
         }
     }
 
-    internal async Task<string> SendAsync(string text, string[] paths, CancellationToken token)
+    /// <inheritdoc/>
+    public async Task<string> SendAsync(string text, string[] paths, CancellationToken token)
     {
         _usage = new RunUsage();
         var host = _host ??= AgentHost.Desktop(this, this);

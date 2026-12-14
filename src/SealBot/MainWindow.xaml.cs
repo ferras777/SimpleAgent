@@ -19,6 +19,7 @@ internal partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        DataContext = _conversation;
         _chat = new ChatSession((label, summary, trace) => Dispatcher.Invoke(() => AddDetail(label, summary, trace)),
             AskAsync);
         ShowServers();
@@ -42,7 +43,7 @@ internal partial class MainWindow : Window
 
     private void StartNewChat(object sender, RoutedEventArgs e)
     {
-        if (_operation is not null || _closing)
+        if (_conversation.Busy || _closing)
         {
             return;
         }
@@ -53,7 +54,7 @@ internal partial class MainWindow : Window
         Transcript.Children.Clear();
         TranscriptScroll.ScrollToTop();
         _hasMessages = false;
-        _paths.Clear();
+        _conversation.ClearFiles();
         ShowFiles();
         Composer.IsUndoEnabled = false;
         Composer.Clear();
@@ -115,27 +116,24 @@ internal partial class MainWindow : Window
     private async Task SubmitAsync()
     {
         string text = Composer.Text.Trim();
-        if (_reply is not null && text.Length != 0 && _operation?.IsCancellationRequested == false)
+        if (_conversation.TryReply(text))
         {
             AddMessage("You", text, MessageKind.User);
-            var pending = _reply;
-            _reply = null;
             Composer.Clear();
             RefreshInput();
-            pending.TrySetResult(text);
             return;
         }
 
-        if (_operation is not null || text.Length == 0 || _closing)
+        if (_conversation.Busy || text.Length == 0 || _closing)
         {
             return;
         }
 
-        string[] paths = [.. _paths];
+        string[] paths = [.. _conversation.Paths];
         string names = string.Join(" · ", paths.Select(Path.GetFileName));
         AddMessage("You", names.Length == 0 ? text : text + "\n\n📎 " + names, MessageKind.User);
         Composer.Clear();
-        _paths.Clear();
+        _conversation.ClearFiles();
         ShowFiles();
         await RunOperationAsync(async token =>
         {
@@ -152,7 +150,7 @@ internal partial class MainWindow : Window
             token.ThrowIfCancellationRequested();
             AddMessage("SealBot · Clarification", question);
             _log = null;
-            _reply = pending;
+            _conversation.RequestReply(pending);
             RefreshInput();
             Connections.Visibility = Visibility.Collapsed;
             Composer.Focus();
@@ -162,17 +160,16 @@ internal partial class MainWindow : Window
 
     private async Task RunOperationAsync(Func<CancellationToken, Task> action)
     {
-        using var cancel = new CancellationTokenSource();
-        _operation = cancel;
+        var operation = _conversation.Begin();
         _log = null;
         _runClock.Restart();
         RefreshInput();
         try
         {
-            await action(cancel.Token);
+            await action(operation);
             AddDetail("Execution completed", null, "Operation finished.");
         }
-        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
         {
             AddDetail("Execution cancelled", null, "Cancellation observed by the active operation.");
             AddMessage("SealBot", "Run stopped.");
@@ -184,9 +181,7 @@ internal partial class MainWindow : Window
         }
         finally
         {
-            _reply = null;
-            _operation = null;
-            _connecting = false;
+            _conversation.Complete();
             RefreshInput();
             if (_closing)
             {
@@ -202,15 +197,15 @@ internal partial class MainWindow : Window
     private void CancelRun(object sender, RoutedEventArgs e)
     {
         AddDetail("Cancellation requested", null, "Stop selected.");
-        _operation?.Cancel();
+        _conversation.Cancel();
         RefreshInput();
     }
 
     private void RefreshInput()
     {
-        bool busy = _operation is not null;
-        bool stopping = _operation?.IsCancellationRequested == true;
-        bool waiting = _reply is not null && !stopping;
+        bool busy = _conversation.Busy;
+        bool stopping = _conversation.Stopping;
+        bool waiting = _conversation.Waiting;
         Composer.IsReadOnly = busy && !waiting;
         Attach.IsEnabled = !busy;
         Files.IsEnabled = !busy;
@@ -222,12 +217,9 @@ internal partial class MainWindow : Window
         Stop.Visibility = Visible(busy);
         Stop.IsEnabled = !stopping;
         NewChat.IsEnabled = !busy && !_closing;
-        StatusLabel.Text = stopping ? "Stopping…" : waiting ? "Waiting for your reply" :
-            _connecting ? "Connecting to MCP…" : busy ? "SealBot is thinking…" : "Ready";
-        Placeholder.Text = waiting ? "Type your reply…" : busy ? "Request in progress…" : "Message SealBot…";
         UpdateComposer();
         UpdateConversationLayout();
-        bool thinking = busy && !_connecting && !waiting && !stopping;
+        bool thinking = busy && !_conversation.Connecting && !waiting && !stopping;
         HeaderSeal.SetThinking(thinking);
         ComposerSeal.SetThinking(thinking);
     }
@@ -257,7 +249,7 @@ internal partial class MainWindow : Window
         };
         if (dialog.ShowDialog(this) == true)
         {
-            _paths.AddRange(dialog.FileNames.Except(_paths, StringComparer.OrdinalIgnoreCase));
+            _conversation.Attach(dialog.FileNames);
             ShowFiles();
             Composer.Focus();
         }
@@ -267,7 +259,7 @@ internal partial class MainWindow : Window
     {
         UpdateComposer();
         Files.Children.Clear();
-        foreach (string path in _paths)
+        foreach (string path in _conversation.Paths)
         {
             var chip = new Button
             {
@@ -276,7 +268,7 @@ internal partial class MainWindow : Window
                 Margin = new Thickness(0, 0, 5, 6)
             };
             chip.SetResourceReference(BackgroundProperty, "Tint");
-            chip.Click += (_, _) => { _paths.Remove(path); ShowFiles(); };
+            chip.Click += (_, _) => { _conversation.Remove(path); ShowFiles(); };
             Files.Children.Add(chip);
         }
     }
@@ -287,13 +279,13 @@ internal partial class MainWindow : Window
     private async void PickMcp(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Title = "Connect to MCP", Filter = "MCP configuration|*.json" };
-        if (_operation is not null || dialog.ShowDialog(this) != true)
+        if (_conversation.Busy || dialog.ShowDialog(this) != true)
         {
             return;
         }
 
         Connections.Visibility = Visibility.Collapsed;
-        _connecting = true;
+        _conversation.PrepareConnection();
         await RunOperationAsync(async token =>
         {
             await Task.Run(() => _chat.ConnectAsync(dialog.FileName, token), token);
@@ -309,14 +301,14 @@ internal partial class MainWindow : Window
         McpCount.Text = $"MCP · {connected?.Count ?? 0}";
         if (connected is null || connected.Count == 0)
         {
-            Servers.Children.Add(Label("No servers connected.", "Muted"));
+            Servers.Children.Add(MessageBubble.Label("No servers connected.", "Muted"));
             return;
         }
 
         foreach (var (name, tools) in connected)
         {
-            Servers.Children.Add(Label(name, "Accent", true));
-            Servers.Children.Add(Label(tools.Length == 0 ? "No tools available" : string.Join("\n", tools), "Ink"));
+            Servers.Children.Add(MessageBubble.Label(name, "Accent", true));
+            Servers.Children.Add(MessageBubble.Label(tools.Length == 0 ? "No tools available" : string.Join("\n", tools), "Ink"));
         }
     }
 
@@ -324,78 +316,13 @@ internal partial class MainWindow : Window
     {
         _hasMessages = true;
         UpdateConversationLayout();
-        bool user = kind == MessageKind.User;
-        var block = new StackPanel();
-        if (kind is MessageKind.Answer or MessageKind.Error)
-        {
-            Func<string> copyText = () => message;
-            FrameworkElement view = kind == MessageKind.Error
-                ? new UnsolvedCard(new Unsolved(_connecting ? "Couldn't connect to MCP" : "Couldn't complete the task",
-                    message, null))
-                : AnswerView.CreateForChat(message, question, out copyText);
-            var header = new DockPanel();
-            var copy = CopyButton(copyText);
-            DockPanel.SetDock(copy, Dock.Right);
-            header.Children.Add(copy);
-            header.Children.Add(Label(author, "Accent", true));
-            block.Children.Add(header);
-            block.Children.Add(view);
-        }
-        else
-        {
-            if (!user)
-            {
-                block.Children.Add(Label(author, "Accent", true));
-            }
-            block.Children.Add(new TextBox
-            {
-                Text = message, IsReadOnly = true, IsUndoEnabled = false, TextWrapping = TextWrapping.Wrap,
-                BorderThickness = default, Background = Brushes.Transparent, Padding = default, FontSize = 16
-            });
-        }
-        var bubble = new Border
-        {
-            Child = block, HorizontalAlignment = user ? HorizontalAlignment.Right : HorizontalAlignment.Stretch,
-            CornerRadius = _messageRadius,
-            MaxWidth = user ? MAX_BUBBLE_WIDTH : double.PositiveInfinity, Padding = user ? _messagePadding : default,
-            Margin = _messageMargin
-        };
-        if (user)
-        {
-            bubble.SetResourceReference(Border.BackgroundProperty, "Tint");
-        }
+        var bubble = MessageBubble.Create(author, message, kind, question, _conversation.Connecting);
         Transcript.Children.Add(bubble);
         if (SystemParameters.ClientAreaAnimation && IsLoaded)
         {
             bubble.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, _fadeTime));
         }
         TranscriptScroll.ScrollToEnd();
-    }
-
-    private static Button CopyButton(Func<string> getText)
-    {
-        var button = new Button
-        {
-            Content = COPY_GLYPH, FontFamily = new FontFamily("Segoe MDL2 Assets"),
-            Padding = _copyPadding, ToolTip = "Copy answer"
-        };
-        AutomationProperties.SetName(button, "Copy answer");
-        button.SetResourceReference(ForegroundProperty, "Muted");
-        button.Click += async (_, _) =>
-        {
-            try
-            {
-                Clipboard.SetText(getText());
-                button.Content = COPIED_GLYPH;
-                await Task.Delay(_copyFeedback);
-                button.Content = COPY_GLYPH;
-            }
-            catch (ExternalException ex)
-            {
-                MessageBox.Show(ex.Message, "Copy answer", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        };
-        return button;
     }
 
     private void AddDetail(string label, string? summary, string description)
@@ -431,7 +358,7 @@ internal partial class MainWindow : Window
 
     private void UpdateConversationLayout()
     {
-        bool welcome = _operation is null && !_hasMessages && !_logGroups.Any(group =>
+        bool welcome = !_conversation.Busy && !_hasMessages && !_logGroups.Any(group =>
             group.Visibility == Visibility.Visible);
         Welcome.Visibility = Visible(welcome);
         Activity.Visibility = Visible(!welcome);
@@ -441,21 +368,10 @@ internal partial class MainWindow : Window
 
     private void UpdateHints()
     {
-        bool suggest = Welcome.Visibility == Visibility.Visible && Composer.Text.Length == 0 && _paths.Count == 0;
+        bool suggest = Welcome.Visibility == Visibility.Visible && Composer.Text.Length == 0 && _conversation.Paths.Count == 0;
         Examples.Visibility = Visible(suggest);
         DraftHint.Visibility = Visible(!suggest && Welcome.Visibility == Visibility.Visible);
         Shortcuts.Visibility = Visible(Welcome.Visibility != Visibility.Visible);
-    }
-
-    private static TextBlock Label(string text, string color, bool bold = false)
-    {
-        var label = new TextBlock
-        {
-            Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap,
-            Margin = _labelMargin, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal
-        };
-        label.SetResourceReference(TextBlock.ForegroundProperty, color);
-        return label;
     }
 
     private static Visibility Visible(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
@@ -469,9 +385,9 @@ internal partial class MainWindow : Window
 
         e.Cancel = true;
         _closing = true;
-        if (_operation is not null)
+        if (_conversation.Busy)
         {
-            _operation.Cancel();
+            _conversation.Cancel();
             return;
         }
 
@@ -497,32 +413,20 @@ internal partial class MainWindow : Window
         }
     }
 
-    private const double MAX_BUBBLE_WIDTH = 570;
     private const double MAX_CHIP_WIDTH = 260;
-    private const string COPY_GLYPH = "\uE8C8";
-    private const string COPIED_GLYPH = "\uE73E";
-    private static readonly Thickness _copyPadding = new(7, 5, 7, 5);
-    private static readonly TimeSpan _copyFeedback = TimeSpan.FromSeconds(1.5);
     private static readonly Duration _fadeTime = TimeSpan.FromMilliseconds(160);
     private static readonly GridLength _welcomeSpace = new(0.65, GridUnitType.Star);
     private const string SUN_GLYPH = "\uE706";
     private const string MOON_GLYPH = "\uE708";
     private const string MAXIMIZE_GLYPH = "\uE922";
     private const string RESTORE_GLYPH = "\uE923";
-    private static readonly CornerRadius _messageRadius = new(17, 17, 5, 17);
-    private static readonly Thickness _messagePadding = new(16, 11, 16, 12);
-    private static readonly Thickness _messageMargin = new(0, 4, 0, 20);
-    private static readonly Thickness _labelMargin = new(0, 3, 0, 4);
     private static readonly Thickness _logMargin = new(0, 0, 0, 12);
-    private readonly List<string> _paths = [];
+    private readonly ConversationViewModel _conversation = new();
     private readonly List<RunLogBlock> _logGroups = [];
     private readonly Stopwatch _runClock = new();
-    private readonly ChatSession _chat;
+    private readonly IChatSession _chat;
     private RunLogBlock? _log;
     private bool _hasMessages;
-    private TaskCompletionSource<string>? _reply;
-    private CancellationTokenSource? _operation;
-    private bool _connecting;
     private bool _closing;
     private bool _disposing;
     private bool _disposed;

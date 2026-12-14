@@ -4,12 +4,12 @@ namespace SealBot.Answers;
 /// <param name="Title">Name of the branch.</param>
 /// <param name="Schedule">Regular hours and dated exceptions.</param>
 /// <param name="Address">Optional street address to distinguish branches.</param>
-internal sealed record OpeningHours(string Title, HoursRow[] Schedule, string? Address)
+internal sealed record OpeningHours(string Title, HoursRow[] Schedule, string? Address) : IWidgetData
 {
-    internal bool IsValid => AnswerWidget.IsLabel(Title)
-        && (Address is null || AnswerWidget.IsSingleLine(Address, Place.MAX_ADDRESS))
+    internal bool IsValid => WidgetParser.IsLabel(Title)
+        && (Address is null || WidgetParser.IsSingleLine(Address, Place.MAX_ADDRESS))
         && Schedule is { Length: > 0 and <= MAX_PERIODS }
-        && Schedule.All(row => row is not null && AnswerWidget.IsLabel(row.Day) && AnswerWidget.IsLabel(row.Time));
+        && Schedule.All(row => row is not null && WidgetParser.IsLabel(row.Day) && WidgetParser.IsLabel(row.Time));
 
     private const int MAX_PERIODS = 14;
 }

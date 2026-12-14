@@ -6,13 +6,10 @@ namespace SealBot.Answers;
 /// <param name="Title">Occasion or greeting.</param>
 /// <param name="Message">Greeting text or answer about the holiday.</param>
 /// <param name="Ideas">Optional traditions, gifts or activities.</param>
-internal sealed record HolidayGreeting(string Title, string Message, string[]? Ideas)
+internal sealed record HolidayGreeting(string Title, string Message, string[]? Ideas) : IWidgetData
 {
-    internal bool IsValid => AnswerWidget.IsLabel(Title) && AnswerWidget.IsSingleLine(Message, MAX_MESSAGE)
-        && (Ideas is null || Ideas.Length <= MAX_IDEAS && Ideas.All(AnswerWidget.IsLabel));
-
-    internal IllustratedCard Create(DesktopTopic topic) =>
-        new(topic, Title, (Ideas ?? []).Select(idea => new HolidayIdea(idea)), Message);
+    internal bool IsValid => WidgetParser.IsLabel(Title) && WidgetParser.IsSingleLine(Message, MAX_MESSAGE)
+        && (Ideas is null || Ideas.Length <= MAX_IDEAS && Ideas.All(WidgetParser.IsLabel));
 
     private const int MAX_MESSAGE = 720;
     private const int MAX_IDEAS = 8;

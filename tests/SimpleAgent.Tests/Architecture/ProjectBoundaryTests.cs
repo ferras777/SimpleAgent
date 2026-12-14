@@ -54,7 +54,8 @@ public sealed class ProjectBoundaryTests
         ["SimpleAgent.Logic"] = ["SimpleAgent.Models", "SimpleAgent.Abstractions"],
         ["SimpleAgent.Mcp"] = ["SimpleAgent.Abstractions", "SimpleAgent.Models"],
         ["SimpleAgent.Models"] = [],
-        ["SimpleAgent.OpenAI"] = ["SimpleAgent.Tools", "SimpleAgent.Models", "SimpleAgent.Abstractions"],
+        ["SimpleAgent.OpenAI"] = ["SimpleAgent.Presentation", "SimpleAgent.Tools", "SimpleAgent.Models", "SimpleAgent.Abstractions"],
+        ["SimpleAgent.Presentation"] = ["SimpleAgent.Models"],
         ["SimpleAgent.Tools"] = ["SimpleAgent.Models", "SimpleAgent.Abstractions"],
         ["SimpleAgent.Web"] = ["SimpleAgent.Abstractions", "SimpleAgent.Models"],
     };
@@ -72,6 +73,7 @@ public sealed class ProjectBoundaryTests
         ["SimpleAgent.Mcp"] = ["ModelContextProtocol.Core", "Microsoft.Extensions.Options"],
         ["SimpleAgent.Models"] = [],
         ["SimpleAgent.OpenAI"] = ["NAudio.Core", "Microsoft.Extensions.Options"],
+        ["SimpleAgent.Presentation"] = [],
         ["SimpleAgent.Tools"] = [],
         ["SimpleAgent.Web"] = ["Microsoft.Playwright", "AngleSharp"],
     };

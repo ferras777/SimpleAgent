@@ -9,11 +9,11 @@ namespace SealBot.Answers;
 /// <param name="Title">Name of the shared event or conversion.</param>
 /// <param name="Local">Source timestamp in ISO format.</param>
 /// <param name="Cities">Source city followed by the destinations.</param>
-internal sealed record Clocks(string Title, string Local, City[] Cities)
+internal sealed record Clocks(string Title, string Local, City[] Cities) : IWidgetData
 {
-    internal bool IsValid => AnswerWidget.IsLabel(Title) && AnswerWidget.IsLabel(Local)
+    internal bool IsValid => WidgetParser.IsLabel(Title) && WidgetParser.IsLabel(Local)
         && Cities is { Length: >= MIN_CITIES and <= MAX_CITIES }
-        && Cities.All(city => city is not null && AnswerWidget.IsLabel(city.Label) && AnswerWidget.IsLabel(city.Zone));
+        && Cities.All(city => city is not null && WidgetParser.IsLabel(city.Label) && WidgetParser.IsLabel(city.Zone));
 
     private const int MIN_CITIES = 2;
     private const int MAX_CITIES = 6;
