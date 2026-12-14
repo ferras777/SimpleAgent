@@ -31,7 +31,7 @@ internal sealed class AudioReader : IAttachmentFormat
 
             using var wave = new WaveFileReader(file);
             var format = wave.WaveFormat;
-            if (format.Encoding != WaveFormatEncoding.Pcm || format.BitsPerSample is not (8 or 16 or 24 or 32)
+            if (format.Encoding != WaveFormatEncoding.Pcm || !_supportedPcmBitDepths.Contains(format.BitsPerSample)
                 || format.BlockAlign != format.Channels * format.BitsPerSample / BITS_PER_BYTE
                 || format.BlockAlign <= 0 || wave.Length % format.BlockAlign != 0)
             {
@@ -102,4 +102,5 @@ internal sealed class AudioReader : IAttachmentFormat
     private const int BITS_PER_BYTE = 8;
     private const int FRAMES_PER_BLOCK = 4096;
     private const int MAX_INPUT_BYTES = 12 * 1024 * 1024;
+    private static readonly int[] _supportedPcmBitDepths = [BITS_PER_BYTE, 16, 24, 32];
 }

@@ -93,13 +93,21 @@ public sealed class AgentRulesAnalyzer : DiagnosticAnalyzer
         }
 
         // A named field can define a limit. A comparison still needs a named limit, even in a local initializer.
-        if (literal.Parent is not (BinaryExpressionSyntax or ArgumentSyntax or CastExpressionSyntax
-            or RelationalPatternSyntax))
+        SyntaxNode? parent = literal.Parent;
+        while (parent is ParenthesizedExpressionSyntax || parent is PrefixUnaryExpressionSyntax prefix
+            && prefix.Kind() is SyntaxKind.UnaryMinusExpression or SyntaxKind.UnaryPlusExpression)
+        {
+            parent = parent.Parent;
+        }
+
+        bool limit = parent is RelationalPatternSyntax or ConstantPatternSyntax or CaseSwitchLabelSyntax;
+        if (!limit && parent is not (BinaryExpressionSyntax or ArgumentSyntax or CastExpressionSyntax
+            or ReturnStatementSyntax or ArrowExpressionClauseSyntax or SwitchExpressionArmSyntax
+            or ConditionalExpressionSyntax or YieldStatementSyntax or LambdaExpressionSyntax))
         {
             return;
         }
 
-        bool limit = literal.Parent is RelationalPatternSyntax;
         foreach (var ancestor in literal.Ancestors())
         {
             limit |= ancestor is BinaryExpressionSyntax comparison && IsComparison(comparison.Kind());
@@ -171,7 +179,7 @@ public sealed class AgentRulesAnalyzer : DiagnosticAnalyzer
     internal static readonly DiagnosticDescriptor Layout = Rule("SAG003", "Align and wrap XML documentation",
         "Align XML comments, respect max_line_length and place multiline element tags on separate lines");
     internal static readonly DiagnosticDescriptor Configuration = Rule("SAG004", "Bind configuration at composition",
-        "Access raw configuration in Hosting/Composition.cs and inject typed options in services");
+        "Access raw configuration in the designated composition type and inject typed options in services");
     internal static readonly DiagnosticDescriptor Logger = Rule("SAG005", "Require a configured logger",
         "Use a required logger, guard it with ArgumentNullException.ThrowIfNull before work, and avoid null loggers");
     internal static readonly DiagnosticDescriptor MemberOrder = Rule("SAG006", "Place fields last",

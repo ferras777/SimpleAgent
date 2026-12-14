@@ -8,7 +8,7 @@ internal class Forecast
 {
     internal bool IsComplete => WidgetParser.IsLabel(Period) && WidgetParser.IsLabel(Condition)
         && WidgetParser.IsLabel(Temperature) && Temperature.Any(char.IsDigit)
-        && Temperature.TrimEnd()[^1] is 'C' or 'F' or 'c' or 'f' or 'С' or 'с'
+        && TEMPERATURE_UNIT_SUFFIXES.Contains(Temperature.TrimEnd()[^1])
         && (Details is null || WidgetParser.IsSingleLine(Details, MAX_DETAILS_LENGTH));
 
     /// <summary>Gets the local date or time represented by this reading.</summary>
@@ -21,4 +21,5 @@ internal class Forecast
     public string? Details { get; init; }
 
     private const int MAX_DETAILS_LENGTH = 240;
+    private const string TEMPERATURE_UNIT_SUFFIXES = "CFcf\u0421\u0441"; // Also accepts Cyrillic С and с.
 }

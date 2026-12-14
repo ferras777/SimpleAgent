@@ -13,31 +13,54 @@ internal static class DependencyRules
     {
         start.RegisterSyntaxNodeAction(CheckAccess, SyntaxKind.IdentifierName, SyntaxKind.GenericName);
         start.RegisterSyntaxNodeAction(CheckLogger, SyntaxKind.Parameter);
-        start.RegisterOperationAction(ctx => CheckConstruction(ctx, tests), OperationKind.ObjectCreation);
+        start.RegisterOperationAction(ctx => CheckLoggerArgument(ctx, tests), OperationKind.Argument);
+        start.RegisterOperationAction(CheckDescriptor, OperationKind.ObjectCreation);
         start.RegisterOperationAction(CheckService, OperationKind.Invocation);
     }
+
+    private static void CheckDescriptor(OperationAnalysisContext context)
+    {
+        var creation = (IObjectCreationOperation)context.Operation;
+        if (creation.Type is INamedTypeSymbol type && IsServiceDescriptor(type))
+        {
+            CheckServiceType(context, null, creation.Arguments);
+        }
+    }
+
+    private static bool IsServiceDescriptor(INamedTypeSymbol type) =>
+        type.Name == "ServiceDescriptor" && type.ContainingNamespace.ToDisplayString() == DI_NAMESPACE;
 
     private static void CheckService(OperationAnalysisContext context)
     {
         var call = (IInvocationOperation)context.Operation;
         var method = call.TargetMethod;
+        if (!IsServiceDescriptor(method.ContainingType) && !IsServiceOperation(method))
+        {
+            return;
+        }
+
+        CheckServiceType(context, method.TypeArguments.FirstOrDefault(), call.Arguments);
+    }
+
+    private static bool IsServiceOperation(IMethodSymbol method)
+    {
         if (method.Name is not ("AddScoped" or "AddTransient" or "AddSingleton" or "AddKeyedScoped"
             or "AddKeyedTransient" or "AddKeyedSingleton" or "TryAddScoped" or "TryAddSingleton" or "TryAddTransient"
+            or "TryAddKeyedScoped" or "TryAddKeyedSingleton" or "TryAddKeyedTransient"
             or "GetService" or "GetServices" or "GetRequiredService" or "GetKeyedService" or "GetKeyedServices"
             or "GetRequiredKeyedService" or "AddHttpClient"))
         {
-            return;
+            return false;
         }
 
-        if (method.ContainingNamespace.ToDisplayString() is not ("Microsoft.Extensions.DependencyInjection"
-            or "Microsoft.Extensions.DependencyInjection.Extensions")
-            && method.ContainingType.ToDisplayString() != "System.IServiceProvider")
-        {
-            return;
-        }
+        return method.ContainingNamespace.ToDisplayString() is DI_NAMESPACE or DI_EXTENSIONS_NAMESPACE
+            || method.ContainingType.ToDisplayString() == "System.IServiceProvider";
+    }
 
-        var service = method.TypeArguments.FirstOrDefault();
-        if (service is null && call.Arguments.FirstOrDefault(a => a.Parameter?.Name == "serviceType")?.Value
+    private static void CheckServiceType(OperationAnalysisContext context, ITypeSymbol? service,
+        IEnumerable<IArgumentOperation> arguments)
+    {
+        if (service is null && arguments.FirstOrDefault(a => a.Parameter?.Name == "serviceType")?.Value
             is ITypeOfOperation type)
         {
             service = type.TypeOperand;
@@ -46,30 +69,28 @@ internal static class DependencyRules
         if (service is { TypeKind: TypeKind.Class or TypeKind.Struct })
         {
             context.ReportDiagnostic(Diagnostic.Create(AgentRulesAnalyzer.InterfaceService,
-                call.Syntax.GetLocation(), service.Name));
+                context.Operation.Syntax.GetLocation(), service.Name));
         }
     }
 
-    private static void CheckConstruction(OperationAnalysisContext context, bool tests)
+    private static void CheckLoggerArgument(OperationAnalysisContext context, bool tests)
     {
-        var creation = (IObjectCreationOperation)context.Operation;
-        foreach (var argument in creation.Arguments)
+        var argument = (IArgumentOperation)context.Operation;
+        if (argument.Parameter is null || !IsLogger(argument.Parameter.Type))
         {
-            if (argument.Parameter is null || !IsLogger(argument.Parameter.Type))
-            {
-                continue;
-            }
+            return;
+        }
 
-            var value = argument.Value;
-            while (value is IConversionOperation conversion)
-            {
-                value = conversion.Operand;
-            }
+        var value = argument.Value;
+        while (value is IConversionOperation conversion)
+        {
+            value = conversion.Operand;
+        }
 
-            if (tests ? value.ConstantValue is { HasValue: true, Value: null } : !IsResolvedLogger(value))
-            {
-                context.ReportDiagnostic(Diagnostic.Create(AgentRulesAnalyzer.Logger, argument.Syntax.GetLocation()));
-            }
+        if (value.ConstantValue is { HasValue: true, Value: null }
+            || !tests && argument.Parent is IObjectCreationOperation && !IsResolvedLogger(value))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(AgentRulesAnalyzer.Logger, argument.Syntax.GetLocation()));
         }
     }
 
@@ -108,12 +129,14 @@ internal static class DependencyRules
 
         if (ns == "Microsoft.Extensions.Configuration" || symbol is IPropertySymbol property
             && property.Type.ContainingNamespace?.ToDisplayString() == "Microsoft.Extensions.Configuration"
-            || ns == "Microsoft.Extensions.DependencyInjection" && symbol?.Name == "BindConfiguration"
+            || ns == DI_NAMESPACE && symbol?.Name == "BindConfiguration"
             || ns == "System" && type.Name == "Environment"
                 && symbol?.Name is "GetEnvironmentVariable" or "GetEnvironmentVariables")
         {
             var globals = context.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
-            if (!globals.TryGetValue("build_property.MSBuildProjectDirectory", out string? root)
+            if (!globals.TryGetValue("build_property.AgentCompositionType", out string? allowedType)
+                || context.ContainingSymbol?.ContainingType?.ToDisplayString() != allowedType
+                || !globals.TryGetValue("build_property.MSBuildProjectDirectory", out string? root)
                 || !string.Equals(Path.GetFullPath(name.SyntaxTree.FilePath),
                     Path.Combine(root, "Hosting", "Composition.cs"), _pathComparison))
             {
@@ -196,6 +219,8 @@ internal static class DependencyRules
             argument.Value is IConversionOperation { Operand: IParameterReferenceOperation reference } &&
             SymbolEqualityComparer.Default.Equals(reference.Parameter, arg));
 
+    private const string DI_NAMESPACE = "Microsoft.Extensions.DependencyInjection";
+    private const string DI_EXTENSIONS_NAMESPACE = DI_NAMESPACE + ".Extensions";
     private static readonly StringComparison _pathComparison = Path.DirectorySeparatorChar == '\\'
         ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 }

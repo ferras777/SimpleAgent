@@ -86,6 +86,25 @@ public sealed class AudioRunTests
         }
     }
 
+    [Theory]
+    [InlineData(8)]
+    [InlineData(16)]
+    [InlineData(24)]
+    [InlineData(32)]
+    public void ReadsSupportedPcmWidthsWithoutChangingTheFrameCount(int bitsPerSample)
+    {
+        using var buffer = new MemoryStream();
+        var format = new WaveFormat(8000, bitsPerSample, 1);
+        using (var writer = new WaveFileWriter(buffer, format))
+        {
+            writer.Write(new byte[format.BlockAlign * 80]);
+        }
+
+        using var input = new MemoryStream(buffer.ToArray());
+        var file = AudioReader.Load(input, "note.wav", false, default);
+        Assert.Equal(TimeSpan.FromMilliseconds(10), file.Audio!.Duration);
+    }
+
     [Fact]
     public async Task ExactlyThirtySecondsOfStereoAudioIsAcceptedAndMixedToMonoAsync()
     {

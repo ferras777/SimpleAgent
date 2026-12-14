@@ -1217,4 +1217,13 @@ The Generic Host binds both `RunOptions` and `OpenAiOptions` from the existing e
 
 Shared MSBuild imports enable XML documentation and attach error-level Roslyn checks. The documentation checks cover handwritten types of every visibility and public methods, including those on internal types. They check summaries or inherited contracts, parameter names, indentation, line length and multiline XML tag layout. Test projects opt out of documentation after MSBuild evaluates `IsTestProject`.
 
-Additional diagnostics check one type per file, interface-based service registration and resolution, raw configuration access, logger dependencies and guards, method and field order, and unnamed behavioral literals. Private fields use `_camelCase` and constants use `UPPER_SNAKE_CASE`. Naming violations fail the build. The analyzer bootstraps itself so its own source receives the checks. The PowerShell verification script compiles temporary ordinary and test projects to exercise the actual build rules.
+The analyzer bootstraps itself so its own source receives the checks. [The verification script](build/verify-rules.ps1) compiles temporary ordinary and test projects with the repository's MSBuild imports. It checks both accepted code and expected diagnostics.
+
+| Rule | What the build checks |
+| --- | --- |
+| SAG001–003 | Summaries and parameter descriptions reject standalone placeholders such as `TODO`, `FIXME` and `TBD`. A type using `<inheritdoc/>` must still document its primary constructor parameters. Overrides and interface methods can inherit the method contract. |
+| SAG004 | Raw configuration belongs in `Hosting/Composition.cs`. The project sets `AgentCompositionType` to the fully qualified name of its composition type. The CLI declares `SimpleAgent.Hosting.Composition` and the shared host declares `SimpleAgent.Hosting.AgentHost`. |
+| SAG005 | Require guarded, non-optional loggers. Explicit null arguments fail for both method and constructor calls. Manual construction uses a logger from `GetRequiredService` in application code and an explicit test logger in tests. |
+| SAG006, SAG008 | Keep fields and constants after methods and constructors. Declare one type per file. Private fields use `_camelCase` and constants use `UPPER_SNAKE_CASE` under the naming rules. |
+| SAG007 | Name behavioral numbers and characters, including values returned directly or used in patterns. Named local values such as `var timeout = TimeSpan.FromSeconds(37)` are allowed. Test data is exempt. |
+| SAG009 | Register and resolve services by interface. The check covers generic service types and explicit `typeof` arguments, including `ServiceDescriptor` factories and constructors. |

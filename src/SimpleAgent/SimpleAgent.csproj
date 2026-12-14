@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <AgentCompositionType>SimpleAgent.Hosting.Composition</AgentCompositionType>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../SimpleAgent.Hosting/SimpleAgent.Hosting.csproj" />
