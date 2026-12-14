@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.46.11** prevents terminal profiles from adding ANSI formatting to plain or redirected CLI output on GitHub Actions.
+
 **v0.46.10** moves the release history from the README into this changelog.
 
 **v0.46.9** adds offline CI, verifies the published applications and preserves typed HTTP failure status.

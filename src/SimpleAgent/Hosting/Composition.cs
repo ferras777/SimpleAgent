@@ -29,6 +29,8 @@ internal static class Composition
             || builder.Configuration[NO_COLOR_VARIABLE] is not null;
         builder.Services.AddSingleton(AnsiConsole.Create(new AnsiConsoleSettings
         {
+            // A CI profile can enable ANSI styles even when the caller explicitly requests plain text.
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = !plain },
             Ansi = plain ? AnsiSupport.No : AnsiSupport.Detect,
             Interactive = plain ? InteractionSupport.No : InteractionSupport.Detect,
             ColorSystem = plain ? ColorSystemSupport.NoColors : ColorSystemSupport.Detect
