@@ -2,7 +2,7 @@
 
 Use **SealBot**, the Windows desktop chat, or run the same .NET 10 agent from the **SimpleAgent CLI**. Both use the OpenAI Responses API and tools to answer questions about files and the web.
 
-The CLI, GAIA evaluator and SealBot share a **Microsoft Agent Framework** agent. [Ручной цикл и Microsoft Agent Framework на примерах](docs/agent-framework.md) · [Release history](CHANGELOG.md)
+The CLI, GAIA evaluator and SealBot share a **Microsoft Agent Framework** agent. [Compare the hand-written loop with Microsoft Agent Framework](docs/agent-framework.md) · [Release history](CHANGELOG.md)
 
 ![SealBot with one MCP server connected plots monthly order counts from the attached orders.csv file.](docs/sealbot-csv-chart.png)
 

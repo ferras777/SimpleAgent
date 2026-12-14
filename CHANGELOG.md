@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v1.0.1** makes the [agent framework comparison](docs/agent-framework.md), its C# examples and the sequence
+diagram available in English.
+
 **v1.0.0** moves CLI, SealBot and GAIA runs to [Microsoft Agent Framework](docs/agent-framework.md).
 Microsoft.Extensions.AI invokes tools in order. Each task has its own budget and evidence history, and
 OpenTelemetry instrumentation leaves sensitive content disabled. Existing commands and settings still apply.
