@@ -43,14 +43,3 @@ internal partial class ChecklistCard : UserControl
                 (task.IsChecked == true ? "- [x] " : "- [ ] ") + AutomationProperties.GetName(task))));
     }
 }
-
-/// <summary>A bounded list of actions the user can check off.</summary>
-/// <param name="Title">Goal of the list.</param>
-/// <param name="Items">Pending tasks in display order.</param>
-internal sealed record Checklist(string Title, string[] Items)
-{
-    internal bool IsValid => AnswerWidget.IsLabel(Title) && Items is { Length: > 0 and <= MAX_TASKS }
-        && Items.All(AnswerWidget.IsLabel);
-
-    private const int MAX_TASKS = 15;
-}

@@ -17,10 +17,3 @@ internal sealed record HolidayGreeting(string Title, string Message, string[]? I
     private const int MAX_MESSAGE = 720;
     private const int MAX_IDEAS = 8;
 }
-
-/// <summary>One suggestion below a holiday message.</summary>
-/// <param name="Text">A short idea in the user's language.</param>
-internal sealed record HolidayIdea(string Text) : ICardRow
-{
-    public string CopyText => "✦ " + Text;
-}

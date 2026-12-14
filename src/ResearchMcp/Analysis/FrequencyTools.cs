@@ -41,17 +41,6 @@ internal static class FrequencyTools
         return new FrequencyRanking(values.Length, groups.Length, entries);
     }
 
-    /// <summary>Reports the full input counts and the requested portion of the ranking.</summary>
-    /// <param name="TotalCount">The number of supplied values before grouping.</param>
-    /// <param name="DistinctCount">The number of groups before applying the output limit.</param>
-    /// <param name="Entries">The most frequent values in rank order.</param>
-    public sealed record FrequencyRanking(int TotalCount, int DistinctCount, IReadOnlyList<FrequencyEntry> Entries);
-
-    /// <summary>Reports the number of occurrences represented by a group.</summary>
-    /// <param name="Value">The spelling of the first supplied value in the group.</param>
-    /// <param name="Count">The number of times a matching value occurred.</param>
-    public sealed record FrequencyEntry(string Value, int Count);
-
     private const int DEFAULT_LIMIT = 20;
     private const int MIN_LIMIT = 1;
     private const int MAX_LIMIT = 100;

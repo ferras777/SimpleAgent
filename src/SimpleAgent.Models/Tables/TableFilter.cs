@@ -50,18 +50,6 @@ public sealed class TableFilter
     internal static bool TryNumber(string input, out decimal value) =>
         decimal.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
 
-    /// <summary>Identifies a validated cell comparison independent of its wire spelling.</summary>
-    private enum Comparison
-    {
-        Equal,
-        NotEqual,
-        LessThan,
-        LessThanOrEqual,
-        GreaterThan,
-        GreaterThanOrEqual,
-        Contains
-    }
-
     private static readonly Dictionary<string, Comparison> _operators = new(StringComparer.Ordinal)
     {
         ["eq"] = Comparison.Equal,

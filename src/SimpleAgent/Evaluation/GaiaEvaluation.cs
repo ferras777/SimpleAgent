@@ -143,17 +143,5 @@ internal static class GaiaEvaluation
         return Path.Combine(directory, name);
     }
 
-    /// <summary>Contains the question, optional attachment and separately held validation label.</summary>
-    /// <param name="Id">The dataset task ID.</param>
-    /// <param name="Question">The public model input.</param>
-    /// <param name="File">The attachment basename in the split directory.</param>
-    /// <param name="Expected">The validation label, when present.</param>
-    internal sealed record DatasetRow(string Id, string Question, string? File, string? Expected);
-
-    /// <summary>Supplies one prediction and label exclusively to the scorer.</summary>
-    /// <param name="Answer">The model prediction.</param>
-    /// <param name="Expected">The validation answer.</param>
-    internal sealed record ScoredAnswer(string Answer, string Expected);
-
     private static readonly char[] _invalidNameCharacters = ['/', '\\', ':'];
 }

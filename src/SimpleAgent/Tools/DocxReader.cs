@@ -94,7 +94,7 @@ internal static class DocxReader
         }
     }
 
-    private static string ParagraphText(Paragraph paragraph)
+    internal static string ParagraphText(Paragraph paragraph)
     {
         var builder = new StringBuilder();
         foreach (var run in paragraph.Descendants<Run>())
@@ -155,41 +155,6 @@ internal static class DocxReader
         const string prefix = "Heading";
         return name?.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) == true &&
             int.TryParse(name.AsSpan(prefix.Length), out int number) && number is >= 1 and <= BODY_OUTLINE_LEVEL;
-    }
-
-    /// <summary>Keeps the column labels and current row number of a single Word table.</summary>
-    private sealed class TableIndex
-    {
-        internal TableIndex(int number) => _number = number;
-
-        internal WordPassage? ReadRow(TableRow row, string heading)
-        {
-            _rowNumber++;
-            var cells = row.Descendants<TableCell>().Where(c => c.Ancestors<TableRow>().First() == row).ToArray();
-            string[] values = cells.Select(c => string.Join(" ", c.Descendants<Paragraph>()
-                .Where(p => p.Ancestors<TableCell>().First() == c && !p.Ancestors<Paragraph>().Any())
-                .Select(ParagraphText).Where(s => s.Length > 0))).ToArray();
-            bool regular = cells.All(c => c.TableCellProperties?.GridSpan is null &&
-                c.TableCellProperties?.VerticalMerge is null && c.TableCellProperties?.HorizontalMerge is null) &&
-                row.TableRowProperties?.ChildElements.Any(p => p is GridBefore or GridAfter) != true;
-            if (_rowNumber == 1 && regular && values.All(v => v.Length > 0) && values.Distinct().Count() == values.Length)
-            {
-                _labels = values;
-            }
-
-            if (values.All(v => v.Length == 0))
-            {
-                return null;
-            }
-
-            var entries = _rowNumber > 1 && regular && _labels.Length == values.Length
-                ? values.Select((value, i) => $"{_labels[i]} = {value}") : values;
-            return new WordPassage(heading, $"Table {_number}, row {_rowNumber}", string.Join(" | ", entries));
-        }
-
-        private readonly int _number;
-        private int _rowNumber;
-        private string[] _labels = [];
     }
 
     private const char WORD_SEPARATOR = ' ';

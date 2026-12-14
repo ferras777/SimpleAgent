@@ -26,9 +26,3 @@ internal partial class IllustratedCard : UserControl
         AutomationProperties.SetName(this, string.Join(Environment.NewLine, lines));
     }
 }
-
-/// <summary>Supplies the same row content to screen readers and Copy answer.</summary>
-internal interface ICardRow
-{
-    string CopyText { get; }
-}

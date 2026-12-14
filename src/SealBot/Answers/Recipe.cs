@@ -16,10 +16,3 @@ internal sealed record Recipe(string Title, string[] Ingredients, string[] Steps
 
     private const int MAX_INGREDIENTS = 20;
 }
-
-/// <summary>One ingredient, including its amount if given.</summary>
-/// <param name="Text">Localized ingredient text.</param>
-internal sealed record Ingredient(string Text) : ICardRow
-{
-    public string CopyText => "- " + Text;
-}

@@ -73,15 +73,3 @@ internal partial class TrendCard : UserControl
     private const double RADIUS = DIAMETER * HALF;
     private readonly List<Ellipse> _dots = [];
 }
-
-/// <summary>One evenly spaced series in the order supplied by the answer.</summary>
-/// <param name="Title">Name and common unit of the measurement.</param>
-/// <param name="Items">Periods and their signed values.</param>
-internal sealed record Trend(string Title, Quantity[] Items)
-{
-    internal bool IsValid => AnswerWidget.IsLabel(Title) && Items is { Length: >= MIN_POINTS and <= MAX_POINTS }
-        && Items.All(item => item is not null && AnswerWidget.IsLabel(item.Label));
-
-    private const int MIN_POINTS = 2;
-    private const int MAX_POINTS = 8;
-}

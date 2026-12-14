@@ -17,7 +17,7 @@ public sealed partial class RunTests
             string submission = Path.Combine(dir.FullName, "answers.jsonl");
             string control = Path.Combine(dir.FullName, "control.jsonl");
             string report = Path.Combine(dir.FullName, "metrics.jsonl");
-            var rows = new GaiaEvaluation.DatasetRow[] { new("labeled", "Look up and count", null, "2"),
+            var rows = new DatasetRow[] { new("labeled", "Look up and count", null, "2"),
                 new("hidden", "Another task", null, "?"),
                 new("missing", "Read the file", "absent.csv", "private label") };
             string[] responses = [Complete("a", new { type = "web_search_call", status = "completed" },
@@ -80,7 +80,7 @@ public sealed partial class RunTests
                 "--output", answers, "--report", report]);
             var handler = new ScriptedHandler(Complete("a", Message("Done")));
             using var session = new Session(new EvaluationBudget(1, handler), observeEvaluation: true);
-            GaiaEvaluation.DatasetRow[] rows = [new("done", "First", null, "?"), new("stopped", "Second", null, "?")];
+            DatasetRow[] rows = [new("done", "First", null, "?"), new("stopped", "Second", null, "?")];
             await Assert.ThrowsAsync<InvalidOperationException>(() => GaiaEvaluation.RunBatchAsync(command,
                 session.ConsoleSession, rows, session.Observer, Score, default));
             Assert.Single(await File.ReadAllLinesAsync(answers));
@@ -179,6 +179,6 @@ public sealed partial class RunTests
         }
     }
 
-    private static Task<bool[]> Score(GaiaEvaluation.ScoredAnswer[] pairs, CancellationToken token) =>
+    private static Task<bool[]> Score(ScoredAnswer[] pairs, CancellationToken token) =>
         Task.FromResult(pairs.Select(pair => pair.Answer == pair.Expected).ToArray());
 }

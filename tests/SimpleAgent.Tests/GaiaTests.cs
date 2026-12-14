@@ -10,7 +10,7 @@ public sealed class GaiaTests
     [Fact]
     public void DefaultsSelectOnlyTwoTasksAndIdSelectionPreservesManifestOrder()
     {
-        GaiaEvaluation.DatasetRow[] rows = [new("a", "One?", null, null), new("b", "Two?", null, "2"),
+        DatasetRow[] rows = [new("a", "One?", null, null), new("b", "Two?", null, "2"),
             new("c", "Three?", null, "3")];
         var defaults = Command.Parse(["eval", "gaia", "--dataset", "test.jsonl"]).Evaluation!;
         Assert.Equal(["a", "b"], GaiaEvaluation.Select(rows, defaults).Select(row => row.Id));
@@ -58,16 +58,5 @@ public sealed class GaiaTests
         using var first = await http.GetAsync("https://example.org/");
         await Assert.ThrowsAsync<InvalidOperationException>(() => http.GetAsync("https://example.org/"));
         Assert.Equal(1, transport.Calls);
-    }
-
-    private sealed class CountingHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
-        {
-            Calls++;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
-        }
-
-        public int Calls { get; private set; }
     }
 }

@@ -158,25 +158,6 @@ internal static class HistoricalPageReader
         }
     }
 
-    /// <summary>A trusted archive index and its raw HTML replay endpoint.</summary>
-    /// <param name="Index">The CDX endpoint.</param>
-    /// <param name="Replay">The replay URL prefix.</param>
-    /// <param name="Fields">The provider-specific CDX parameters.</param>
-    /// <param name="LineDelimited">Whether CDX emits one JSON object per line.</param>
-    private sealed record ArchiveService(Uri Index, Uri Replay, string Fields, bool LineDelimited);
-
-    /// <summary>Identifies one capture selected from the archive index.</summary>
-    /// <param name="Replay">The exact replay address.</param>
-    /// <param name="Instant">The indexed capture instant.</param>
-    private sealed record Capture(Uri Replay, DateTimeOffset Instant);
-
-    /// <summary>Represents one provider row before its URL, date and metadata have been checked.</summary>
-    /// <param name="Stamp">The UTC capture timestamp.</param>
-    /// <param name="Url">The indexed original address.</param>
-    /// <param name="Status">The archived response status.</param>
-    /// <param name="Mime">The archived content type.</param>
-    private sealed record IndexRow(string? Stamp, string? Url, string? Status, string? Mime);
-
     private const int STAMP_COLUMN = 0;
     private const int URL_COLUMN = 1;
     private const int STATUS_COLUMN = 2;

@@ -38,7 +38,7 @@ internal sealed class WikidataReader : IEntityReader, IDisposable
         if (exact.Length == 0 && ranked.Length == 0)
         {
             // Models sometimes append the relation they intend to follow to the entity name.
-            string? suffix = EntityProperty.Names.Select(name => " " + name.Replace('_', ' ')).FirstOrDefault(name =>
+            string? suffix = EntityProperty.Names.Select(name => " " + name.Replace(PROPERTY_SEPARATOR, WORD_SEPARATOR)).FirstOrDefault(name =>
                 query.EndsWith(name, StringComparison.OrdinalIgnoreCase));
             if (suffix is not null)
             {
@@ -180,6 +180,8 @@ internal sealed class WikidataReader : IEntityReader, IDisposable
     /// <inheritdoc/>
     public void Dispose() => _http.Dispose();
 
+    private const char PROPERTY_SEPARATOR = '_';
+    private const char WORD_SEPARATOR = ' ';
     private const char DATE_SEPARATOR = '-';
     private const char POSITIVE_SIGN = '+';
     private const string POINT_IN_TIME = "P585";

@@ -226,19 +226,6 @@ public sealed partial class RunTests
         Assert.DoesNotContain("Completed", cancelledSession.Output.ToString());
     }
 
-    private sealed class WaitingHandler : HttpMessageHandler
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request, CancellationToken token)
-        {
-            Started.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, token);
-            throw new InvalidOperationException("The delay should end through cancellation.");
-        }
-
-        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    }
-
     [Fact]
     public async Task WorkbookToolsAreAdvertisedDispatchedAndRenderedThroughTheSameSessionAsync()
     {
@@ -277,15 +264,15 @@ public sealed partial class RunTests
         string output = Path.Combine(directory, "predictions.jsonl");
         var command = Command.Parse(["eval", "gaia", "--dataset", manifest, "--output", output,
             "--limit", "3", "--no-web"]);
-        GaiaEvaluation.DatasetRow[] rows = [new("one", "First question", null, "UNSEEN_LABEL"),
+        DatasetRow[] rows = [new("one", "First question", null, "UNSEEN_LABEL"),
             new("two", "Second question", null, "?"), new("three", "Third question", null, "True")];
         var handler = new ScriptedHandler(Complete("a", Message("One")), Complete("b", Message("Two")),
             Complete("c", Call("pending", "calculator", "{}")));
         using var session = new Session(handler, maxTurns: 1);
         try
         {
-            List<GaiaEvaluation.ScoredAnswer> labels = [];
-            Task<bool[]> Score(GaiaEvaluation.ScoredAnswer[] pairs, CancellationToken _)
+            List<ScoredAnswer> labels = [];
+            Task<bool[]> Score(ScoredAnswer[] pairs, CancellationToken _)
             {
                 labels.AddRange(pairs);
                 return Task.FromResult(pairs.Select(pair => pair.Answer == pair.Expected).ToArray());
@@ -563,69 +550,5 @@ public sealed partial class RunTests
         var response = new { id, output, usage = new { total_tokens = 7 } };
         var frame = new { type = "response.completed", response };
         return $"data: {JsonSerializer.Serialize(frame)}\n\n";
-    }
-
-    private sealed class ScriptedHandler : HttpMessageHandler
-    {
-        internal ScriptedHandler(params string[] streams) => _streams = streams;
-
-        public List<JsonElement> Requests { get; } = [];
-        public HttpStatusCode Status { get; init; } = HttpStatusCode.OK;
-
-        protected override async Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request, CancellationToken token)
-        {
-            Assert.Equal(HttpMethod.Post, request.Method);
-            Assert.Equal("https://api.openai.com/v1/responses", request.RequestUri!.AbsoluteUri);
-            Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
-            using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
-            Requests.Add(json.RootElement.Clone());
-            return new HttpResponseMessage(Status)
-            {
-                Content = new StringContent(_streams[Requests.Count - 1], Encoding.UTF8, "text/event-stream")
-            };
-        }
-
-        private readonly string[] _streams;
-    }
-
-    private sealed class Session : IDisposable
-    {
-        public Session(HttpMessageHandler handler, int maxTurns = 6, int timeoutSeconds = 120, bool interactive = false,
-            IReportWriter? reports = null, IWebDocumentReader? documents = null, IWebPageReader? pages = null,
-            IOcrReader? ocr = null, bool observeEvaluation = false, IEntityReader? entities = null,
-            IUserClarification? clarification = null)
-        {
-            var console = AnsiConsole.Create(new AnsiConsoleSettings
-            {
-                Out = new AnsiConsoleOutput(Output),
-                Ansi = interactive ? AnsiSupport.Yes : AnsiSupport.No,
-                Interactive = interactive ? InteractionSupport.Yes : InteractionSupport.No
-            });
-            console.Profile.Width = 180;
-            _client = new HttpClient(handler);
-            var options = Options.Create(new OpenAiOptions { ApiKey = "fixture", TimeoutSeconds = timeoutSeconds });
-            var runOptions = Options.Create(new RunOptions { MaxTurns = maxTurns });
-            var trace = new RunTrace(console);
-            Observer = new EvaluationObserver(trace);
-            Runner = new AgentRunner(new ResponsesClient(_client, options, trace),
-                new Toolbox(new TranscriptionClient(_client, options, trace), reports, documents, pages, ocr,
-                    new ArchiveReader(), new SqliteWorksheetReader(), entities),
-                observeEvaluation ? Observer : trace, runOptions, Logger);
-            ConsoleSession = new ConsoleSession(Runner, trace, options, clarification);
-        }
-
-        public void Dispose()
-        {
-            _client.Dispose();
-            Output.Dispose();
-        }
-
-        public StringWriter Output { get; } = new();
-        public ConsoleSession ConsoleSession { get; }
-        public AgentRunner Runner { get; }
-        public EvaluationObserver Observer { get; }
-        public RecordingLogger<AgentRunner> Logger { get; } = new();
-        private readonly HttpClient _client;
     }
 }

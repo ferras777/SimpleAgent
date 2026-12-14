@@ -33,36 +33,3 @@ internal partial class ClocksCard : UserControl
         }
     }
 }
-
-/// <summary>Local calendar date and clock reading for a single city.</summary>
-/// <param name="Label">City name in the language of the answer.</param>
-/// <param name="Zone">Time zone used to resolve the offset.</param>
-/// <param name="Value">The common instant expressed in this zone.</param>
-internal sealed record CityTime(string Label, string Zone, DateTimeOffset Value)
-{
-    /// <summary>Gets the sortable local date, including its year.</summary>
-    public string Date => Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    /// <summary>Gets the local clock reading without dropping nonzero seconds.</summary>
-    public string Time => Value.ToString(Value.Second == 0 ? "HH:mm" : "HH:mm:ss", CultureInfo.InvariantCulture);
-    /// <summary>Gets the UTC offset in effect on the specified date.</summary>
-    public string Offset => Value.ToString("'UTC'zzz", CultureInfo.InvariantCulture);
-}
-
-/// <summary>A named location requested for a clock comparison.</summary>
-/// <param name="Label">Name shown to the user.</param>
-/// <param name="Zone">System time-zone identifier.</param>
-internal sealed record City(string Label, string Zone);
-
-/// <summary>Local time in the first city and the locations to compare.</summary>
-/// <param name="Title">Name of the shared event or conversion.</param>
-/// <param name="Local">Source timestamp in ISO format.</param>
-/// <param name="Cities">Source city followed by the destinations.</param>
-internal sealed record Clocks(string Title, string Local, City[] Cities)
-{
-    internal bool IsValid => AnswerWidget.IsLabel(Title) && AnswerWidget.IsLabel(Local)
-        && Cities is { Length: >= MIN_CITIES and <= MAX_CITIES }
-        && Cities.All(city => city is not null && AnswerWidget.IsLabel(city.Label) && AnswerWidget.IsLabel(city.Zone));
-
-    private const int MIN_CITIES = 2;
-    private const int MAX_CITIES = 6;
-}

@@ -8,7 +8,7 @@ public sealed record EntityId
     public EntityId(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        if (value.Length is < 2 or > MAX_LENGTH || value[0] != ITEM_PREFIX || value[1] == FIRST_DIGIT ||
+        if (value.Length is < MIN_LENGTH or > MAX_LENGTH || value[0] != ITEM_PREFIX || value[1] == FIRST_DIGIT ||
             value.AsSpan(1).ContainsAnyExceptInRange(FIRST_DIGIT, LAST_DIGIT))
         {
             throw new FormatException("Select a Wikidata item ID such as Q42.");
@@ -33,5 +33,6 @@ public sealed record EntityId
     private const char LAST_DIGIT = '9';
     private const char PROPERTY_PREFIX = 'P';
     private const char ITEM_PREFIX = 'Q';
+    private const int MIN_LENGTH = 2;
     private const int MAX_LENGTH = 16;
 }

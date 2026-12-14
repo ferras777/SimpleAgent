@@ -93,16 +93,4 @@ public sealed partial class RunTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Single(transport.Requests);
     }
-
-    private sealed class PendingInput : TextReader
-    {
-        public override ValueTask<string?> ReadLineAsync(CancellationToken cancellationToken)
-        {
-            Started.SetResult();
-            return new(_reply.Task.WaitAsync(cancellationToken));
-        }
-
-        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource<string?> _reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    }
 }
