@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.49.3** [speeds up topic detection](docs/topic-detection-performance.md) for SealBot's first answer.
+Generating the patterns at build time saves about 45 MiB of managed memory in the offline chat scenario.
+
 **v0.49.2** [renders SealBot answers in the WPF document viewer](docs/markdown-rendering-performance.md).
 The transcript handles wheel scrolling over answers. Selection, links and interactive checklists remain available.
 

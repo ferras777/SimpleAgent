@@ -127,6 +127,9 @@ The [Markdown rendering comparison](markdown-rendering-performance.md) covers v0
 The probe now assigns its window before the dispatcher starts and checks for a single light-themed window.
 Apply the same startup fix to older baselines so that WPF does not also open the normal chat window.
 
+The [topic detection comparison](topic-detection-performance.md) isolates the first call in v0.49.2 and v0.49.3
+and measures its effect on the first turn in the chat window.
+
 ## Verification on Windows
 
 Run the following commands at the repository root with .NET 10, Python 3 and PowerShell 7.
