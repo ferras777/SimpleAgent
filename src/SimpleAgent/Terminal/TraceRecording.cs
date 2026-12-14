@@ -81,11 +81,6 @@ internal sealed class TraceRecording
         return entries;
     }
 
-    /// <summary>Identifies the recording schema before the first event.</summary>
-    /// <param name="Format">The application-specific file format.</param>
-    /// <param name="Version">The event schema version.</param>
-    private sealed record Header(string Format, int Version);
-
     private const byte LINE_FEED = (byte)'\n';
     private const int MAX_BYTES = 4 * 1024 * 1024;
     private static readonly Header _current = new("simpleagent.trace", 1);

@@ -52,10 +52,6 @@ internal static class GeographyTools
         }
     }
 
-    /// <summary>Reports the distance along the great circle through the two positions.</summary>
-    /// <param name="Kilometers">The approximate surface distance in kilometers.</param>
-    public sealed record DistanceResult(double Kilometers);
-
     private const double MAX_LATITUDE = 90;
     private const double MAX_LONGITUDE = 180;
     private const double FULL_TURN_DEGREES = 360;

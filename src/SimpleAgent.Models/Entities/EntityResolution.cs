@@ -147,9 +147,6 @@ public sealed class EntityResolution
     /// <summary>Gets the same decision in model-readable form.</summary>
     public string Output { get; }
 
-    /// <summary>Agreement between the supplied name and observed disambiguating metadata.</summary>
-    private enum Agreement { Excluded, Possible, Confirmed }
-
     private const int YEAR_LENGTH = 4;
     private const RegexOptions OPTIONS = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
     private static readonly Regex _word = new(@"[\p{L}\p{M}\p{Nd}+#&]+", OPTIONS);

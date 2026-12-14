@@ -31,7 +31,7 @@ public sealed class CellRange
         }
 
         var cells = reference.Split(RANGE_SEPARATOR);
-        if (cells.Length is < 1 or > 2)
+        if (cells.Length is < 1 or > MAX_ENDPOINTS)
         {
             throw new FormatException("Expected an A1 cell or rectangle, for example A1:C10.");
         }
@@ -111,6 +111,7 @@ public sealed class CellRange
 
     private const int ALPHABET_SIZE = 26;
     private const char FIRST_COLUMN = 'A';
+    private const int MAX_ENDPOINTS = 2;
     private const char RANGE_SEPARATOR = ':';
     private static readonly Regex _cell = new(@"\A(?<column>[a-zA-Z]+)(?<row>[1-9][0-9]*)\z");
 }

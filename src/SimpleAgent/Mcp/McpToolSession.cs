@@ -212,11 +212,6 @@ internal sealed class McpToolSession : IExternalTools, IAsyncDisposable
         Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException or
         ArgumentException or JsonException or FormatException or NotSupportedException;
 
-    /// <summary>Routes a model-facing function name to the original MCP client and tool.</summary>
-    /// <param name="Client">The connection that discovered the tool.</param>
-    /// <param name="Name">The exact name expected by the server.</param>
-    private sealed record ConnectedTool(McpClient Client, string Name);
-
     private const string TEXT_BLOCK_SEPARATOR = "\n";
     private const int MAX_FUNCTION_NAME_LENGTH = 64;
     private const int OPERATION_TIMEOUT_SECONDS = 30;

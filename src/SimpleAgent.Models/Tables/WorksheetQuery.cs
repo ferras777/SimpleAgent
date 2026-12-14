@@ -2,12 +2,6 @@ using System.Collections.Immutable;
 
 namespace SimpleAgent.Models.Tables;
 
-/// <summary>A range of cells exposed as a single SQL table, including a header row.</summary>
-/// <param name="Sheet">The opened worksheet.</param>
-/// <param name="Range">The selected cells.</param>
-/// <param name="Origin">The document, worksheet and range shown as evidence.</param>
-public sealed record QuerySource(TableSheet Sheet, CellRange Range, string Origin);
-
 /// <summary>A bounded SQL statement over a fixed set of opened worksheet ranges.</summary>
 public sealed class WorksheetQuery
 {
@@ -57,10 +51,3 @@ public sealed class WorksheetQuery
     private const char NULL_CHARACTER = '\0';
     private const int MAX_SQL_LENGTH = 4096;
 }
-
-/// <summary>The projected column names and observed rows of a worksheet query.</summary>
-/// <param name="Columns">The ordered result column names.</param>
-/// <param name="Rows">The displayed values, retaining SQL nulls.</param>
-/// <param name="Truncated">Whether at least one further result row existed.</param>
-public sealed record WorksheetQueryResult(ImmutableArray<string> Columns, ImmutableArray<ImmutableArray<string?>> Rows,
-    bool Truncated);

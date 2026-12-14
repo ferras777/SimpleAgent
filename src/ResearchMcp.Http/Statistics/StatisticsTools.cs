@@ -62,13 +62,5 @@ internal static class StatisticsTools
             : lower / VALUES_PER_MIDPOINT + upper / VALUES_PER_MIDPOINT;
     }
 
-    /// <summary>Reports descriptive statistics in the same unit as the inputs.</summary>
-    /// <param name="Count">The number of supplied values.</param>
-    /// <param name="Minimum">The smallest value.</param>
-    /// <param name="Maximum">The largest value.</param>
-    /// <param name="Mean">The arithmetic mean, computed at double precision.</param>
-    /// <param name="Median">The middle value or the midpoint of the two middle values.</param>
-    public sealed record NumberSummary(int Count, double Minimum, double Maximum, double Mean, double Median);
-
     private const int VALUES_PER_MIDPOINT = 2;
 }

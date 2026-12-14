@@ -21,7 +21,7 @@ internal sealed class GaiaReport : IDisposable
     internal void BeginTask() => _observer.BeginTask();
 
     internal async Task WriteResultAsync(string id, string answer, string? failure,
-        GaiaEvaluation.ScoredAnswer? pair, Func<GaiaEvaluation.ScoredAnswer[], CancellationToken, Task<bool[]>> score,
+        ScoredAnswer? pair, Func<ScoredAnswer[], CancellationToken, Task<bool[]>> score,
         CancellationToken token)
     {
         string status = failure is null ? "completed" : "failed";

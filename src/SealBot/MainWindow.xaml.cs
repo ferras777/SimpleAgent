@@ -497,9 +497,6 @@ internal partial class MainWindow : Window
         }
     }
 
-    /// <summary>Keeps user text, notices and execution failures separate from model-supplied Markdown.</summary>
-    private enum MessageKind { User, Answer, Notice, Error }
-
     private const double MAX_BUBBLE_WIDTH = 570;
     private const double MAX_CHIP_WIDTH = 260;
     private const string COPY_GLYPH = "\uE8C8";

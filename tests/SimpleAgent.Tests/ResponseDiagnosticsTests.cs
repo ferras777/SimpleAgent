@@ -80,11 +80,4 @@ public sealed partial class RunTests
         Assert.Null(turn.Tokens);
         Assert.Contains(expected, events.Entries["Token usage"]);
     }
-
-    private sealed class DiagnosticEvents : IResponseProgress, IResponseDiagnostics
-    {
-        public void Detail(string name, string detail) { }
-        public void Trace(string name, string description) => Entries.Add(name, description);
-        internal Dictionary<string, string> Entries { get; } = [];
-    }
 }
