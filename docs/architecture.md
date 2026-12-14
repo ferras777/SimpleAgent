@@ -55,6 +55,8 @@ between the window, view models and session.
 - **New desktop card** — add a typed payload under [Data](../src/SealBot/Answers/Data), validate it in [WidgetParser](../src/SealBot/Answers/Parsing/WidgetParser.cs), and build the control in [AnswerWidget](../src/SealBot/Answers/AnswerWidget.cs). Unknown or malformed blocks stay readable as code. The public topic types retain their original namespace. Prompt text lives in [Prompts/v1](../src/SimpleAgent.Presentation/Prompts/v1).
 - **New evaluation scenario** — use a scripted stream or typed client and fixed expectations. Keep live requests out of CI. The CLI smoke check uses an unlabelled row with a missing attachment to verify Python input and reporting without contacting the provider.
 
+The [architecture review of v0.46.15](architecture-review.md) records the findings, reproduction steps and proposed changes in Russian.
+
 ## Verification on Windows
 
 Run the following commands at the repository root with .NET 10, Python 3 and PowerShell 7.
