@@ -9,7 +9,7 @@ namespace SimpleAgent.Evaluation;
 /// <summary>Runs independent GAIA tasks, persists submission rows and scores labeled answers.</summary>
 internal static class GaiaEvaluation
 {
-    internal static async Task RunAsync(Command command, ConsoleSession session, EvaluationObserver? observer,
+    internal static async Task RunAsync(Command command, ITaskSession session, IEvaluationObserver? observer,
         CancellationToken token)
     {
         var options = command.Evaluation!;
@@ -23,8 +23,8 @@ internal static class GaiaEvaluation
         }
     }
 
-    internal static async Task RunBatchAsync(Command command, ConsoleSession session, DatasetRow[] rows,
-        EvaluationObserver? observer, Func<ScoredAnswer[], CancellationToken, Task<bool[]>> score,
+    internal static async Task RunBatchAsync(Command command, ITaskSession session, DatasetRow[] rows,
+        IEvaluationObserver? observer, Func<ScoredAnswer[], CancellationToken, Task<bool[]>> score,
         CancellationToken token)
     {
         var options = command.Evaluation!;
@@ -67,7 +67,7 @@ internal static class GaiaEvaluation
         }
     }
 
-    private static GaiaReport? OpenReport(GaiaOptions options, EvaluationObserver? observer, FileStream submission)
+    private static GaiaReport? OpenReport(GaiaOptions options, IEvaluationObserver? observer, FileStream submission)
     {
         if (options.Report is null)
         {
@@ -88,7 +88,7 @@ internal static class GaiaEvaluation
     }
 
     private static async Task<(string Answer, string? Failure)> RunTaskAsync(string id, Command invocation,
-        ConsoleSession session, GaiaReport? report, CancellationToken token)
+        ITaskSession session, GaiaReport? report, CancellationToken token)
     {
         try
         {

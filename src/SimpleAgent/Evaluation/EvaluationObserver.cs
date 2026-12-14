@@ -6,7 +6,7 @@ using SimpleAgent.Models.Turns;
 namespace SimpleAgent.Evaluation;
 
 /// <summary>Collects per-task usage and tool outcomes while forwarding lifecycle events to the console.</summary>
-internal sealed class EvaluationObserver : IRunObserver
+internal sealed class EvaluationObserver : IEvaluationObserver
 {
     internal EvaluationObserver(IRunObserver timeline)
     {
@@ -14,7 +14,8 @@ internal sealed class EvaluationObserver : IRunObserver
         _timeline = timeline;
     }
 
-    internal void BeginTask()
+    /// <inheritdoc/>
+    public void BeginTask()
     {
         StartedTurns = 0;
         CompletedTurns = 0;
@@ -60,10 +61,10 @@ internal sealed class EvaluationObserver : IRunObserver
     public void CheckpointObserved(TaskCheckpoint checkpoint, int remainingTurns) =>
         _timeline.CheckpointObserved(checkpoint, remainingTurns);
 
-    internal int StartedTurns { get; private set; }
-    internal int CompletedTurns { get; private set; }
-    internal long? Tokens => StartedTurns == CompletedTurns ? _reportedTokens : null;
-    internal IReadOnlyList<ToolAttempt> Calls => _calls;
+    public int StartedTurns { get; private set; }
+    public int CompletedTurns { get; private set; }
+    public long? Tokens => StartedTurns == CompletedTurns ? _reportedTokens : null;
+    public IReadOnlyList<ToolAttempt> Calls => _calls;
 
     private readonly IRunObserver _timeline;
     private readonly List<ToolAttempt> _calls = [];

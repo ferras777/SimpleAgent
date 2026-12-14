@@ -1,3 +1,11 @@
+## Release 0.46.3
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+SAG009 | Repository | Error | Use an interface for services
+
 ## Release 0.46.1
 
 ### New Rules

@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using SimpleAgent.Terminal;
+using SimpleAgent.Hosting;
 
 namespace SealBot;
 
@@ -26,14 +26,14 @@ internal sealed class RunLogBlock : StackPanel
             {
                 FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = _lineMargin
             };
-            line.Inlines.Add(new System.Windows.Documents.Run(RunTrace.Clean(label)) { FontWeight = FontWeights.SemiBold });
-            line.Inlines.Add("   " + RunTrace.Clean(summary));
+            line.Inlines.Add(new System.Windows.Documents.Run(InteractionText.Clean(label)) { FontWeight = FontWeights.SemiBold });
+            line.Inlines.Add("   " + InteractionText.Clean(summary));
             line.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             _activity.Children.Add(line);
         }
 
         bool follow = _trace.VerticalOffset + _trace.ViewportHeight >= _trace.ExtentHeight;
-        _trace.AppendText($"+{elapsed.TotalSeconds:0.000}s  {label}\n{RunTrace.Clean(description)}\n\n");
+        _trace.AppendText($"+{elapsed.TotalSeconds:0.000}s  {label}\n{InteractionText.Clean(description)}\n\n");
         if (follow && _trace.IsVisible)
         {
             _trace.ScrollToEnd();

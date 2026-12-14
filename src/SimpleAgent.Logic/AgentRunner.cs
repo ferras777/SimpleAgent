@@ -8,7 +8,7 @@ using SimpleAgent.Models.Turns;
 namespace SimpleAgent.Logic;
 
 /// <summary>Coordinates model turns and local tools until the task yields a final answer.</summary>
-public sealed class AgentRunner
+public sealed class AgentRunner : IAgentRunner
 {
     /// <summary>Connects the run policy to the session's model, tools and progress observer.</summary>
     /// <param name="client">The model provider.</param>

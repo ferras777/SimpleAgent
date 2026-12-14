@@ -5,7 +5,6 @@ using Xunit;
 namespace SimpleAgent.Tests;
 
 [Trait("Category", "Architecture")]
-[Trait("Category", "Architecture")]
 public sealed class ProjectBoundaryTests
 {
     [Fact]
@@ -46,9 +45,10 @@ public sealed class ProjectBoundaryTests
     {
         ["ResearchMcp"] = [],
         ["ResearchMcp.Http"] = [],
-        ["SealBot"] = ["SimpleAgent"],
-        ["SimpleAgent"] = ["SimpleAgent.Abstractions", "SimpleAgent.Logic", "SimpleAgent.OpenAI", "SimpleAgent.Models"],
+        ["SealBot"] = ["SimpleAgent.Hosting"],
+        ["SimpleAgent"] = ["SimpleAgent.Hosting", "SimpleAgent.Abstractions", "SimpleAgent.Models", "SimpleAgent.Logic", "SimpleAgent.OpenAI"],
         ["SimpleAgent.Abstractions"] = ["SimpleAgent.Models"],
+        ["SimpleAgent.Hosting"] = ["SimpleAgent.Abstractions", "SimpleAgent.Logic", "SimpleAgent.OpenAI", "SimpleAgent.Models"],
         ["SimpleAgent.Logic"] = ["SimpleAgent.Models", "SimpleAgent.Abstractions"],
         ["SimpleAgent.Models"] = [],
         ["SimpleAgent.OpenAI"] = ["SimpleAgent.Models", "SimpleAgent.Abstractions"],
@@ -59,8 +59,9 @@ public sealed class ProjectBoundaryTests
         ["ResearchMcp"] = ["Microsoft.Extensions.Hosting", "ModelContextProtocol"],
         ["ResearchMcp.Http"] = ["ModelContextProtocol.AspNetCore"],
         ["SealBot"] = ["Markdig"],
-        ["SimpleAgent"] = ["Microsoft.Extensions.Hosting", "ModelContextProtocol.Core", "Microsoft.Playwright", "SQLitePCLRaw.bundle_e_sqlite3", "AngleSharp", "DocumentFormat.OpenXml", "ExcelDataReader", "NAudio.Core", "NLayer", "PDFtoImage", "TesseractOCR", "Tesseract.Data.English", "PdfPig", "SkiaSharp", "SkiaSharp.NativeAssets.Linux.NoDependencies", "Spectre.Console"],
+        ["SimpleAgent"] = ["Microsoft.Extensions.Hosting", "Spectre.Console"],
         ["SimpleAgent.Abstractions"] = [],
+        ["SimpleAgent.Hosting"] = ["Microsoft.Extensions.Hosting", "ModelContextProtocol.Core", "Microsoft.Playwright", "SQLitePCLRaw.bundle_e_sqlite3", "AngleSharp", "DocumentFormat.OpenXml", "ExcelDataReader", "NAudio.Core", "NLayer", "PDFtoImage", "TesseractOCR", "Tesseract.Data.English", "PdfPig", "SkiaSharp", "SkiaSharp.NativeAssets.Linux.NoDependencies"],
         ["SimpleAgent.Logic"] = ["Microsoft.Extensions.Options", "Microsoft.Extensions.Logging.Abstractions"],
         ["SimpleAgent.Models"] = [],
         ["SimpleAgent.OpenAI"] = ["NAudio.Core", "Microsoft.Extensions.Options"],

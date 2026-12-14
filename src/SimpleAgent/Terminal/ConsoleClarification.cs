@@ -1,4 +1,4 @@
-using System.Text.Json;
+using SimpleAgent.Hosting;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
@@ -23,10 +23,10 @@ internal sealed class ConsoleClarification : IUserClarification
     public async Task<ToolExecution> AskAsync(FunctionCall call, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        string? question = ReadQuestion(call.Arguments);
+        string? question = InteractionText.ReadQuestion(call.Arguments);
         if (question is null)
         {
-            return ToolExecution.Failed(call, $"Expected a one-line question of up to {MAX_QUESTION_LENGTH} characters.");
+            return ToolExecution.Failed(call, $"Expected a one-line question of up to {InteractionText.MAX_QUESTION_LENGTH} characters.");
         }
 
         await _output.WriteLineAsync($"Clarification · {question}");
@@ -45,31 +45,6 @@ internal sealed class ConsoleClarification : IUserClarification
             : ToolExecution.Failed(call, $"The user reply exceeded {MAX_REPLY_LENGTH} characters.");
     }
 
-    internal static string? ReadQuestion(string arguments)
-    {
-        try
-        {
-            using var json = JsonDocument.Parse(arguments);
-            if (json.RootElement.ValueKind != JsonValueKind.Object
-                || !json.RootElement.TryGetProperty(QUESTION_PROPERTY, out var value)
-                || value.ValueKind != JsonValueKind.String)
-            {
-                return null;
-            }
-
-            string question = RunTrace.Clean(value.GetString()!).Trim();
-            return question.Length is > 0 and <= MAX_QUESTION_LENGTH && !question.Any(char.IsControl)
-                ? question
-                : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private const string QUESTION_PROPERTY = "question";
-    private const int MAX_QUESTION_LENGTH = 280;
     private const int MAX_REPLY_LENGTH = 1024;
     private readonly TextReader _input;
     private readonly TextWriter _output;

@@ -11,8 +11,7 @@ using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
 using SimpleAgent.OpenAI;
-using SimpleAgent.Terminal;
-using SimpleAgent.Tools;
+using Microsoft.Extensions.Hosting;
 
 namespace SealBot;
 
@@ -38,9 +37,7 @@ internal sealed class ChatSession : IAsyncDisposable, IRunObserver, IResponsePro
     internal async Task ConnectAsync(string path, CancellationToken token)
     {
         Trace("MCP discovery", $"Opening configuration {Path.GetFileName(path)}");
-        var command = new Command(string.Empty, false, null, true, true) { McpConfigPath = path };
-        using var host = Composition.Build(command);
-        var next = await McpToolSession.OpenAsync(host.Services.GetRequiredService<IOptions<McpOptions>>(), token);
+        var next = await AgentHost.ConnectAsync(path, token);
         var previous = _mcp;
         _mcp = next;
         foreach (var (name, tools) in next.ConnectedServers)
@@ -56,12 +53,7 @@ internal sealed class ChatSession : IAsyncDisposable, IRunObserver, IResponsePro
     internal async Task<string> SendAsync(string text, string[] paths, CancellationToken token)
     {
         _runTokens = 0;
-        var command = new Command(text, false, null, true, true);
-        using var host = Composition.BuildDesktop(command, services =>
-        {
-            services.AddSingleton<IRunObserver>(this);
-            services.AddSingleton<IResponseProgress>(this);
-        });
+        var host = _host ??= AgentHost.Desktop(this, this);
         host.Services.GetRequiredService<IStartupValidator>().Validate();
         var options = host.Services.GetRequiredService<IOptions<RunOptions>>().Value;
         Trace("Run configuration", $"Turn limit: {options.MaxTurns}\nConnected MCP servers: {Servers?.Count ?? 0}");
@@ -69,7 +61,7 @@ internal sealed class ChatSession : IAsyncDisposable, IRunObserver, IResponsePro
         foreach (string path in paths)
         {
             token.ThrowIfCancellationRequested();
-            files.Add(await AttachmentReader.LoadAsync(path, token));
+            files.Add(await AgentHost.LoadAttachmentAsync(path, token));
             Detail("File", Path.GetFileName(path));
         }
 
@@ -81,7 +73,7 @@ internal sealed class ChatSession : IAsyncDisposable, IRunObserver, IResponsePro
             task = task.WithExternalTools(_mcp.Definitions);
         }
 
-        var result = await host.Services.GetRequiredService<AgentRunner>().RunAsync(task, token, _mcp, this);
+        var result = await host.Services.GetRequiredService<IAgentRunner>().RunAsync(task, token, _mcp, this);
         token.ThrowIfCancellationRequested();
         _previous = result.FinalResponse;
         _files = task.Files;
@@ -98,7 +90,7 @@ internal sealed class ChatSession : IAsyncDisposable, IRunObserver, IResponsePro
     /// <inheritdoc/>
     public async Task<ToolExecution> AskAsync(FunctionCall call, CancellationToken token)
     {
-        string? question = ConsoleClarification.ReadQuestion(call.Arguments);
+        string? question = InteractionText.ReadQuestion(call.Arguments);
         if (question is null)
         {
             return ToolExecution.Failed(call, "Expected one short clarification question.");
@@ -163,7 +155,20 @@ internal sealed class ChatSession : IAsyncDisposable, IRunObserver, IResponsePro
         value.Length <= MAX_PREVIEW_LENGTH ? value : value[..MAX_PREVIEW_LENGTH] + "…";
 
     /// <inheritdoc/>
-    public ValueTask DisposeAsync() => _mcp?.DisposeAsync() ?? ValueTask.CompletedTask;
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_mcp is not null)
+            {
+                await _mcp.DisposeAsync();
+            }
+        }
+        finally
+        {
+            _host?.Dispose();
+        }
+    }
 
     private const int MAX_PREVIEW_LENGTH = 600;
     private readonly Action<string, string?, string> _report;
@@ -173,5 +178,6 @@ internal sealed class ChatSession : IAsyncDisposable, IRunObserver, IResponsePro
     private ResponseId? _previous;
     private long? _runTokens;
     private IReadOnlyList<Attachment> _files = [];
-    private McpToolSession? _mcp;
+    private IHost? _host;
+    private IMcpSession? _mcp;
 }

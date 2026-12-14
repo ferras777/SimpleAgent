@@ -10,14 +10,14 @@ using SimpleAgent.Tools;
 namespace SimpleAgent.Hosting;
 
 /// <summary>Translates a CLI invocation into a task and renders its progress and answer.</summary>
-internal sealed class ConsoleSession
+internal sealed class ConsoleSession : ITaskSession
 {
     /// <summary>Connects the application use case to the terminal.</summary>
     /// <param name="runner">The model and tool coordinator.</param>
     /// <param name="trace">The current terminal timeline.</param>
     /// <param name="options">The live model configuration.</param>
     /// <param name="clarification">The terminal input channel when clarification was enabled.</param>
-    public ConsoleSession(AgentRunner runner, RunTrace trace, IOptions<OpenAiOptions> options,
+    public ConsoleSession(IAgentRunner runner, IRunTrace trace, IOptions<OpenAiOptions> options,
         IUserClarification? clarification = null)
     {
         ArgumentNullException.ThrowIfNull(runner);
@@ -29,10 +29,11 @@ internal sealed class ConsoleSession
         _clarification = clarification;
     }
 
-    internal async Task<RunResult> RunAsync(Command command, CancellationToken token,
+    /// <inheritdoc/>
+    public async Task<RunResult> RunAsync(Command command, CancellationToken token,
         IExternalTools? externalTools = null)
     {
-        var attachment = command.File is null ? null : await AttachmentReader.LoadAsync(command.File, token);
+        var attachment = command.File is null ? null : await AgentHost.LoadAttachmentAsync(command.File, token);
         var task = new AgentTask(command.Question, command.Web, attachment, command.Evaluation is not null,
             command.Report is not null, allowWebDocuments: !command.Demo);
         if (externalTools is not null)
@@ -55,8 +56,8 @@ internal sealed class ConsoleSession
         return result;
     }
 
-    private readonly AgentRunner _runner;
-    private readonly RunTrace _trace;
+    private readonly IAgentRunner _runner;
+    private readonly IRunTrace _trace;
     private readonly string _model;
     private readonly IUserClarification? _clarification;
 }

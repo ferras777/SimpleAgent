@@ -30,7 +30,7 @@ public sealed class TraceRecordingTests
             int code = await Program.RunAsync(["replay", file, "--plain"], command =>
             {
                 var host = Composition.Build(command, settings);
-                Assert.Null(host.Services.GetService<HttpClient>());
+                Assert.Null(host.Services.GetService<IModelConnection>());
                 Assert.Null(host.Services.GetService<IModelClient>());
                 Assert.Null(host.Services.GetService<ILocalTools>());
                 return host;

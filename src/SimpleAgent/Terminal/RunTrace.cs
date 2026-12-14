@@ -11,7 +11,7 @@ using Spectre.Console;
 namespace SimpleAgent.Terminal;
 
 /// <summary>Renders the observed run as a scrollable, timestamped terminal timeline.</summary>
-internal sealed class RunTrace : IRunObserver, IResponseProgress
+internal sealed class RunTrace : IRunTrace
 {
     /// <summary>Connects the run timeline to the selected terminal.</summary>
     /// <param name="console">The terminal used for timeline and answer rendering.</param>
@@ -22,7 +22,8 @@ internal sealed class RunTrace : IRunObserver, IResponseProgress
         _display = new TraceDisplay(console);
     }
 
-    internal void Begin(Command command, AgentTask task, string model)
+    /// <inheritdoc/>
+    public void Begin(Command command, AgentTask task, string model)
     {
         _clock.Restart();
         _waiting = command.Demo ? "Reading replay…" : "Waiting for OpenAI…";
@@ -68,7 +69,8 @@ internal sealed class RunTrace : IRunObserver, IResponseProgress
         Detail("Available tools", string.Join(" · ", names));
     }
 
-    internal async Task<T> WaitAsync<T>(Func<Task<T>> work)
+    /// <inheritdoc/>
+    public async Task<T> WaitAsync<T>(Func<Task<T>> work)
     {
         if (!_console.Profile.Capabilities.Interactive || !_console.Profile.Capabilities.Ansi)
         {
@@ -269,7 +271,8 @@ internal sealed class RunTrace : IRunObserver, IResponseProgress
     /// <inheritdoc/>
     public void Detail(string name, string detail) => Emit(TraceKind.Detail, name, Preview(detail));
 
-    internal void Finish(RunResult result)
+    /// <inheritdoc/>
+    public void Finish(RunResult result)
     {
         Emit(TraceKind.Answer, string.Empty, result.Answer);
         var calculations = result.Executions.Where(item => item.Call.Name == ToolNames.CALCULATOR)
@@ -302,9 +305,7 @@ internal sealed class RunTrace : IRunObserver, IResponseProgress
         _display.Render(entry, _mode);
     }
 
-    internal static string Clean(string value) =>
-        string.Concat(value.Where(c => c == LINE_FEED || (!char.IsControl(c)
-            && char.GetUnicodeCategory(c) != UnicodeCategory.Format)));
+    internal static string Clean(string value) => InteractionText.Clean(value);
 
     private static string Escape(string value) => Markup.Escape(Clean(value));
 

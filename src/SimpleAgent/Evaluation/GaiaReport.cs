@@ -9,7 +9,7 @@ namespace SimpleAgent.Evaluation;
 /// <summary>Writes one diagnostic JSON line per evaluated task and a compact summary to the terminal.</summary>
 internal sealed class GaiaReport : IDisposable
 {
-    internal GaiaReport(OutputFile destination, EvaluationObserver observer)
+    internal GaiaReport(OutputFile destination, IEvaluationObserver observer)
     {
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(observer);
@@ -74,6 +74,6 @@ internal sealed class GaiaReport : IDisposable
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
     };
-    private readonly EvaluationObserver _observer;
+    private readonly IEvaluationObserver _observer;
     private readonly StreamWriter _writer;
 }

@@ -7,6 +7,7 @@
     <Project Path="src/ResearchMcp/ResearchMcp.csproj" />
     <Project Path="src/ResearchMcp.Http/ResearchMcp.Http.csproj" />
     <Project Path="src/SimpleAgent.Abstractions/SimpleAgent.Abstractions.csproj" />
+    <Project Path="src/SimpleAgent.Hosting/SimpleAgent.Hosting.csproj" />
     <Project Path="src/SimpleAgent.Logic/SimpleAgent.Logic.csproj" />
     <Project Path="src/SimpleAgent.OpenAI/SimpleAgent.OpenAI.csproj" />
     <Project Path="src/SimpleAgent.Models/SimpleAgent.Models.csproj" />
