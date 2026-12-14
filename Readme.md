@@ -539,6 +539,20 @@ $env:SimpleAgent__MaxTurns = '10'
 dotnet run --project src/SimpleAgent -- eval gaia --dataset examples/long-workflows/metadata.jsonl --limit 3 --max-requests 30 --no-web --output long-answers.jsonl --report long-report.jsonl
 ```
 
+#### Live results on these three tasks
+
+The official scorer accepted **0/3** predictions on the original code (`f7be01c`) and **3/3** in the last run. Both batches used `gpt-5.4-mini`, ten turns per task, a 30-request cap and web access disabled. The tasks were used during development. These results cover a small local example set and do not estimate performance on the official GAIA split.
+
+| Last run | Model turns | Local calls | Tool errors | Reported tokens | Prediction |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Night roster | 9 | 8 | 0 | 27,533 | Vega, 185 |
+| Freight invoice | 10 | 9 | 0 | 26,254 | K17, 76.54 |
+| Branch rebate | 5 | 9 | 1 | 11,253 | Juniper, 84 |
+
+The roster originally ended with a failed literal check. The freight and rebate tasks exhausted their six opens before obtaining the applicable rules. In the last batch, the rebate run still attempted a seventh file, but the correct schedule was already open.
+
+Scores varied during development. The six intermediate batches scored 0/3, 1/3, 1/3, 3/3, 1/3 and 2/3 in order. The fourth and fifth used identical code. In the 2/3 run the freight answer included a simulated calculator call alongside the correct amount. Only the freight task reached the reserved answer turn in the final batch. It also took a different sequence of actions, so the change in score cannot be attributed to answer formatting alone.
+
 ### Join orders to carriers and count late deliveries
 
 A delivery register records when each order arrived. A separate shipment workbook assigns carriers to order IDs. Which carrier delivered the most orders after the June 1 deadline? The two files are in the [delivery package](examples/table-join/deliveries.zip). The records appear in different orders, and each file contains one ID missing from the other.
@@ -952,6 +966,8 @@ dotnet run --project src/SimpleAgent -- eval gaia --dataset C:\data\GAIA\2023\va
 Each task starts a fresh model conversation. The default limits are two tasks and eight outbound OpenAI requests for the entire batch. An audio transcription consumes one of those requests. Each Responses API request can consume up to 1,024 output tokens and one hosted tool call. Use `--no-web` for attachment-only tasks. To select particular tasks, repeat `--id ID` and set `--limit` at least as large as the number of IDs. A request cap controls attempts; the monetary cost depends on input, output and hosted tools.
 
 The trace stays in the console. Each completed prediction is flushed to a **new** UTF-8 JSONL file with fields `task_id` and `model_answer`. Choose a fresh output path for each run. By default, the official scorer checks labeled answers locally after the batch. Hidden test answers remain unscored. Reference answers and annotator metadata are kept out of model requests. An unreadable supported attachment or a per-task turn limit produces an empty prediction for that task. Cancellation or an exhausted batch request budget preserves previously written rows.
+
+On the reserved final turn with `gpt-5.4-mini`, the provider adapter requests one JSON string field named `answer`. It validates the response and passes the string to the evaluator, preserving decimal places and list order. Earlier answers, other models and ordinary chat retain their existing formats. The submission format and upstream scoring rules stay the same.
 
 ### Inspect a GAIA evaluation report
 

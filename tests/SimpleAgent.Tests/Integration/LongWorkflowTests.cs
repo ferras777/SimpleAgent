@@ -33,7 +33,7 @@ public sealed class LongWorkflowTests
             }))),
             Complete("l", Calculate("multiply", 3.5m, 60)),
             Complete("m", Calculate("subtract", 210, 25)),
-            Complete("n", Message("Vega, 185")));
+            Complete("n", EvaluationAnswer("Vega, 185")));
 
         Assert.Contains("revision B, station 14", Find(run, "zip1").Output);
         Assert.Equal("S8", Assert.Single(Row(run, "shift")));
@@ -64,7 +64,7 @@ public sealed class LongWorkflowTests
             Complete("i", Read("zip5"), Call("mass", ToolNames.UNIT_CONVERT, """{"value":40,"from":"lb","to":"kg"}""")),
             Complete("j", Calculate("multiply", 18.1436948m, 3.75m)),
             Complete("k", Calculate("add", 68.0388555m, 8.50m)),
-            Complete("l", Message("K17, 76.54")));
+            Complete("l", EvaluationAnswer("K17, 76.54")));
 
         Assert.Contains("manifest D, cleared", Find(run, "zip1").Output);
         Assert.Equal<string?>(["K17", "P3", "15"], Row(run, "winner"));
@@ -98,7 +98,7 @@ public sealed class LongWorkflowTests
             Complete("h", Read("zip5")),
             Complete("i", Calculate("divide", 840, 60)),
             Complete("j", Calculate("multiply", 14, 6)),
-            Complete("k", Message("Juniper, 84")));
+            Complete("k", EvaluationAnswer("Juniper, 84")));
 
         Assert.Contains("ledger R2", Find(run, "zip1").Output);
         Assert.Equal<string?>(["Juniper", "F", "840"], Row(run, "balance"));

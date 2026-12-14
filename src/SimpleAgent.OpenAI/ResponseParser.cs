@@ -6,6 +6,8 @@ namespace SimpleAgent.OpenAI;
 /// <summary>Maps completed Responses API messages into validated model turns.</summary>
 internal sealed class ResponseParser : IResponseDeserializer
 {
+    internal ResponseParser(bool structuredAnswer) => _structuredAnswer = structuredAnswer;
+
     /// <inheritdoc/>
     public ModelTurn Parse(JsonElement response)
     {
@@ -19,7 +21,7 @@ internal sealed class ResponseParser : IResponseDeserializer
         }
     }
 
-    private static ModelTurn ReadTurn(JsonElement response)
+    private ModelTurn ReadTurn(JsonElement response)
     {
         List<FunctionCall> calls = [];
         List<string> parts = [];
@@ -44,20 +46,26 @@ internal sealed class ResponseParser : IResponseDeserializer
             }
         }
 
+        if (_structuredAnswer && parts.Count > 1)
+        {
+            throw new InvalidDataException("Expected a single evaluation answer.");
+        }
+
         int? tokens = response.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object &&
             usage.TryGetProperty("total_tokens", out var total) && total.ValueKind == JsonValueKind.Number &&
             total.TryGetInt32(out int count) ? count : null;
         return new(new ResponseId(response.Required("id")), calls, string.Join("\n", parts), sources, tokens, searches);
     }
 
-    private static void ReadMessage(JsonElement item, List<string> parts, List<SourceCitation> sources)
+    private void ReadMessage(JsonElement item, List<string> parts, List<SourceCitation> sources)
     {
         foreach (JsonElement part in item.GetProperty("content").EnumerateArray())
         {
             switch (part.Required("type"))
             {
                 case "output_text":
-                    parts.Add(part.Required("text"));
+                    string text = part.Required("text");
+                    parts.Add(_structuredAnswer ? EvaluationAnswerFormat.Decode(text) : text);
                     if (part.TryGetProperty("annotations", out var annotations))
                     {
                         foreach (JsonElement citation in annotations.EnumerateArray())
@@ -76,4 +84,6 @@ internal sealed class ResponseParser : IResponseDeserializer
             }
         }
     }
+
+    private readonly bool _structuredAnswer;
 }

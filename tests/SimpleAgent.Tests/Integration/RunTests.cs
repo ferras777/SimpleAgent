@@ -270,8 +270,8 @@ public sealed class RunTests
             "--limit", "3", "--no-web"]);
         DatasetRow[] rows = [new("one", "First question", null, "UNSEEN_LABEL"),
             new("two", "Second question", null, "?"), new("three", "Third question", null, "True")];
-        var handler = new ScriptedHandler(Complete("a", Message("One")), Complete("b", Message("Two")),
-            Complete("c", Call("pending", "calculator", "{}")));
+        var handler = new ScriptedHandler(Complete("a", EvaluationAnswer("One")),
+            Complete("b", EvaluationAnswer("Two")), Complete("c", Call("pending", "calculator", "{}")));
         using var session = new Session(handler, maxTurns: 1);
         try
         {
