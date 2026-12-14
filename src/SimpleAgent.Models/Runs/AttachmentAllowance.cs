@@ -81,6 +81,8 @@ public sealed class AttachmentAllowance
         return result;
     }
 
+    /// <summary>Maximum HTML reads shared by live and archived pages for one task.</summary>
+    public const int MAX_PAGE_READS = 3;
     /// <summary>Maximum PDF result characters supplied across an entire task, including excerpt headers.</summary>
     public const int MAX_PDF_CHARACTERS = 4096;
     private const int MAX_WORD_CHARACTERS = 4096;

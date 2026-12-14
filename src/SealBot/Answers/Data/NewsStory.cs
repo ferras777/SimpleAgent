@@ -1,3 +1,5 @@
+using SimpleAgent.Models.Runs;
+
 namespace SealBot.Answers;
 
 /// <summary>A short news item with explicit attribution.</summary>
@@ -12,7 +14,6 @@ internal sealed record NewsStory(string Date, string Source, string Headline, st
     public string CopyText => $"{Credit} — {Headline}{Environment.NewLine}{Summary}";
 
     internal bool IsValid => WidgetParser.IsLabel(Date) && WidgetParser.IsLabel(Source)
-        && WidgetParser.IsLabel(Headline) && WidgetParser.IsSingleLine(Summary, MAX_SUMMARY);
-
-    private const int MAX_SUMMARY = 360;
+        && WidgetParser.IsLabel(Headline)
+        && WidgetParser.IsSingleLine(Summary, WidgetTextLimits.NEWS_SUMMARY);
 }

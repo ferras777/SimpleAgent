@@ -26,8 +26,19 @@ public static class AgentHost
     /// <param name="mcpPath">An optional path to the MCP settings.</param>
     /// <param name="transport">Creates the handler owned by this host.</param>
     public static void Register(HostApplicationBuilder builder, bool demo, bool web, string? mcpPath,
-        Func<HttpMessageHandler> transport)
+        Func<HttpMessageHandler> transport) => Register(builder, demo, web, mcpPath, transport, TimeProvider.System);
+
+    /// <summary>Registers shared adapters while the caller selects output and transport.</summary>
+    /// <param name="builder">The host being composed.</param>
+    /// <param name="demo">Whether to use offline settings.</param>
+    /// <param name="web">Whether external document reads are allowed.</param>
+    /// <param name="mcpPath">An optional path to the MCP settings.</param>
+    /// <param name="transport">Creates the handler owned by this host.</param>
+    /// <param name="timeProvider">The clock used for local calendar dates in desktop prompts.</param>
+    public static void Register(HostApplicationBuilder builder, bool demo, bool web, string? mcpPath,
+        Func<HttpMessageHandler> transport, TimeProvider timeProvider)
     {
+        ArgumentNullException.ThrowIfNull(timeProvider);
         var section = builder.Configuration.GetSection(SECTION);
         var apiKey = builder.Configuration[API_KEY_VARIABLE];
         builder.Services.AddOptions<OpenAiOptions>()
@@ -55,7 +66,7 @@ public static class AgentHost
         builder.Services.AddSingleton<IModelConnection>(_ => new ModelConnection(transport()));
         builder.Services.AddSingleton<IModelClient>(sp => new ResponsesClient(
             sp.GetRequiredService<IModelConnection>().Http, sp.GetRequiredService<IOptions<OpenAiOptions>>(),
-            sp.GetRequiredService<IResponseProgress>()));
+            sp.GetRequiredService<IResponseProgress>(), timeProvider));
         builder.Services.AddSingleton<IDownloadDecoder, DownloadDecoder>();
         builder.Services.AddSingleton<IWebReader>(sp => WebAdapters.Reader(sp.GetRequiredService<IDownloadDecoder>()));
         builder.Services.AddSingleton<IOcrReader>(OcrReader.Create);

@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
@@ -11,12 +13,48 @@ public static class AgentInstructions
     /// <param name="task">The task and permitted tools.</param>
     /// <param name="continuation">The previous turn, if present.</param>
     /// <param name="canSearchWeb">Whether search is available on this turn.</param>
-    public static string InstructionsFor(AgentTask task, ToolContinuation? continuation, bool canSearchWeb)
+    public static string InstructionsFor(AgentTask task, ToolContinuation? continuation, bool canSearchWeb) =>
+        Compose(task, continuation, canSearchWeb, TimeProvider.System).Instructions;
+
+    /// <summary>Builds instructions and any relative date guidance from the same local calendar date.</summary>
+    /// <param name="task">The task and permitted tools.</param>
+    /// <param name="continuation">The previous turn, if present.</param>
+    /// <param name="canSearchWeb">Whether search is available on this turn.</param>
+    /// <param name="timeProvider">The clock in the user's local time zone.</param>
+    public static (string Instructions, string? DateContext) Compose(AgentTask task, ToolContinuation? continuation,
+        bool canSearchWeb, TimeProvider timeProvider)
     {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        canSearchWeb = canSearchWeb && Offers(task, ToolNames.WEB);
+        string instructions = TaskInstructions(task, continuation, canSearchWeb);
+        if (!task.IsChat)
+        {
+            return (instructions + (task.AnswerOnly ? EVALUATION_FORMAT : DISPLAY_FORMAT), null);
+        }
+
+        var today = timeProvider.GetLocalNow();
+        instructions += FormattableString.Invariant($"\nLocal date: {today:yyyy-MM-dd}.");
+        string? context = continuation is null && _lastYear.IsMatch(task.Question)
+            ? LastYearContext(today.Year - 1, canSearchWeb) : null;
+        return (instructions + _chatFormat + ChatReminder(task, continuation), context);
+    }
+
+    private static bool Offers(AgentTask task, string name) =>
+        task.Tools.Contains(name) && !task.ExternalTools.ContainsKey(name);
+
+    private static string TaskInstructions(AgentTask task, ToolContinuation? continuation, bool canSearchWeb)
+    {
+        bool canReadWeb = Offers(task, ToolNames.READ_WEB_PAGE);
         string instructions = (task.IsChat ? CHAT_LANGUAGE : TERMINAL_LANGUAGE) + _answerInstructions;
         if (!task.IsFinalTurn)
         {
             instructions += "\n" + _toolInstructions;
+            if (canReadWeb)
+            {
+                instructions += "\n" + _webReaderInstructions;
+            }
+
             if (canSearchWeb)
             {
                 instructions += "\n" + _webRecoveryInstructions;
@@ -31,7 +69,7 @@ public static class AgentInstructions
         if (continuation?.Outputs.Any(result => result.Call.Name == ToolNames.ASK_USER && result.Error is null) == true)
         {
             instructions += "\nContinue the original task using the user's reply and the evidence already gathered.";
-            if (!task.IsFinalTurn)
+            if (!task.IsFinalTurn && (canReadWeb || canSearchWeb))
             {
                 instructions += " If the reply gives a source URL, use an available reader or search tool to verify it.";
             }
@@ -44,20 +82,29 @@ public static class AgentInstructions
                 : "The last turn is reserved for the final answer. Answer earlier if you have sufficient evidence.";
         }
 
-        if (!task.IsChat)
-        {
-            return instructions + (task.AnswerOnly ? EVALUATION_FORMAT : DISPLAY_FORMAT);
-        }
+        return instructions;
+    }
 
-        var today = DateTimeOffset.Now;
-        instructions += FormattableString.Invariant($"\nLocal date: {today:yyyy-MM-dd}.");
+    private static string LastYearContext(int lastYear, bool canSearchWeb)
+    {
+        string search = canSearchWeb
+            ? FormattableString.Invariant($" Include {lastYear} in searches for last year's results.") : string.Empty;
+        return FormattableString.Invariant($"""
+            Last year means {lastYear}.{search}
+            Verify that the dates refer to {lastYear}. If no data is available for {lastYear},
+            explain the gap instead of presenting results from another year.
+            """);
+    }
+
+    private static string ChatReminder(AgentTask task, ToolContinuation? continuation)
+    {
         if (continuation?.Outputs.Any(item => item.Time?.IsConversion == true) == true)
         {
-            return instructions + _chatFormat + _clockConversionFormat;
+            return _clockConversionFormat;
         }
 
         var topic = DesktopTopics.Detect(task.Question);
-        string reminder = topic switch
+        return topic switch
         {
             DesktopTopic.Weather => _weatherReminder,
             DesktopTopic.Sports => _sportsReminder,
@@ -65,13 +112,24 @@ public static class AgentInstructions
             _ => $"\nFor this topic prefer the ```{topic.WidgetTag()} widget for a successful answer. " +
                 "Honor explicit formats, unrelated uses of the terms and requests for clarification."
         };
-        return instructions + _chatFormat + reminder;
     }
+
+    private static string ReadChatFormat() => Read("chat-format")
+        .Replace("{{BLOCK}}", WidgetTextLimits.BLOCK.ToString(CultureInfo.InvariantCulture))
+        .Replace("{{LABEL}}", WidgetTextLimits.LABEL.ToString(CultureInfo.InvariantCulture))
+        .Replace("{{GAME_DESCRIPTION}}", WidgetTextLimits.GAME_DESCRIPTION.ToString(CultureInfo.InvariantCulture))
+        .Replace("{{NEWS_SUMMARY}}", WidgetTextLimits.NEWS_SUMMARY.ToString(CultureInfo.InvariantCulture))
+        .Replace("{{HOLIDAY_MESSAGE}}", WidgetTextLimits.HOLIDAY_MESSAGE.ToString(CultureInfo.InvariantCulture))
+        .Replace("{{ADDRESS}}", WidgetTextLimits.ADDRESS.ToString(CultureInfo.InvariantCulture))
+        .Replace("{{STEP}}", WidgetTextLimits.STEP.ToString(CultureInfo.InvariantCulture))
+        .Replace("{{SPORTS_RESULT}}", WidgetTextLimits.SPORTS_RESULT.ToString(CultureInfo.InvariantCulture))
+        .Replace("{{SPORTS_SUMMARY}}", WidgetTextLimits.SPORTS_SUMMARY.ToString(CultureInfo.InvariantCulture));
 
     private static string Read(string name)
     {
         using var stream = typeof(AgentInstructions).Assembly.GetManifestResourceStream(
-            $"SimpleAgent.Presentation.Prompts.v1.{name}.txt") ?? throw new InvalidOperationException($"Missing prompt {name}.");
+            $"SimpleAgent.Presentation.Prompts.v1.{name}.txt") ??
+            throw new InvalidOperationException($"Missing prompt {name}.");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd().ReplaceLineEndings("\n").TrimEnd(LINE_FEED);
     }
@@ -79,13 +137,18 @@ public static class AgentInstructions
     private const char LINE_FEED = '\n';
     private const string TERMINAL_LANGUAGE = "Answer the user's task concisely in English ";
     private const string CHAT_LANGUAGE = "Answer concisely in the user's language ";
+    private static readonly Regex _lastYear = new(
+        @"\b(?:last year|прошл(?:ого года|ом году|ый год)|прошлогодн\p{IsCyrillic}*)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly string _answerInstructions = Read("answer-instructions");
     private static readonly string _toolInstructions = Read("tool-instructions");
+    private static readonly string _webReaderInstructions = Read("web-reader-instructions")
+        .Replace("{{PAGE_READS}}", AttachmentAllowance.MAX_PAGE_READS.ToString(CultureInfo.InvariantCulture));
     private static readonly string _webRecoveryInstructions = Read("web-recovery-instructions");
     /// <summary>Gets the instruction for a permitted search retry.</summary>
     public static string SearchRetry { get; } = Read("search-retry-instruction");
     private static readonly string _clarificationInstructions = Read("clarification-instructions");
-    private static readonly string _chatFormat = Read("chat-format");
+    private static readonly string _chatFormat = ReadChatFormat();
     private static readonly string _weatherReminder = Read("weather-reminder");
     private static readonly string _sportsReminder = Read("sports-reminder");
     private static readonly string _clockConversionFormat = Read("clock-conversion-format");

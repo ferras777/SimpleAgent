@@ -40,10 +40,7 @@ internal sealed class InteractiveWebSession : IInteractiveWebSession
             HtmlPageReader.ValidateFind(find);
         }
 
-        if (actions.Count > PageAction.LIMIT)
-        {
-            throw new FormatException("Choose at most three actions on a page.");
-        }
+        PageAction.ValidateBatchSize(actions.Count);
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(_readTimeout);
@@ -54,7 +51,8 @@ internal sealed class InteractiveWebSession : IInteractiveWebSession
             {
                 if (_opened.Count >= MAX_PAGES)
                 {
-                    throw new InvalidDataException("Three interactive pages have already been opened in this task.");
+                    throw new InvalidDataException(
+                        $"The task has already opened its limit of {MAX_PAGES} interactive pages.");
                 }
 
                 var main = await _transport.FetchResourceAsync(requested, deadline.Token);

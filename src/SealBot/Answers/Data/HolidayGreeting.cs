@@ -8,9 +8,9 @@ namespace SealBot.Answers;
 /// <param name="Ideas">Optional traditions, gifts or activities.</param>
 internal sealed record HolidayGreeting(string Title, string Message, string[]? Ideas) : IWidgetData
 {
-    internal bool IsValid => WidgetParser.IsLabel(Title) && WidgetParser.IsSingleLine(Message, MAX_MESSAGE)
+    internal bool IsValid => WidgetParser.IsLabel(Title)
+        && WidgetParser.IsSingleLine(Message, WidgetTextLimits.HOLIDAY_MESSAGE)
         && (Ideas is null || Ideas.Length <= MAX_IDEAS && Ideas.All(WidgetParser.IsLabel));
 
-    private const int MAX_MESSAGE = 720;
     private const int MAX_IDEAS = 8;
 }

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using SimpleAgent.Models.Documents;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Tools;
@@ -120,14 +121,38 @@ public sealed class InteractivePageTests
     }
 
     [Fact]
+    public async Task SchemaAndDispatcherUseTheSameActionLimitAsync()
+    {
+        var batch = Enumerable.Repeat(new { kind = "click", label = "Next", value = "" }, PageAction.LIMIT + 1);
+        string args = JsonSerializer.Serialize(new { url = _pageUrl, actions = batch, find = "" });
+        var responses = new ScriptedHandler(Complete("a", Call("batch", ToolNames.INTERACT_WEB_PAGE, args)),
+            Complete("b", Message("Done")));
+        var http = new DocumentHandler(_ => throw new InvalidOperationException());
+        using var reader = new WebDocumentReader(new DownloadDecoder(), http);
+        using var session = new Session(responses, pages: reader);
+        var command = SimpleAgent.Hosting.Command.Parse(["ask", "Browse"]);
+        var result = await session.ConsoleSession.RunAsync(command, default);
+
+        var tool = responses.Requests[0].GetProperty("tools").EnumerateArray().Single(item =>
+            item.TryGetProperty("name", out var name) && name.GetString() == ToolNames.INTERACT_WEB_PAGE);
+        var actions = tool.GetProperty("parameters").GetProperty("properties").GetProperty("actions");
+        Assert.Equal(PageAction.LIMIT, actions.GetProperty("maxItems").GetInt32());
+        Assert.Contains($"{PageAction.LIMIT} total action attempts per page",
+            tool.GetProperty("description").GetString());
+        Assert.Contains($"at most {PageAction.LIMIT} actions", Assert.Single(result.Executions).Error);
+        Assert.Empty(http.Urls);
+    }
+
+    [Fact]
     public async Task DisabledOrMalformedInteractionNeverLoadsAPageAsync()
     {
         var http = new DocumentHandler(_ => throw new InvalidOperationException());
         using var reader = new WebDocumentReader(new DownloadDecoder(), http);
         await using var session = reader.StartSession();
         await Assert.ThrowsAsync<InvalidDataException>(() => session.ReadAsync(new Uri("http://127.0.0.1"), [], "", default));
-        await Assert.ThrowsAsync<FormatException>(() => session.ReadAsync(_pageUrl,
-            Enumerable.Repeat(new PageAction("click", "Open", ""), 4).ToArray(), "", default));
+        var actions = Enumerable.Repeat(new PageAction("click", "Open", ""), PageAction.LIMIT + 1).ToArray();
+        var error = await Assert.ThrowsAsync<FormatException>(() => session.ReadAsync(_pageUrl, actions, "", default));
+        Assert.Contains($"at most {PageAction.LIMIT} actions", error.Message);
         Assert.Throws<FormatException>(() => new PageAction("select", "Day", ""));
         Assert.Throws<FormatException>(() => new PageAction("click", "Submit", "data"));
         Assert.Empty(http.Urls);
