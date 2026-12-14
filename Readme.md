@@ -2,7 +2,7 @@
 
 Use **SealBot**, the Windows desktop chat, or run the same .NET 10 agent from the **SimpleAgent CLI**. Both use the OpenAI Responses API and tools to answer questions about files and the web.
 
-The CLI, GAIA evaluator and SealBot share a **Microsoft Agent Framework** agent. [Compare the hand-written loop with Microsoft Agent Framework](docs/agent-framework.md) · [Release history](CHANGELOG.md)
+The CLI, GAIA evaluator and SealBot run on **Microsoft Agent Framework** using `HarnessAgent`. [Compare the hand-written loop, ChatClientAgent and HarnessAgent](docs/agent-framework.md) · [Release history](CHANGELOG.md)
 
 ![SealBot with one MCP server connected plots monthly order counts from the attached orders.csv file.](docs/sealbot-csv-chart.png)
 
@@ -1233,15 +1233,16 @@ Two live smoke tasks were verified for v0.1.0 using `gpt-5.4-mini`.
 ### Architecture
 
 The CLI and SealBot use the same agent through [shared host registration](src/SimpleAgent.Hosting/Hosting/Composition.cs).
-Each run gets a fresh `ChatClientAgent` session, document catalog, operation limits, retry state and evidence history.
-Microsoft.Extensions.AI invokes functions sequentially. The [framework guide](docs/agent-framework.md) compares this path with the original loop using the offline demo.
+Each task gets a fresh `HarnessAgent` session, document catalog, operation limits and evidence history.
+The harness runs tools sequentially and can resume the same session after a failed search or an unverified answer.
+The [framework guide](docs/agent-framework.md) explains how the harness and the task budget interact.
 [Architecture and extension guide](docs/architecture.md) covers the request path, service lifetimes and offline checks.
 
 | Project | Responsibility |
 | --- | --- |
 | `SimpleAgent.Models` | Task snapshots, tool permissions, validated results, document values and usage totals |
 | `SimpleAgent.Abstractions` | Contracts for model requests, agent runs, observers, tools and document readers |
-| `SimpleAgent.Logic` | Microsoft Agent Framework integration, turn budgets, tool permissions and completion rules |
+| `SimpleAgent.Logic` | HarnessAgent configuration, session recovery, turn budgets, tool permissions and completion rules |
 | `SimpleAgent.Presentation` | Versioned instructions for chat, terminal and evaluation responses |
 | `SimpleAgent.OpenAI` | Request mapping, function schemas, HTTP, SSE decoding and transcription |
 | `SimpleAgent.Tools` | Local function dispatch, argument validation and tool handlers |

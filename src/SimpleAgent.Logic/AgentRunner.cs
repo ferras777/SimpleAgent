@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Models.Runs;
+using SimpleAgent.Models.Turns;
 
 namespace SimpleAgent.Logic;
 
@@ -60,24 +61,60 @@ public sealed class AgentRunner : IAgentRunner
         token.ThrowIfCancellationRequested();
         await using var run = new RunContext(task, _client, _observer, _tools, externalTools, clarification, _maxTurns);
         var chat = new RunChatClient(run);
-        using var functions = new FunctionInvokingChatClient(chat)
-        {
-            AdditionalTools = chat.Functions,
-            AllowConcurrentInvocation = false,
-            MaximumIterationsPerRequest = _maxTurns,
-            MaximumConsecutiveErrorsPerRequest = 0
-        };
-        var agent = new ChatClientAgent(functions, new ChatClientAgentOptions
-        {
-            Name = AGENT_NAME,
-            UseProvidedChatClientAsIs = true
-        });
-        using var instrumented = new OpenTelemetryAgent(agent, AGENT_NAME) { EnableSensitiveData = false };
-        var response = await instrumented.RunAsync(task.Question, cancellationToken: token);
+        var agent = CreateHarness(chat, _maxTurns);
+        using var telemetry = agent.GetService<OpenTelemetryAgent>();
+        using var pipeline = agent.GetService<IChatClient>()
+            ?? throw new InvalidOperationException("The agent harness requires a chat client.");
+        var session = await agent.CreateSessionAsync(token);
+        var response = await agent.RunAsync(task.Question, session, cancellationToken: token);
         var completed = response.Messages.LastOrDefault()?.RawRepresentation as RunResult
             ?? throw new InvalidDataException("Expected a completed run from the agent.");
         _logger.LogDebug("Run completed after {TurnCount} model turns", completed.Turns);
         return completed;
+    }
+
+    internal static HarnessAgent CreateHarness(RunChatClient chat, int maxTurns)
+    {
+        var options = new HarnessAgentOptions
+        {
+            Name = AGENT_NAME,
+            OpenTelemetrySourceName = AGENT_NAME,
+            MaximumIterationsPerRequest = maxTurns,
+            // Instructions and tools come exclusively from the task's provider contract.
+            HarnessInstructions = string.Empty,
+            DisableWebSearch = true,
+            DisableFileMemory = true,
+            DisableAgentSkillsProvider = true,
+            DisableTodoProvider = true,
+            DisableAgentModeProvider = true,
+            DisableToolAutoApproval = true
+        };
+        ConfigureRecovery(options, maxTurns);
+        var agent = new HarnessAgent(chat, options);
+        var functions = agent.GetService<FunctionInvokingChatClient>()
+            ?? throw new InvalidOperationException("The agent harness requires function invocation.");
+        functions.AdditionalTools = chat.Functions;
+        functions.AllowConcurrentInvocation = false;
+        functions.MaximumConsecutiveErrorsPerRequest = 0;
+        return agent;
+    }
+
+    private static void ConfigureRecovery(HarnessAgentOptions options, int maxTurns)
+    {
+        // Only the loop evaluator API is experimental in Harness 1.28. Keep the opt-in local to this adapter.
+#pragma warning disable MAAI001
+        options.LoopAgentOptions = new LoopAgentOptions
+        {
+            MaxIterations = maxTurns,
+            NonStreamingReturnsLastResponseOnly = true
+        };
+        options.LoopEvaluators = [new DelegateLoopEvaluator(static (context, token) =>
+        {
+            token.ThrowIfCancellationRequested();
+            var last = context.LastResponse.Messages.LastOrDefault()?.RawRepresentation;
+            return ValueTask.FromResult(last is ToolContinuation ? LoopEvaluation.Continue() : LoopEvaluation.Stop());
+        })];
+#pragma warning restore MAAI001
     }
 
     private const string AGENT_NAME = "SimpleAgent";

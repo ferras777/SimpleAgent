@@ -7,7 +7,10 @@ flowchart TD
     CLI[CLI or GAIA] --> Host[Shared host]
     WPF[SealBot] --> Host
     Host --> Runner[Agent runner]
-    Runner --> Agent[OpenTelemetryAgent and ChatClientAgent]
+    Runner --> Harness[HarnessAgent and AgentSession]
+    Harness --> Agent[OpenTelemetryAgent and ChatClientAgent]
+    Harness --> Recovery[Loop evaluator]
+    Recovery -->|Resume after a typed retry| Agent
     Agent --> Loop[FunctionInvokingChatClient]
     Loop --> Chat[RunChatClient]
     Chat --> Context[RunContext]
@@ -46,14 +49,17 @@ and the JSONL recording. Replay renders the stored events without calling the to
 
 1. A CLI invocation builds one host. Replay exits through the recording reader without registering model services. An evaluation shares its request ceiling across the batch.
 2. SealBot creates its host on the first message. A new conversation clears the previous response ID and attachments. A successful MCP reconnection replaces the previous session. Closing the window disposes the connection and host.
-3. [AgentRunner](../src/SimpleAgent.Logic/AgentRunner.cs) creates a ChatClientAgent per task. [RunContext](../src/SimpleAgent.Logic/RunContext.cs) owns the limits, document catalog, history and optional browser session. Multiple calls in one response use the same snapshot. The next turn sees newly opened files.
+3. [AgentRunner](../src/SimpleAgent.Logic/AgentRunner.cs) creates a HarnessAgent and an AgentSession per task. [RunContext](../src/SimpleAgent.Logic/RunContext.cs) owns the limits, document catalog, history and optional browser session. Multiple calls in one response use the same snapshot. The next turn sees newly opened files.
 4. [RunHistory](../src/SimpleAgent.Logic/RunHistory.cs) allows one recovery for an empty failed search and one for a premature answer with pending checks. Each requires space for both a retry and a final turn. Unresolved checkpoints prevent completion. Transport failures preserve the HTTP status and do not trigger automatic resubmission.
 5. [RunUsage](../src/SimpleAgent.Models/Runs/RunUsage.cs) totals completed model turns. An unreported count makes the total unknown. The evaluation observer also checks for requests without a completed response.
 
 ### Tool dispatch
 
 The [framework walkthrough](agent-framework.md) compares the original and current implementations.
-One FunctionInvokingChatClient owns the tool loop. [RunChatClient](../src/SimpleAgent.Logic/RunChatClient.cs)
+HarnessAgent builds a single FunctionInvokingChatClient for tool calls. The outer loop evaluator resumes the same
+session with no new user input only when the adapter returns a recovery continuation. Its experimental API
+is isolated in `AgentRunner.ConfigureRecovery`. Every model request consumes the same task budget.
+[RunChatClient](../src/SimpleAgent.Logic/RunChatClient.cs)
 uses the provider response ID as the framework conversation ID so only new results return to the adapter.
 [RunFunction](../src/SimpleAgent.Logic/RunFunction.cs) binds the current tool names and preserves typed
 executions in the returned messages. Keep these bindings local to the task. The OpenAI adapter still
