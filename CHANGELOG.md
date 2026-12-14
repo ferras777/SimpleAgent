@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.46.13** binds the transcript, activity summaries and timed traces to ordered conversation entries.
+
 **v0.46.12** binds checklist progress and copied task states to a per-answer view model.
 
 **v0.46.11** prevents terminal profiles from adding ANSI formatting to plain or redirected CLI output on GitHub Actions.

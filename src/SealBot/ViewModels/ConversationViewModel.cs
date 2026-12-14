@@ -68,6 +68,7 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged
     private void Notify() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    public TranscriptViewModel Transcript { get; } = new();
     public string Status => Stopping ? "Stopping…" : Waiting ? "Waiting for your reply" :
         Connecting ? "Connecting to MCP…" : Busy ? "SealBot is thinking…" : "Ready";
     public string Placeholder => Waiting ? "Type your reply…" : Busy ? "Request in progress…" : "Message SealBot…";

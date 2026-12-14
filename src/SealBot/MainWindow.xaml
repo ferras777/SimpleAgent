@@ -6,6 +6,36 @@
     WindowStartupLocation="CenterScreen" Background="{DynamicResource Paper}"
     FontFamily="Segoe UI Variable, Segoe UI" FontSize="14" Foreground="{DynamicResource Ink}"
     TextOptions.TextFormattingMode="Display" Closing="WindowClosing">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+        <DataTemplate DataType="{x:Type local:ChatMessage}">
+            <local:MessageBubble/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type local:RunLogViewModel}">
+            <StackPanel Margin="0,0,0,12" Visibility="{Binding Visible, Converter={StaticResource Visible}}">
+                <Border BorderBrush="{DynamicResource Line}" BorderThickness="2,0,0,0" Padding="14,0,0,0"
+                        Visibility="{Binding ShowActivity, Converter={StaticResource Visible}}">
+                    <ItemsControl ItemsSource="{Binding Activity}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock FontSize="13" TextWrapping="Wrap" Margin="0,3,0,4"
+                                           Foreground="{DynamicResource Muted}">
+                                    <Run FontWeight="SemiBold" Text="{Binding Label, Mode=OneWay}"/>
+                                    <Run Text="   "/><Run Text="{Binding Summary, Mode=OneWay}"/>
+                                </TextBlock>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+                <TextBox Text="{Binding Trace, Mode=OneWay}" TextChanged="FollowTrace"
+                         Visibility="{Binding ShowTrace, Converter={StaticResource Visible}}"
+                         FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" IsReadOnly="True"
+                         IsUndoEnabled="False" Padding="12" BorderThickness="0" MaxHeight="360"
+                         VerticalScrollBarVisibility="Auto" Background="{DynamicResource Tint}"
+                         Foreground="{DynamicResource Ink}"/>
+            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="59" ResizeBorderThickness="6" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
@@ -33,13 +63,13 @@
                     <Border Background="{DynamicResource Hover}" CornerRadius="9" Padding="3" Margin="0,0,8,0">
                         <StackPanel Orientation="Horizontal" AutomationProperties.Name="Run display" TextElement.FontSize="13">
                             <RadioButton x:Name="AnswerMode" Content="Answer" GroupName="RunDisplay"
-                                         Checked="DisplayChanged" Style="{StaticResource DisplayOption}"
+                                         IsChecked="{Binding Transcript.AnswerMode}" Style="{StaticResource DisplayOption}"
                                          ToolTip="Show the conversation only"/>
                             <RadioButton x:Name="ActivityMode" Content="Activity" GroupName="RunDisplay"
-                                         IsChecked="True" Checked="DisplayChanged" Style="{StaticResource DisplayOption}"
+                                         IsChecked="{Binding Transcript.ActivityMode}" Style="{StaticResource DisplayOption}"
                                          ToolTip="Show a summary of each step"/>
                             <RadioButton x:Name="TraceMode" Content="Trace" GroupName="RunDisplay"
-                                         Checked="DisplayChanged" Style="{StaticResource DisplayOption}"
+                                         IsChecked="{Binding Transcript.TraceMode}" Style="{StaticResource DisplayOption}"
                                          ToolTip="Inspect timed requests, tool calls and results"/>
                         </StackPanel>
                     </Border>
@@ -72,7 +102,7 @@
                        HorizontalAlignment="Center" Margin="0,12,0,0"/>
         </Grid>
         <ScrollViewer Grid.Row="1" x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto" Focusable="False">
-            <StackPanel x:Name="Transcript" MaxWidth="760" Margin="28,22,28,8"/>
+            <ItemsControl ItemsSource="{Binding Transcript.Entries}" SizeChanged="FollowTranscript" MaxWidth="760" Margin="28,22,28,8"/>
         </ScrollViewer>
         <StackPanel Grid.Row="2" MaxWidth="760" Margin="26,0,26,16">
             <Grid x:Name="Activity" Visibility="Collapsed" Margin="0,0,0,6">
