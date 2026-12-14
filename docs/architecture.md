@@ -48,6 +48,18 @@ Answer, Activity and Trace change which steps are visible. Interactive checklist
 [Binding tests](../tests/SealBot.Tests/BindingTests.cs) check the command names in the window and dependencies
 between the window, view models and session.
 
+## Session cleanup
+
+[ChatConnections](../src/SealBot/Conversations/ChatConnections.cs) keeps the active MCP session until
+discovery succeeds. A cancelled handover closes the candidate. After a successful switch, failure to
+close the previous session appears as an activity warning. The new server list remains active.
+If [MCP discovery](../src/SimpleAgent.Mcp/McpToolSession.cs) and cleanup both fail, the original
+exception is rethrown with the secondary error in its `Data["McpToolSession.CleanupError"]` entry.
+
+[Browser shutdown](../src/SimpleAgent.Web/Interactive/InteractiveWebSession.cs) tries each page before
+closing Chromium, Playwright and the session gate. Each page cancels pending requests and closes its
+context even if a cancellation callback fails. Multiple shutdown failures are collected in close order.
+
 ## Extending one boundary
 
 - **New local operation** — declare availability in [ToolAvailability](../src/SimpleAgent.Models/Runs/ToolAvailability.cs), describe the provider schema in [Schemas](../src/SimpleAgent.OpenAI/Schemas), and register a handler in [Tools](../src/SimpleAgent.Tools). The public OpenAI Toolbox delegates to the same dispatcher for compatibility. Keep provider field names inside the protocol and argument adapters.

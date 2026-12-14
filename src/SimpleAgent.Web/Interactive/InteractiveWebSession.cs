@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Microsoft.Playwright;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Models.Documents;
@@ -123,29 +124,49 @@ internal sealed class InteractiveWebSession : IInteractiveWebSession
     }
 
     /// <inheritdoc/>
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => CloseAsync(_opened, _browser, _playwright, _access);
+
+    internal static async ValueTask CloseAsync(IEnumerable<IAsyncDisposable> pages, IAsyncDisposable? browser,
+        IDisposable? playwright, IDisposable access)
     {
-        try
+        List<Exception> failures = [];
+        foreach (var resource in pages.Append(browser))
         {
-            foreach (var page in _opened)
+            if (resource is null)
             {
-                await page.DisposeAsync();
+                continue;
+            }
+
+            try
+            {
+                await resource.DisposeAsync();
+            }
+            catch (Exception error)
+            {
+                failures.Add(error);
             }
         }
-        finally
+
+        foreach (var resource in new[] { playwright, access })
         {
             try
             {
-                if (_browser is not null)
-                {
-                    await _browser.DisposeAsync();
-                }
+                resource?.Dispose();
             }
-            finally
+            catch (Exception error)
             {
-                _playwright?.Dispose();
-                _access.Dispose();
+                failures.Add(error);
             }
+        }
+
+        if (failures.Count > 1)
+        {
+            throw new InvalidOperationException("Could not close browser resources.", new AggregateException(failures));
+        }
+
+        if (failures.Count == 1)
+        {
+            ExceptionDispatchInfo.Throw(failures[0]);
         }
     }
 

@@ -35,17 +35,10 @@ internal sealed class InteractivePage : IAsyncDisposable
                 Timeout = NAVIGATION_TIMEOUT_MS }).WaitAsync(token);
             return reader;
         }
-        catch
+        catch (Exception failure)
         {
-            if (reader is null)
-            {
-                await context.CloseAsync();
-            }
-            else
-            {
-                await reader.DisposeAsync();
-            }
-
+            await CloseAfterFailureAsync(failure, () =>
+                reader is null ? context.CloseAsync() : reader.DisposeAsync().AsTask());
             throw;
         }
     }
@@ -206,19 +199,39 @@ internal sealed class InteractivePage : IAsyncDisposable
     }
 
     /// <inheritdoc/>
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => CloseAsync(_lifetime, () => _context.CloseAsync());
+
+    internal static async ValueTask CloseAsync(CancellationTokenSource lifetime, Func<Task> closeContext)
     {
-        await _lifetime.CancelAsync();
-        try
+        using (lifetime)
         {
-            await _context.CloseAsync();
-        }
-        finally
-        {
-            _lifetime.Dispose();
+            try
+            {
+                await lifetime.CancelAsync();
+            }
+            catch (Exception failure)
+            {
+                await CloseAfterFailureAsync(failure, closeContext);
+                throw;
+            }
+
+            await closeContext();
         }
     }
 
+    private static async Task CloseAfterFailureAsync(Exception failure, Func<Task> close)
+    {
+        try
+        {
+            await close();
+        }
+        catch (Exception cleanup)
+        {
+            failure.Data[CLEANUP_ERROR] = cleanup;
+        }
+    }
+
+    private const string CLEANUP_ERROR = "InteractivePage.CleanupError";
     private const float NAVIGATION_TIMEOUT_MS = 12_000;
     private const float ACTION_TIMEOUT_MS = 2500;
     private const int SETTLE_TIMEOUT_MS = 3000;
