@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Controls;
 using System.Windows.Input;
 
 namespace SealBot;
@@ -33,7 +32,6 @@ internal partial class MainWindow : Window
     {
         Composer.IsUndoEnabled = false;
         Composer.IsUndoEnabled = true;
-        TranscriptScroll.ScrollToTop();
     }
 
     private void UpdateWindowButtons()
@@ -67,16 +65,6 @@ internal partial class MainWindow : Window
         {
             e.Handled = true;
             _conversation.Send.Execute(null);
-        }
-    }
-
-    private void FollowTranscript(object sender, SizeChangedEventArgs e) => TranscriptScroll.ScrollToEnd();
-
-    private void FollowTrace(object sender, TextChangedEventArgs e)
-    {
-        if (sender is TextBox trace && trace.VerticalOffset + trace.ViewportHeight >= trace.ExtentHeight)
-        {
-            trace.ScrollToEnd();
         }
     }
 

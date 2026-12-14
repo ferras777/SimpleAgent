@@ -28,10 +28,13 @@ internal static class AnswerView
     /// <param name="answer">The model's complete answer.</param>
     /// <param name="question">The message that prompted the answer.</param>
     /// <param name="copyText">Returns plain widget values and preserves surrounding Markdown.</param>
-    internal static FrameworkElement CreateForChat(string answer, string question, out Func<string> copyText)
+    /// <param name="state">Selection and task progress for a virtualized transcript entry.</param>
+    internal static FrameworkElement CreateForChat(string answer, string question, out Func<string> copyText,
+        MessageViewState? state = null)
     {
         var topic = DesktopTopics.Detect(question);
         var view = Render(answer, topic, out copyText, out bool decorate);
+        state?.Restore(view);
         return decorate ? new TopicCard(topic, view) : view;
     }
 

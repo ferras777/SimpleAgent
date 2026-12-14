@@ -2,6 +2,10 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.49.0** [virtualizes the SealBot transcript](docs/transcript-virtualization.md) for long conversations.
+Scrolling back preserves selected message text and checklist progress. New messages follow the reader only
+at the bottom of the transcript.
+
 **v0.48.0** adds an [offline SealBot performance audit](docs/sealbot-performance.md) with repeatable
 measurements for startup, long conversations, Markdown, checklists, display changes and memory after reset.
 
