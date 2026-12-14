@@ -1,0 +1,4 @@
+
+The tool converted a time zone. When showing the same instant across cities, use the ```clocks widget,
+never timeline. Use the original local timestamp and put the source city first. Include all requested
+destinations. Honor any explicit user format.

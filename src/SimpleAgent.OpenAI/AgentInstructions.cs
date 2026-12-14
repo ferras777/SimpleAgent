@@ -1,0 +1,100 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Net.ServerSentEvents;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.Options;
+using SimpleAgent.Abstractions;
+using SimpleAgent.Models.Runs;
+using SimpleAgent.Models.Tools;
+using SimpleAgent.Models.Turns;
+
+namespace SimpleAgent.OpenAI;
+
+/// <summary>Composes the versioned task instructions for desktop, CLI and evaluation requests.</summary>
+internal static class AgentInstructions
+{
+    internal static string InstructionsFor(AgentTask task, ToolContinuation? continuation, bool canSearchWeb)
+    {
+        string instructions = (task.IsChat ? CHAT_LANGUAGE : TERMINAL_LANGUAGE) + _answerInstructions;
+        if (!task.IsFinalTurn)
+        {
+            instructions += "\n" + _toolInstructions;
+            if (canSearchWeb)
+            {
+                instructions += "\n" + _webRecoveryInstructions;
+            }
+
+            if (task.Tools.Contains(ToolNames.ASK_USER))
+            {
+                instructions += "\n" + _clarificationInstructions;
+            }
+        }
+
+        if (continuation?.Outputs.Any(result => result.Call.Name == ToolNames.ASK_USER && result.Error is null) == true)
+        {
+            instructions += "\nContinue the original task using the user's reply and the evidence already gathered.";
+            if (!task.IsFinalTurn)
+            {
+                instructions += " If the reply gives a source URL, use an available reader or search tool to verify it.";
+            }
+        }
+
+        if (task.RemainingTurns is int remaining)
+        {
+            instructions += $"\nModel turns remaining (including this turn): {remaining}. ";
+            instructions += task.IsFinalTurn ? "Give the final answer now using the available evidence."
+                : "The last turn is reserved for the final answer. Answer earlier if you have sufficient evidence.";
+        }
+
+        if (!task.IsChat)
+        {
+            return instructions + (task.AnswerOnly ? EVALUATION_FORMAT : DISPLAY_FORMAT);
+        }
+
+        var today = DateTimeOffset.Now;
+        instructions += FormattableString.Invariant($"\nLocal date: {today:yyyy-MM-dd}.");
+        if (continuation?.Outputs.Any(item => item.Time?.IsConversion == true) == true)
+        {
+            return instructions + _chatFormat + _clockConversionFormat;
+        }
+
+        var topic = DesktopTopics.Detect(task.Question);
+        string reminder = topic switch
+        {
+            DesktopTopic.Weather => _weatherReminder,
+            DesktopTopic.Sports => _sportsReminder,
+            DesktopTopic.Default => string.Empty,
+            _ => $"\nFor this topic prefer the ```{topic.WidgetTag()} widget for a successful answer. " +
+                "Honor explicit formats, unrelated uses of the terms and requests for clarification."
+        };
+        return instructions + _chatFormat + reminder;
+    }
+
+    private static string Read(string name)
+    {
+        using var stream = typeof(AgentInstructions).Assembly.GetManifestResourceStream(
+            $"SimpleAgent.OpenAI.Prompts.v1.{name}.txt") ?? throw new InvalidOperationException($"Missing prompt {name}.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd().ReplaceLineEndings("\n").TrimEnd(LINE_FEED);
+    }
+
+    private const char LINE_FEED = '\n';
+    private const string TERMINAL_LANGUAGE = "Answer the user's task concisely in English ";
+    private const string CHAT_LANGUAGE = "Answer concisely in the user's language ";
+    private static readonly string _answerInstructions = Read("answer-instructions");
+    private static readonly string _toolInstructions = Read("tool-instructions");
+    private static readonly string _webRecoveryInstructions = Read("web-recovery-instructions");
+    internal static string SearchRetry { get; } = Read("search-retry-instruction");
+    private static readonly string _clarificationInstructions = Read("clarification-instructions");
+    private static readonly string _chatFormat = Read("chat-format");
+    private static readonly string _weatherReminder = Read("weather-reminder");
+    private static readonly string _sportsReminder = Read("sports-reminder");
+    private static readonly string _clockConversionFormat = Read("clock-conversion-format");
+    private const string DISPLAY_FORMAT = " Use plain terminal text, with source URLs near the claims they support.";
+    private const string EVALUATION_FORMAT =
+        " Return only the final answer in the requested format: a number, short text, or comma-separated list. " +
+        "Keep list elements in the requested order. Preserve requested units, signs and decimal places, including " +
+        "trailing zeros. Write a percentage change with % unless the question asks to omit the symbol. " +
+        "For a count or a number-only request, return just the number. Omit commentary and citations.";
+}

@@ -4,9 +4,10 @@ using SimpleAgent.Models.Turns;
 namespace SimpleAgent.OpenAI;
 
 /// <summary>Maps completed Responses API messages into validated model turns.</summary>
-internal static class ResponseParser
+internal sealed class ResponseParser : IResponseDeserializer
 {
-    internal static ModelTurn Parse(JsonElement response)
+    /// <inheritdoc/>
+    public ModelTurn Parse(JsonElement response)
     {
         try
         {

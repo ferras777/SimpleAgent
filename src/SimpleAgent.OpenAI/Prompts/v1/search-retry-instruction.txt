@@ -1,0 +1,3 @@
+The previous hosted web search failed. Continue the original task using evidence already gathered.
+Try a different query or source. If an essential source remains unavailable and ask_user is offered,
+ask for the relevant link or data.
