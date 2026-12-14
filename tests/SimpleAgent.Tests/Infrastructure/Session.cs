@@ -22,13 +22,7 @@ internal sealed class Session : IDisposable
         IOcrReader? ocr = null, bool observeEvaluation = false, IEntityReader? entities = null,
         IUserClarification? clarification = null)
     {
-        var console = AnsiConsole.Create(new AnsiConsoleSettings
-        {
-            Out = new AnsiConsoleOutput(Output),
-            Ansi = interactive ? AnsiSupport.Yes : AnsiSupport.No,
-            Interactive = interactive ? InteractionSupport.Yes : InteractionSupport.No
-        });
-        console.Profile.Width = 180;
+        var console = CreateConsole(Output, interactive);
         _client = new HttpClient(handler);
         var options = Options.Create(new OpenAiOptions { ApiKey = "fixture", TimeoutSeconds = timeoutSeconds });
         var runOptions = Options.Create(new RunOptions { MaxTurns = maxTurns });
@@ -39,6 +33,20 @@ internal sealed class Session : IDisposable
                 new ArchiveReader(), new SqliteWorksheetReader(), entities),
             observeEvaluation ? Observer : trace, runOptions, Logger);
         ConsoleSession = new ConsoleSession(Runner, trace, options, clarification);
+    }
+
+    internal static IAnsiConsole CreateConsole(TextWriter output, bool interactive = false)
+    {
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Out = new AnsiConsoleOutput(output),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false },
+            Ansi = interactive ? AnsiSupport.Yes : AnsiSupport.No,
+            ColorSystem = interactive ? ColorSystemSupport.Detect : ColorSystemSupport.NoColors,
+            Interactive = interactive ? InteractionSupport.Yes : InteractionSupport.No
+        });
+        console.Profile.Width = TRACE_WIDTH;
+        return console;
     }
 
     public void Dispose()
@@ -52,5 +60,6 @@ internal sealed class Session : IDisposable
     public AgentRunner Runner { get; }
     public EvaluationObserver Observer { get; }
     public RecordingLogger<AgentRunner> Logger { get; } = new();
+    private const int TRACE_WIDTH = 180;
     private readonly HttpClient _client;
 }

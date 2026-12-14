@@ -26,6 +26,7 @@ try {
 
     $env:OPENAI_API_KEY = $null
     $demo = dotnet $cli demo --plain
+    if (($demo -join ' ').Contains([char]27)) { throw 'Plain mode emitted an ANSI escape sequence.' }
     if (($demo -join ' ') -notmatch '2 model turns') { throw 'Demo did not complete both turns.' }
     dotnet $cli replay (Join-Path $root 'examples/ecb-trip/run.jsonl') --plain | Out-Null
     $PSNativeCommandUseErrorActionPreference = $false

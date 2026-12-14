@@ -10,7 +10,6 @@ using SimpleAgent.Logic;
 using SimpleAgent.OpenAI;
 using SimpleAgent.Terminal;
 using SimpleAgent.Tools;
-using Spectre.Console;
 using Xunit;
 using static SimpleAgent.Tests.ResponseFrames;
 
@@ -26,6 +25,7 @@ public sealed class RunTests
         await session.ConsoleSession.RunAsync(Command.Parse(["demo"]), default);
 
         string trace = session.Output.ToString();
+        Assert.DoesNotContain('\u001b', trace);
         Assert.Contains("OFFLINE REPLAY", trace);
         Assert.Contains("Searching the web", trace);
         Assert.Contains("Result  24", trace);
@@ -524,11 +524,7 @@ public sealed class RunTests
             File.Delete(report);
 
             using var output = new StringWriter();
-            var console = AnsiConsole.Create(new AnsiConsoleSettings
-            {
-                Out = new AnsiConsoleOutput(output), Ansi = AnsiSupport.No, Interactive = InteractionSupport.No
-            });
-            console.Profile.Width = 180;
+            var console = Session.CreateConsole(output);
             await new TraceDisplay(console).ReplayAsync(log, default);
             string expected = session.Output.ToString().Replace("LIVE  ·", "OFFLINE REPLAY  ·")
                 .Replace("✓ Completed", "✓ Replayed (recorded totals)");
