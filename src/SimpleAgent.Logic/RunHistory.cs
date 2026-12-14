@@ -16,9 +16,9 @@ internal sealed class RunHistory
 
     internal int PendingChecks => _unresolved.Count;
 
-    internal bool TryRecover(ModelTurn response, AgentTask task, int remaining)
+    internal bool TryRecover(ModelTurn response, AgentTask task)
     {
-        if (remaining <= 1)
+        if (task.RemainingTurns is not > RESERVED_TURNS)
         {
             return false;
         }
@@ -68,6 +68,7 @@ internal sealed class RunHistory
         return new RunResult(response, _steps);
     }
 
+    private const int RESERVED_TURNS = 2; // The current request and the final answer.
     private readonly List<ToolContinuation> _steps = [];
     private readonly HashSet<string> _unresolved = new(StringComparer.OrdinalIgnoreCase);
     private bool _retriedSearch;

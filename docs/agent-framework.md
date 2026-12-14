@@ -6,10 +6,10 @@ An **agent** takes a task, uses a model to decide what to do next and returns an
 The **harness** is the code around the model. It decides which tools are available, runs them,
 sends the results back to the model, tracks the request budget and checks whether the task is complete.
 
-Before SimpleAgent 1.0, `AgentRunner` managed the entire loop. Now `ChatClientAgent` from
-Microsoft Agent Framework starts each run, and `FunctionInvokingChatClient` from Microsoft.Extensions.AI
-handles the exchange of tool calls and results. SimpleAgent still controls file access, MCP permissions,
-evidence checks and GAIA answer formatting. The CLI, SealBot and the GAIA evaluator all use this design.
+Before SimpleAgent 1.0, `AgentRunner` managed the entire loop. Version 1.0 used `ChatClientAgent`
+and assembled the function loop and telemetry by hand. Since 1.1, `HarnessAgent` builds that pipeline
+and manages the session across recovery attempts. SimpleAgent still controls file access, MCP permissions,
+evidence checks and GAIA answer formatting. The CLI, SealBot and the GAIA evaluator share this design.
 
 ## Follow one calculation through the offline demo
 
@@ -38,7 +38,7 @@ produced it. Two tools can return the same number, so matching results by value 
 
 ## Write the loop yourself
 
-Both C# examples focus on the multiplication step. This first version uses SimpleAgent's own
+All three C# examples focus on the multiplication step. This first version uses SimpleAgent's own
 interfaces. `IModelClient` handles one exchange with the provider. `ILocalTools` parses and validates
 the arguments and returns a `ToolExecution`. The example runs without attachments, external functions
 or web access. It only executes calculator calls, even if the model asks for another tool.
@@ -142,7 +142,45 @@ This example uses the framework defaults. SimpleAgent adds a reserved final turn
 and GAIA evidence checks. Microsoft's guides explain how [tool calling](https://learn.microsoft.com/dotnet/ai/conceptual/calling-tools)
 fits into the [agent pipeline](https://learn.microsoft.com/en-us/agent-framework/agents/agent-pipeline).
 
-## How SimpleAgent 1.0 combines the two approaches
+## Let HarnessAgent assemble the pipeline
+
+[Microsoft.Agents.AI.Harness 1.28.0](https://www.nuget.org/packages/Microsoft.Agents.AI.Harness/1.28.0)
+provides a [configurable harness](https://learn.microsoft.com/en-us/agent-framework/concepts/harness)
+with function invocation, session history, telemetry and optional tools. This example gives the
+harness a dedicated chat client and limits it to multiplication. The example disposes the client
+pipeline when the run finishes, so use a separate client for this example.
+
+```csharp
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
+
+static async Task<string> RunWithHarnessAsync(IChatClient client, CancellationToken token)
+{
+    var multiply = AIFunctionFactory.Create(
+        (decimal left, decimal right) => left * right, name: "multiply");
+    var agent = new HarnessAgent(client, new HarnessAgentOptions
+    {
+        Name = "Calculator",
+        HarnessInstructions = "Use the multiply tool for multiplication.",
+        ChatOptions = new ChatOptions { Tools = [multiply] },
+        MaximumIterationsPerRequest = 3,
+        DisableFileMemory = true,
+        DisableAgentSkillsProvider = true,
+        DisableWebSearch = true,
+        DisableTodoProvider = true,
+        DisableAgentModeProvider = true,
+        DisableToolAutoApproval = true
+    });
+
+    using var telemetry = agent.GetService<OpenTelemetryAgent>();
+    using var pipeline = agent.GetService<IChatClient>();
+    var session = await agent.CreateSessionAsync(token);
+    var response = await agent.RunAsync("What is 2 × 12?", session, cancellationToken: token);
+    return response.Text;
+}
+```
+
+## How SimpleAgent 1.1 uses the harness
 
 A tool's schema can change between turns. For example, opening a file inside an archive creates
 a document handle. Readers should accept that handle starting with the next request.
@@ -152,12 +190,12 @@ and connects the provider to the framework's loop through a chat client adapter.
 ```mermaid
 sequenceDiagram
     participant H as AgentRunner
-    participant A as ChatClientAgent
+    participant A as HarnessAgent
     participant F as FunctionInvokingChatClient
     participant C as RunChatClient
     participant R as RunContext
     participant T as RunFunction
-    H->>A: RunAsync via OpenTelemetryAgent
+    H->>A: CreateSessionAsync and RunAsync
     A->>F: User message
     F->>C: GetResponseAsync
     C->>R: Prepare the turn and call the model
@@ -175,21 +213,47 @@ sequenceDiagram
     A-->>H: AgentResponse
 ```
 
-| Responsibility | Hand-written loop | SimpleAgent 1.0 |
+| Responsibility | Hand-written loop | SimpleAgent 1.1 |
 | --- | --- | --- |
 | Follow-up requests | `for` and `foreach` in `AgentRunner` | `FunctionInvokingChatClient` invokes functions in sequence and submits the results. |
-| Session state | History and local variables in the loop | Each task gets its own `ChatClientAgent` run and [RunContext](../src/SimpleAgent.Logic/RunContext.cs). |
+| Session state | History and local variables in the loop | Each task gets its own `AgentSession` and [RunContext](../src/SimpleAgent.Logic/RunContext.cs). |
+| Recovery | A `continue` statement restarts the loop. | The harness evaluates the last response and resumes the same session for an eligible retry. |
 | Function calls | `FunctionCall` and a list of `ToolExecution` objects | [RunFunction](../src/SimpleAgent.Logic/RunFunction.cs) binds an `AIFunction` to the original call and returns `FunctionResultContent`. |
 | Continuation | The runner passes `ToolContinuation` explicitly. | [RunChatClient](../src/SimpleAgent.Logic/RunChatClient.cs) checks `ConversationId` and `call_id` before building a `ToolContinuation`. |
 | Tool permissions | The dispatcher checks each call. | The same [dispatcher](../src/SimpleAgent.Logic/RunToolDispatcher.cs) checks the turn's permissions and the connected MCP server. |
 | Provider protocol | HTTP, SSE, function schemas and citations | [ResponsesClient](../src/SimpleAgent.OpenAI/ResponsesClient.cs) still handles these details and streams progress to the UI. |
 | Observability | `IRunObserver` events and JSONL recordings | `OpenTelemetryAgent` adds tracing under the `SimpleAgent` source with message content collection disabled. |
 
+### How the harness handles recovery
+
+The function loop continues when the model asks for a tool. Sometimes the model stops asking for
+tools before the task is complete. For example, a search can fail with no answer, or a proposed
+answer can lack evidence from the required spreadsheet cell.
+
+1. [RunHistory](../src/SimpleAgent.Logic/RunHistory.cs) allows one retry of each kind when there
+   is still room for a retry and a final answer. The adapter returns a typed `ToolContinuation`.
+2. The harness's `DelegateLoopEvaluator` recognizes that continuation and resumes the same session
+   with no new user message. The adapter checks the conversation ID. The Responses API receives
+   the corresponding developer instruction and the ID of the rejected response.
+3. The next request consumes the same `SimpleAgent__MaxTurns` budget. The harness returns only
+   the final iteration's messages. `RunResult` retains the complete evidence and usage history.
+
+For example, the [combined recovery test](../tests/SimpleAgent.Tests/Logic/AgentFrameworkTests.cs)
+starts with a failed search, reads the wrong cell, rejects a guess, reads the correct cell and
+returns `T99`. Those five requests use the entire five-turn budget.
+
+Microsoft marks the loop evaluator API as experimental in 1.28.0. The opt-in for diagnostic `MAAI001`
+is scoped to `ConfigureRecovery` in [AgentRunner](../src/SimpleAgent.Logic/AgentRunner.cs).
+Recheck the recovery tests when upgrading the package.
+
 ### Why these settings matter
 
-- **One function loop.** [AgentRunner](../src/SimpleAgent.Logic/AgentRunner.cs) sets
-  `UseProvidedChatClientAsIs = true` because it already supplies a `FunctionInvokingChatClient`
-  with the required limits. This prevents the agent from adding a second function handler.
+- **One function loop.** `HarnessAgent` creates the `FunctionInvokingChatClient`. SimpleAgent
+  configures that instance with the current task's functions, invocation order and error policy.
+- **Explicit capabilities.** The application supplies versioned instructions and tool schemas.
+  The harness's default web search, file memory, skill discovery, planning modes, todo tools and
+  automatic approvals are disabled. The provider can still search when the task allows it.
+  Granting the harness access to a shared working directory would require a separate file store.
 - **State belongs to one run.** The host can share `AgentRunner` through dependency injection.
   Each run owns its document catalog, optional browser session, `AdditionalTools` list and history.
   SealBot continues a conversation using the last successful response ID. The adapter forwards

@@ -24,35 +24,25 @@ internal sealed class RunContext : IAsyncDisposable
 
     internal RunHistory History { get; } = new();
 
-    internal async Task<(AgentTask Turn, ModelTurn Response, long? Tokens)> RequestAsync(CancellationToken token)
+    internal async Task<(AgentTask Turn, ModelTurn Response)> RequestAsync(CancellationToken token)
     {
-        // A provider-only recovery consumes a real request even though no function was invoked.
-        var usage = new RunUsage();
-        AgentTask turn;
-        ModelTurn response;
-        do
+        token.ThrowIfCancellationRequested();
+        if (Remaining <= 0)
         {
-            token.ThrowIfCancellationRequested();
-            if (Remaining <= 0)
-            {
-                throw new TurnLimitExceededException(_maxTurns);
-            }
-
-            _observer.ModelStarted(History.Count + 1);
-            var available = _task.WithUserClarification(_dispatcher.CanClarify && Remaining > 1);
-            turn = _allowance.PrepareTurn(available).WithTurnBudget(Remaining, History.Count, History.PendingChecks);
-            response = await _client.SendAsync(turn, History.Last, token);
-            _observer.ModelFinished(response);
-            usage.Include(response.Tokens);
+            throw new TurnLimitExceededException(_maxTurns);
         }
-        while (response.Calls.IsEmpty && History.TryRecover(response, turn, Remaining - 1));
 
+        _observer.ModelStarted(History.Count + 1);
+        var available = _task.WithUserClarification(_dispatcher.CanClarify && Remaining > 1);
+        var turn = _allowance.PrepareTurn(available).WithTurnBudget(Remaining, History.Count, History.PendingChecks);
+        var response = await _client.SendAsync(turn, History.Last, token);
+        _observer.ModelFinished(response);
         if (turn.IsFinalTurn && !response.Calls.IsEmpty)
         {
             throw new TurnLimitExceededException(_maxTurns);
         }
 
-        return (turn, response, usage.Tokens);
+        return (turn, response);
     }
 
     internal async Task<ToolExecution> ExecuteAsync(AgentTask turn, FunctionCall call, CancellationToken token)

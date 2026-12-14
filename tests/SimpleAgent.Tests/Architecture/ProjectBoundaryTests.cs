@@ -78,7 +78,7 @@ public sealed class ProjectBoundaryTests
             "NAudio.Core", "NLayer", "PDFtoImage", "TesseractOCR", "Tesseract.Data.English", "PdfPig", "SkiaSharp",
             "SkiaSharp.NativeAssets.Linux.NoDependencies"],
         ["SimpleAgent.Hosting"] = ["Microsoft.Extensions.Hosting"],
-        ["SimpleAgent.Logic"] = ["Microsoft.Agents.AI", "Microsoft.Extensions.AI",
+        ["SimpleAgent.Logic"] = ["Microsoft.Agents.AI.Harness", "Microsoft.Extensions.AI",
             "Microsoft.Extensions.Options", "Microsoft.Extensions.Logging.Abstractions"],
         ["SimpleAgent.Mcp"] = ["ModelContextProtocol.Core", "Microsoft.Extensions.Options"],
         ["SimpleAgent.Models"] = [],

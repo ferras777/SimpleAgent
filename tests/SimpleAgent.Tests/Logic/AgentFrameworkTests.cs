@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using SimpleAgent.Logic;
 using SimpleAgent.Models.Documents;
@@ -8,6 +9,7 @@ using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
 using SimpleAgent.Terminal;
 using Xunit;
+using static SimpleAgent.Tests.ResponseFrames;
 
 namespace SimpleAgent.Tests;
 
@@ -96,22 +98,95 @@ public sealed class AgentFrameworkTests
     }
 
     [Fact]
-    public async Task StreamingAdapterAccountsForProviderRecoveryWithoutExposingAPrematureTurnAsync()
+    public async Task HarnessResumesTheSessionAndAggregatesUsageAcrossProviderRecoveryAsync()
     {
         var scenario = new Scenario(new ModelTurn(new("failed"), [], "", [], 2, ["failed"]),
             new ModelTurn(new("recovered"), [], "done", [], 3));
         var task = new AgentTask("Search", true, null);
         await using var run = new RunContext(task, scenario, scenario, scenario, null, null, 3);
-        using var chat = new RunChatClient(run);
-
-        var response = await chat.GetStreamingResponseAsync(task.Question).ToChatResponseAsync();
+        var chat = new RunChatClient(run);
+        var agent = AgentRunner.CreateHarness(chat, 3);
+        using var telemetry = agent.GetService<OpenTelemetryAgent>();
+        using var pipeline = agent.GetService<IChatClient>();
+        Assert.NotNull(telemetry);
+        Assert.False(telemetry.EnableSensitiveData);
+        var options = Assert.IsType<ChatClientAgentOptions>(agent.GetService<ChatClientAgentOptions>());
+        Assert.Empty(options.AIContextProviders ?? []);
+        Assert.Empty(options.ChatOptions?.Tools ?? []);
+        Assert.True(string.IsNullOrEmpty(options.ChatOptions?.Instructions));
+        Assert.Equal(3, agent.GetService<FunctionInvokingChatClient>()!.MaximumIterationsPerRequest);
+        var session = await agent.CreateSessionAsync();
+        var response = await agent.RunAsync(task.Question, session);
 
         Assert.Equal("done", response.Text);
-        Assert.Equal("recovered", response.ConversationId);
+        Assert.Equal("recovered", response.ResponseId);
+        Assert.IsType<RunResult>(Assert.Single(response.Messages).RawRepresentation);
         Assert.Equal(5, response.Usage!.TotalTokenCount);
         Assert.Equal(2, scenario.Turns.Count);
         Assert.True(scenario.Turns[1]!.IsSearchRetry);
         Assert.Empty(chat.Functions);
+    }
+
+    [Fact]
+    public async Task RecoveryCannotSwitchConversationsOrInjectAnotherQuestionAsync()
+    {
+        var scenario = new Scenario(new ModelTurn(new("failed"), [], "", [], 2, ["failed"]));
+        var task = new AgentTask("Search", true, null);
+        await using var run = new RunContext(task, scenario, scenario, scenario, null, null, 3);
+        using var chat = new RunChatClient(run);
+        var first = await chat.GetResponseAsync(task.Question);
+        Assert.IsType<ToolContinuation>(Assert.Single(first.Messages).RawRepresentation);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            chat.GetResponseAsync([], new ChatOptions { ConversationId = "foreign" }));
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            chat.GetResponseAsync(task.Question, new ChatOptions { ConversationId = first.ConversationId }));
+        Assert.Single(scenario.Turns);
+    }
+
+    [Fact]
+    public async Task SearchAndEvidenceRecoveryShareOneRequestBudgetAndPreserveToolResultsAsync()
+    {
+        var responses = new ScriptedHandler(
+            Complete("search", new { type = "web_search_call", status = "failed" }),
+            Complete("miss", Call("wrong", ToolNames.TABLE_READ,
+                """{"sheet":"CSV","range":"B2","bottom_right":true}""")),
+            Complete("guess", Message("wrong")),
+            Complete("fix", Call("correct", ToolNames.TABLE_READ,
+                """{"sheet":"CSV","range":"B3","bottom_right":true}""")),
+            Complete("final", Message("T99")));
+        using var session = new Session(responses, maxTurns: 5);
+        var file = Attachment.FromSheets("rack.csv", [new("CSV", [["Shelf", "Tag"], ["A", "wrong"], ["B", "T99"]])]);
+
+        var result = await session.Runner.RunAsync(new AgentTask("Last tag?", true, file), default);
+
+        Assert.Equal("T99", result.Answer);
+        Assert.Equal(5, result.Turns);
+        Assert.Equal(35L, result.Tokens);
+        Assert.Equal(["wrong", "correct"], result.Executions.Select(item => item.Call.Id.Value));
+        Assert.True(result.Executions[^1].Checkpoint!.Verified);
+        Assert.Equal(["search", "miss", "guess", "fix"],
+            responses.Requests.Skip(1).Select(request => request.GetProperty("previous_response_id").GetString()));
+        foreach (var index in new[] { 1, 3 })
+        {
+            var input = Assert.Single(responses.Requests[index].GetProperty("input").EnumerateArray());
+            Assert.Equal("developer", input.GetProperty("role").GetString());
+        }
+        Assert.Empty(responses.Requests[^1].GetProperty("tools").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task StreamingAdapterReturnsOneValidatedProviderTurnAsync()
+    {
+        var scenario = new Scenario(new ModelTurn(new("final"), [], "done", [], 3));
+        var task = new AgentTask("Read", false, null);
+        await using var run = new RunContext(task, scenario, scenario, scenario, null, null, 1);
+        using var chat = new RunChatClient(run);
+        var response = await chat.GetStreamingResponseAsync(task.Question).ToChatResponseAsync();
+        Assert.Equal("done", response.Text);
+        Assert.Equal("final", response.ConversationId);
+        Assert.Equal(3, response.Usage!.TotalTokenCount);
+        Assert.Single(scenario.Turns);
     }
 
     [Fact]

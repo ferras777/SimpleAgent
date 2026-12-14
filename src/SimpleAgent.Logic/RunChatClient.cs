@@ -17,13 +17,15 @@ internal sealed class RunChatClient : IChatClient
         CancellationToken cancellationToken = default)
     {
         AcceptInput(messages, options);
-        var (turn, response, tokens) = await _run.RequestAsync(cancellationToken);
+        var (turn, response) = await _run.RequestAsync(cancellationToken);
         var message = new ChatMessage(ChatRole.Assistant, response.Answer);
         Functions.Clear();
         if (response.Calls.IsEmpty)
         {
             // Validate evidence before the agent reports a successful completion to telemetry.
-            message.RawRepresentation = _run.History.Complete(response);
+            message.RawRepresentation = _run.History.TryRecover(response, turn)
+                ? _run.History.Last
+                : _run.History.Complete(response);
         }
         else
         {
@@ -41,7 +43,7 @@ internal sealed class RunChatClient : IChatClient
             ResponseId = response.Id.Value,
             ConversationId = response.Id.Value,
             FinishReason = response.Calls.IsEmpty ? ChatFinishReason.Stop : ChatFinishReason.ToolCalls,
-            Usage = tokens.HasValue ? new UsageDetails { TotalTokenCount = tokens } : null
+            Usage = response.Tokens is { } tokens ? new UsageDetails { TotalTokenCount = tokens } : null
         };
     }
 
@@ -49,6 +51,18 @@ internal sealed class RunChatClient : IChatClient
     {
         if (_pending is null)
         {
+            // The harness resumes the same session with no new user input. The provider adapter
+            // maps the typed retry to a versioned developer instruction.
+            if (_run.History.Last is { Outputs.IsEmpty: true } retry)
+            {
+                if (options?.ConversationId != retry.Origin.Id.Value || messages.Any())
+                {
+                    throw new InvalidDataException("Expected a recovery of the previous response without new input.");
+                }
+
+                return;
+            }
+
             var input = messages.Single();
             if (input.Role != ChatRole.User || input.Text != _run.Question)
             {

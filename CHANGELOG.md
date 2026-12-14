@@ -2,6 +2,11 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v1.1.0** moves the CLI, SealBot and GAIA evaluator to [HarnessAgent](docs/agent-framework.md).
+The harness creates the function pipeline and resumes the same session for bounded search and evidence
+recovery. The loop evaluator uses an experimental API in Microsoft.Agents.AI.Harness 1.28.0.
+The existing prompts, allowed tools and request budgets still apply.
+
 **v1.0.1** makes the [agent framework comparison](docs/agent-framework.md), its C# examples and the sequence
 diagram available in English.
 
