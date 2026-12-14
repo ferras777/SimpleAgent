@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace SimpleAgent.Models.Documents;
 
-/// <summary>Identifies a local attachment, ZIP member or web document within a task.</summary>
+/// <summary>Identifies a CLI file, chat attachment, ZIP member or web document within a task.</summary>
 public sealed record DocumentHandle
 {
     private DocumentHandle(string value) => Value = value;
@@ -14,6 +14,9 @@ public sealed record DocumentHandle
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(number);
         return new DocumentHandle(WEB_PREFIX + number.ToString(CultureInfo.InvariantCulture));
     }
+
+    /// <summary>Gets whether this handle identifies a downloaded web document.</summary>
+    public bool IsWebDocument => Value.StartsWith(WEB_PREFIX, StringComparison.Ordinal);
 
     /// <summary>Creates a handle for an opened archive member.</summary>
     /// <param name="number">The positive entry number in the run's opened-member catalog.</param>
@@ -38,7 +41,7 @@ public sealed record DocumentHandle
     public bool IsAttachment => Value.StartsWith(ATTACHMENT_PREFIX, StringComparison.Ordinal);
 
     /// <summary>Reads a canonical document handle supplied by the caller.</summary>
-    /// <param name="value">The local handle or a numbered handle such as web1 or zip1.</param>
+    /// <param name="value">The local handle or a numbered handle such as file1, zip1 or web1.</param>
     public static DocumentHandle Parse(string value)
     {
         if (value == LOCAL_NAME)

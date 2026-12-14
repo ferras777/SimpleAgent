@@ -24,7 +24,7 @@ public sealed class ToolExecution
 
     /// <summary>Records the handle and origin of a locally parsed download.</summary>
     /// <param name="call">The originating open_document call.</param>
-    /// <param name="handle">The task-local handle for subsequent reads.</param>
+    /// <param name="handle">The canonical web document identifier, such as web1.</param>
     /// <param name="document">The opened document and final address.</param>
     public static ToolExecution FromDocument(FunctionCall call, string handle, WebDocument document)
         => FromWebDocument(call, DocumentHandle.Parse(handle), document);
@@ -38,7 +38,7 @@ public sealed class ToolExecution
         RequireTool(call, ToolNames.OPEN_DOCUMENT);
         ArgumentNullException.ThrowIfNull(handle);
         ArgumentNullException.ThrowIfNull(document);
-        if (handle == DocumentHandle.Local || handle.IsArchiveMember)
+        if (!handle.IsWebDocument)
         {
             throw new ArgumentException("Expected a web document handle.", nameof(handle));
         }
