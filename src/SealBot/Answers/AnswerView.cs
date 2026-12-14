@@ -10,9 +10,9 @@ using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using SimpleAgent.Models.Runs;
-using Md = Markdig.Extensions.Tables;
 using Block = System.Windows.Documents.Block;
 using Inline = System.Windows.Documents.Inline;
+using Md = Markdig.Extensions.Tables;
 
 namespace SealBot.Answers;
 

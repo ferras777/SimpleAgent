@@ -1124,7 +1124,7 @@ The published application is framework-dependent and runs with the .NET 10 runti
 
 ### Test coverage
 
-Install the Chromium headless shell as shown in the interactive page example, then run the offline suite with the same Coverlet settings used for the release. The test runner prints the path to its Cobertura XML report.
+Install the Chromium headless shell as shown in the interactive page example, then run the offline suite with the same Coverlet settings used for the release. The test runner prints the path to a separate Cobertura XML report for each suite.
 
 ```sh
 dotnet test SimpleAgent.slnx -c Release --settings tests/coverage.runsettings --results-directory ./obj/coverage
@@ -1160,6 +1160,9 @@ dotnet test SimpleAgent.slnx -c Release --settings tests/coverage.runsettings --
 | v0.29.0 | 354 | 3,923 / 4,145 (94.6%) | 2,830 / 3,193 (88.6%) |
 | v0.30.0 | 365 | 4,020 / 4,247 (94.7%) | 2,899 / 3,275 (88.5%) |
 | v0.31.0 | 374 | 4,135 / 4,363 (94.8%) | 3,027 / 3,407 (88.8%) |
+| v0.46.9 CLI and shared runtime | 452 | 4,808 / 5,036 (95.5%) | 3,338 / 3,746 (89.1%) |
+
+The 114 desktop tests passed separately. They covered 51.6% of lines and 65.1% of branches in the SealBot assembly.
 
 | v0.4.0 layer | Lines | Branches |
 | --- | ---: | ---: |
@@ -1179,15 +1182,25 @@ Two live smoke tasks were verified for v0.1.0 using `gpt-5.4-mini`.
 
 ### Architecture
 
-| Project | Owns | Project dependencies |
-| --- | --- | --- |
-| `SimpleAgent.Models` | Immutable tasks, responses, tool calls, executions, citations and document snapshots. | None |
-| `SimpleAgent.Abstractions` | Model client, local tool dispatcher and run lifecycle observer contracts. | Models |
-| `SimpleAgent.Logic` | The turn budget, tool dispatch, cancellation, usage accumulation and final run result. | Models, Abstractions |
-| `SimpleAgent.OpenAI` | HTTP and SSE, OpenAI tool schemas, JSON argument decoding and response mapping. | Models, Abstractions |
-| `SimpleAgent` | CLI, GAIA evaluation, dependency injection, spreadsheet, image, audio, Word and PDF decoding, attachment I/O, terminal renderer and offline transport. | Models, Abstractions, Logic, OpenAI |
+The CLI and SealBot use the same agent through [shared host registration](src/SimpleAgent.Hosting/Hosting/Composition.cs).
+Each run gets a new document catalog, operation limits, search retry state and evidence history.
+[Architecture and extension guide](docs/architecture.md) covers the request path, service lifetimes and offline checks.
 
-The original run loop also constructed OpenAI request data, opened files and wrote terminal rows. The loop now accepts an `AgentTask` and returns a `RunResult`. The console subscribes to observed model and tool events. The OpenAI adapter translates those calls into the wire format and reports hosted search progress. The offline demo supplies an HTTP handler to this same adapter.
+| Project | Responsibility |
+| --- | --- |
+| `SimpleAgent.Models` | Task snapshots, tool permissions, validated results, document values and usage totals |
+| `SimpleAgent.Abstractions` | Contracts for model requests, agent runs, observers, tools and document readers |
+| `SimpleAgent.Logic` | Turn loop, dispatch order, cancellation and completion rules |
+| `SimpleAgent.Presentation` | Versioned instructions for chat, terminal and evaluation responses |
+| `SimpleAgent.OpenAI` | Request mapping, function schemas, HTTP, SSE decoding and transcription |
+| `SimpleAgent.Tools` | Local function dispatch, argument validation and tool handlers |
+| `SimpleAgent.Documents` | Format selection, bounded decoding, local OCR and worksheet SQL |
+| `SimpleAgent.Web` | HTTP document retrieval, static and interactive pages, archives and Wikidata |
+| `SimpleAgent.Mcp` | External connections, discovery, aliases and tool calls |
+| `SimpleAgent.Hosting` | Common service registration, options and transport lifetime |
+| `SimpleAgent` | Terminal, demo, replay, file output and GAIA batches |
+| `SealBot` | Desktop conversation, native answer cards, theme and activity display |
+| `ResearchMcp`, `ResearchMcp.Http` | Independent stdio and HTTP example servers |
 
 Domain files are grouped under `Runs`, `Turns`, `Tools`, `Tables` and `Documents`. Each type enforces the rules it owns at construction.
 
@@ -1202,9 +1215,27 @@ The Generic Host binds both `RunOptions` and `OpenAiOptions` from the existing e
 
 Shared MSBuild imports enable XML documentation and attach error-level Roslyn checks. The documentation checks cover handwritten types of every visibility and public methods, including those on internal types. They check summaries or inherited contracts, parameter names, indentation, line length and multiline XML tag layout. Test projects opt out of documentation after MSBuild evaluates `IsTestProject`.
 
-Additional diagnostics check raw configuration access, logger dependencies and guards, method and field order, and unnamed behavioral literals. Private fields use `_camelCase` and constants use `UPPER_SNAKE_CASE`. Naming violations fail the build. The analyzer bootstraps itself so its own source receives the checks. The PowerShell verification script compiles temporary ordinary and test projects to exercise the actual build rules.
+Additional diagnostics check one type per file, interface-based service registration and resolution, raw configuration access, logger dependencies and guards, method and field order, and unnamed behavioral literals. Private fields use `_camelCase` and constants use `UPPER_SNAKE_CASE`. Naming violations fail the build. The analyzer bootstraps itself so its own source receives the checks. The PowerShell verification script compiles temporary ordinary and test projects to exercise the actual build rules.
 
 ## Release history
+
+**v0.46.9** adds offline CI, verifies the published applications and preserves typed HTTP failure status.
+
+**v0.46.8** separates desktop conversation state, typed widget parsing and card rendering.
+
+**v0.46.7** centralizes turn history, tool availability and usage aggregation.
+
+**v0.46.6** isolates document decoding, web retrieval and MCP connections.
+
+**v0.46.5** separates local tool execution from the OpenAI schema mapper.
+
+**v0.46.4** separates provider transport, response parsing and versioned prompt resources.
+
+**v0.46.3** decouples the WPF and CLI executables and checks interface-based service registrations.
+
+**v0.46.2** groups independent test classes by responsibility and shares offline fixtures.
+
+**v0.46.1** checks project dependencies and enforces a single handwritten type per file.
 
 **v0.46.0** adds step-by-step guides and wraps long entries on narrow desktop cards.
 

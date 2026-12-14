@@ -31,13 +31,16 @@ public sealed class ProjectBoundaryTests
             var packages = project.Descendants("PackageReference").Select(item => item.Attribute("Include")!.Value);
             Assert.Empty(packages.Except(_packages[name]));
 
-            // The desktop and stdio executables have their own output directories.
-            if (name is "SealBot" or "ResearchMcp")
+            // The WPF executable has its own test host. The stdio fixture is copied as an executable.
+            if (name == "SealBot")
             {
                 continue;
             }
 
-            var compiled = Assembly.Load(name).GetReferencedAssemblies().Select(reference => reference.Name!);
+            var assembly = name == "ResearchMcp"
+                ? Assembly.LoadFile(Path.Combine(AppContext.BaseDirectory, "research-mcp", "ResearchMcp.dll"))
+                : Assembly.Load(name);
+            var compiled = assembly.GetReferencedAssemblies().Select(reference => reference.Name!);
             Assert.Empty(compiled.Where(projects.ContainsKey).Except(_dependencies[name]));
         }
     }
@@ -47,14 +50,18 @@ public sealed class ProjectBoundaryTests
         ["ResearchMcp"] = [],
         ["ResearchMcp.Http"] = [],
         ["SealBot"] = ["SimpleAgent.Hosting"],
-        ["SimpleAgent"] = ["SimpleAgent.Hosting", "SimpleAgent.Abstractions", "SimpleAgent.Models", "SimpleAgent.Logic", "SimpleAgent.OpenAI"],
+        ["SimpleAgent"] = ["SimpleAgent.Hosting", "SimpleAgent.Abstractions", "SimpleAgent.Models",
+            "SimpleAgent.Logic", "SimpleAgent.OpenAI"],
         ["SimpleAgent.Abstractions"] = ["SimpleAgent.Models"],
         ["SimpleAgent.Documents"] = ["SimpleAgent.Abstractions", "SimpleAgent.Models"],
-        ["SimpleAgent.Hosting"] = ["SimpleAgent.Mcp", "SimpleAgent.Web", "SimpleAgent.Documents", "SimpleAgent.Tools", "SimpleAgent.Abstractions", "SimpleAgent.Logic", "SimpleAgent.OpenAI", "SimpleAgent.Models"],
+        ["SimpleAgent.Hosting"] = ["SimpleAgent.Mcp", "SimpleAgent.Web", "SimpleAgent.Documents",
+            "SimpleAgent.Tools", "SimpleAgent.Abstractions", "SimpleAgent.Logic", "SimpleAgent.OpenAI",
+            "SimpleAgent.Models"],
         ["SimpleAgent.Logic"] = ["SimpleAgent.Models", "SimpleAgent.Abstractions"],
         ["SimpleAgent.Mcp"] = ["SimpleAgent.Abstractions", "SimpleAgent.Models"],
         ["SimpleAgent.Models"] = [],
-        ["SimpleAgent.OpenAI"] = ["SimpleAgent.Presentation", "SimpleAgent.Tools", "SimpleAgent.Models", "SimpleAgent.Abstractions"],
+        ["SimpleAgent.OpenAI"] = ["SimpleAgent.Presentation", "SimpleAgent.Tools", "SimpleAgent.Models",
+            "SimpleAgent.Abstractions"],
         ["SimpleAgent.Presentation"] = ["SimpleAgent.Models"],
         ["SimpleAgent.Tools"] = ["SimpleAgent.Models", "SimpleAgent.Abstractions"],
         ["SimpleAgent.Web"] = ["SimpleAgent.Abstractions", "SimpleAgent.Models"],
@@ -67,7 +74,9 @@ public sealed class ProjectBoundaryTests
         ["SealBot"] = ["Markdig"],
         ["SimpleAgent"] = ["Microsoft.Extensions.Hosting", "Spectre.Console"],
         ["SimpleAgent.Abstractions"] = [],
-        ["SimpleAgent.Documents"] = ["SQLitePCLRaw.bundle_e_sqlite3", "DocumentFormat.OpenXml", "ExcelDataReader", "NAudio.Core", "NLayer", "PDFtoImage", "TesseractOCR", "Tesseract.Data.English", "PdfPig", "SkiaSharp", "SkiaSharp.NativeAssets.Linux.NoDependencies"],
+        ["SimpleAgent.Documents"] = ["SQLitePCLRaw.bundle_e_sqlite3", "DocumentFormat.OpenXml", "ExcelDataReader",
+            "NAudio.Core", "NLayer", "PDFtoImage", "TesseractOCR", "Tesseract.Data.English", "PdfPig", "SkiaSharp",
+            "SkiaSharp.NativeAssets.Linux.NoDependencies"],
         ["SimpleAgent.Hosting"] = ["Microsoft.Extensions.Hosting"],
         ["SimpleAgent.Logic"] = ["Microsoft.Extensions.Options", "Microsoft.Extensions.Logging.Abstractions"],
         ["SimpleAgent.Mcp"] = ["ModelContextProtocol.Core", "Microsoft.Extensions.Options"],

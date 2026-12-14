@@ -1,7 +1,7 @@
 using System.Text;
+using SimpleAgent.Hosting;
 using SimpleAgent.Models.Turns;
 using SimpleAgent.OpenAI;
-using SimpleAgent.Hosting;
 using SimpleAgent.Tools;
 using Xunit;
 

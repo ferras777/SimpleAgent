@@ -1,0 +1,42 @@
+name: Offline verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build solution
+        run: dotnet build SimpleAgent.slnx -c Release
+      - name: Check Roslyn rules with positive and negative probes
+        run: ./build/verify-rules.ps1
+      - name: Install Chromium for local fixtures
+        run: ./src/SimpleAgent/bin/Release/net10.0/playwright.ps1 install chromium --only-shell
+      - name: Run architecture and offline tests with coverage
+        run: dotnet test SimpleAgent.slnx -c Release --no-build --settings tests/coverage.runsettings --results-directory obj/coverage
+      - name: Publish and exercise the offline entry points
+        run: ./build/verify-publish.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: obj/coverage/**/coverage.cobertura.xml
+          if-no-files-found: warn
