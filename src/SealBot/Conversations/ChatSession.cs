@@ -155,7 +155,10 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
         }
         finally
         {
-            _host?.Dispose();
+            ResetConversation();
+            var host = _host;
+            _host = null;
+            host?.Dispose();
         }
     }
 

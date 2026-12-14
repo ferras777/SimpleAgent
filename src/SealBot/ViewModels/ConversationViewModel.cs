@@ -57,12 +57,25 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
     {
         _closing = true;
         Refresh();
-        if (_running is { } running)
+        try
         {
-            _state.Cancel();
-            await running.Task;
+            if (_running is { } running)
+            {
+                try
+                {
+                    _state.Cancel();
+                }
+                finally
+                {
+                    // A cancellation callback may throw after signalling the active request.
+                    await running.Task;
+                }
+            }
         }
-        await _session.DisposeAsync();
+        finally
+        {
+            await _session.DisposeAsync();
+        }
     }
 
     private void UsePrompt(object? prompt)

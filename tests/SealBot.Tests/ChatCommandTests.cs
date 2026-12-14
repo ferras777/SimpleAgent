@@ -5,6 +5,22 @@ namespace SealBot.Tests;
 public sealed class ChatCommandTests
 {
     [Fact]
+    public async Task ClosingDrainsAndDisposesEvenWhenCancellationCallbackThrowsAsync()
+    {
+        var chat = new ChatFixture { Clarify = true, FailCancellation = true };
+        var model = chat.CreateModel(new DesktopFixture());
+        model.Draft = "Question";
+        var run = model.Send.ExecuteAsync();
+        await chat.Asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var error = await Assert.ThrowsAsync<AggregateException>(() =>
+            model.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal("Cancellation failed", Assert.Single(error.InnerExceptions).Message);
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(chat.DisposedAfterReply);
+        Assert.Equal(1, chat.Disposals);
+    }
+
+    [Fact]
     public async Task DraftCommandsShareOneGuardAndSendASnapshotAsync()
     {
         var chat = new ChatFixture();

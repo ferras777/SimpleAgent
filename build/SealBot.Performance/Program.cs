@@ -19,9 +19,9 @@ internal static class Program
             return 0;
         }
 
-        if (args is not [string scenario] || scenario is not ("plain" or "markdown" or "checklist" or "trace" or "scroll"))
+        if (args is not [string scenario] || scenario is not ("plain" or "markdown" or "checklist" or "trace" or "lifecycle" or "scroll"))
         {
-            Console.Error.WriteLine("Choose plain, markdown, checklist, trace, scroll or topics.");
+            Console.Error.WriteLine("Choose plain, markdown, checklist, trace, lifecycle, scroll or topics.");
             return 1;
         }
 
@@ -58,6 +58,7 @@ internal static class Program
                 object result = scenario switch
                 {
                     "trace" => await TraceAudit.RunAsync(window.TranscriptList, model.Transcript),
+                    "lifecycle" => await new SessionAudit(model.Transcript, audit, process).RunAsync(),
                     "scroll" => await new ScrollAudit(window.TranscriptList, audit, process).RunAsync(),
                     _ => await audit.MeasureAsync(scenario, startupMs)
                 };

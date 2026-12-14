@@ -27,6 +27,9 @@ internal sealed class ChatFixture : IChatSession
         if (Clarify)
         {
             var reply = Feedback.AskAsync("Which day?", token);
+            using var registration = FailCancellation
+                ? token.Register(() => throw new InvalidOperationException("Cancellation failed"))
+                : default;
             Asked.TrySetResult();
             try
             {
@@ -50,6 +53,7 @@ internal sealed class ChatFixture : IChatSession
     public IReadOnlyDictionary<string, string[]>? Servers { get; private set; }
     internal IChatFeedback Feedback { get; private set; } = null!;
     internal List<(string Text, string[] Files)> Requests { get; } = [];
+    internal bool FailCancellation { get; init; }
     internal bool Clarify { get; init; }
     internal TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal bool Ended { get; private set; }
