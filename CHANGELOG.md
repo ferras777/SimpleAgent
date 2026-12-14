@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.47.1** updates all four verification actions to Node.js 24, pins them to reviewed commits and disables
+credential persistence after checkout.
+
 **v0.47.0** completes the [architecture review](docs/architecture-review.md).
 
 - Enforce per-turn tool permissions, preserve external tool bindings and reject invalid web document handles.
