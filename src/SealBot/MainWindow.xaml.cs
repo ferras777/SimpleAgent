@@ -20,6 +20,7 @@ internal partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = _conversation;
+        _conversation.Transcript.PropertyChanged += (_, _) => UpdateConversationLayout();
         _chat = new ChatSession((label, summary, trace) => Dispatcher.Invoke(() => AddDetail(label, summary, trace)),
             AskAsync);
         ShowServers();
@@ -49,11 +50,8 @@ internal partial class MainWindow : Window
         }
 
         _chat.ResetConversation();
-        _log = null;
-        _logGroups.Clear();
-        Transcript.Children.Clear();
+        _conversation.Transcript.Clear();
         TranscriptScroll.ScrollToTop();
-        _hasMessages = false;
         _conversation.ClearFiles();
         ShowFiles();
         Composer.IsUndoEnabled = false;
@@ -149,7 +147,6 @@ internal partial class MainWindow : Window
         {
             token.ThrowIfCancellationRequested();
             AddMessage("SealBot · Clarification", question);
-            _log = null;
             _conversation.RequestReply(pending);
             RefreshInput();
             Connections.Visibility = Visibility.Collapsed;
@@ -161,8 +158,7 @@ internal partial class MainWindow : Window
     private async Task RunOperationAsync(Func<CancellationToken, Task> action)
     {
         var operation = _conversation.Begin();
-        _log = null;
-        _runClock.Restart();
+        _conversation.Transcript.Begin();
         RefreshInput();
         try
         {
@@ -312,54 +308,25 @@ internal partial class MainWindow : Window
         }
     }
 
-    private void AddMessage(string author, string message, MessageKind kind = MessageKind.Notice, string question = "")
-    {
-        _hasMessages = true;
-        UpdateConversationLayout();
-        var bubble = MessageBubble.Create(author, message, kind, question, _conversation.Connecting);
-        Transcript.Children.Add(bubble);
-        if (SystemParameters.ClientAreaAnimation && IsLoaded)
-        {
-            bubble.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, _fadeTime));
-        }
-        TranscriptScroll.ScrollToEnd();
-    }
+    private void AddMessage(string author, string message, MessageKind kind = MessageKind.Notice, string question = "") =>
+        _conversation.Transcript.Message(author, message, kind, question, _conversation.Connecting);
 
-    private void AddDetail(string label, string? summary, string description)
-    {
-        if (_log is null)
-        {
-            _log = new RunLogBlock { Margin = _logMargin };
-            _logGroups.Add(_log);
-            Transcript.Children.Add(_log);
-        }
+    private void AddDetail(string label, string? summary, string description) =>
+        _conversation.Transcript.Detail(label, summary, description);
 
-        _log.Append(_runClock.Elapsed, label, summary, description);
-        _log.Show(ActivityMode.IsChecked == true, TraceMode.IsChecked == true);
-        if (_log.Visibility == Visibility.Visible)
-        {
-            UpdateConversationLayout();
-            TranscriptScroll.ScrollToEnd();
-        }
-    }
+    private void FollowTranscript(object sender, SizeChangedEventArgs e) => TranscriptScroll.ScrollToEnd();
 
-    private void DisplayChanged(object sender, RoutedEventArgs e)
+    private void FollowTrace(object sender, TextChangedEventArgs e)
     {
-        if (!IsInitialized)
+        if (sender is TextBox trace && trace.VerticalOffset + trace.ViewportHeight >= trace.ExtentHeight)
         {
-            return;
+            trace.ScrollToEnd();
         }
-        foreach (var group in _logGroups)
-        {
-            group.Show(ActivityMode.IsChecked == true, TraceMode.IsChecked == true);
-        }
-        UpdateConversationLayout();
     }
 
     private void UpdateConversationLayout()
     {
-        bool welcome = !_conversation.Busy && !_hasMessages && !_logGroups.Any(group =>
-            group.Visibility == Visibility.Visible);
+        bool welcome = !_conversation.Busy && !_conversation.Transcript.HasContent;
         Welcome.Visibility = Visible(welcome);
         Activity.Visibility = Visible(!welcome);
         WelcomeSpace.Height = welcome ? _welcomeSpace : new GridLength(0);
@@ -414,19 +381,13 @@ internal partial class MainWindow : Window
     }
 
     private const double MAX_CHIP_WIDTH = 260;
-    private static readonly Duration _fadeTime = TimeSpan.FromMilliseconds(160);
     private static readonly GridLength _welcomeSpace = new(0.65, GridUnitType.Star);
     private const string SUN_GLYPH = "\uE706";
     private const string MOON_GLYPH = "\uE708";
     private const string MAXIMIZE_GLYPH = "\uE922";
     private const string RESTORE_GLYPH = "\uE923";
-    private static readonly Thickness _logMargin = new(0, 0, 0, 12);
     private readonly ConversationViewModel _conversation = new();
-    private readonly List<RunLogBlock> _logGroups = [];
-    private readonly Stopwatch _runClock = new();
     private readonly IChatSession _chat;
-    private RunLogBlock? _log;
-    private bool _hasMessages;
     private bool _closing;
     private bool _disposing;
     private bool _disposed;

@@ -8,8 +8,29 @@ using SealBot.Answers;
 namespace SealBot;
 
 /// <summary>Renders a transcript entry with its accessible copy action.</summary>
-internal static class MessageBubble
+internal sealed class MessageBubble : ContentControl
 {
+    /// <summary>Renders the bound message when its template receives a new transcript entry.</summary>
+    public MessageBubble()
+    {
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        Focusable = false;
+        DataContextChanged += (_, args) =>
+        {
+            if (args.NewValue is ChatMessage item)
+            {
+                Content = Create(item.Author, item.Text, item.Kind, item.Question, item.Connecting);
+            }
+        };
+        Loaded += (_, _) =>
+        {
+            if (SystemParameters.ClientAreaAnimation)
+            {
+                BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, _fadeTime));
+            }
+        };
+    }
+
     internal static Border Create(string author, string message, MessageKind kind, string question, bool connecting)
     {
         bool user = kind == MessageKind.User;
@@ -92,6 +113,7 @@ internal static class MessageBubble
         return label;
     }
 
+    private static readonly Duration _fadeTime = TimeSpan.FromMilliseconds(160);
     private const double MAX_BUBBLE_WIDTH = 570;
     private const string COPY_GLYPH = "\uE8C8";
     private const string COPIED_GLYPH = "\uE73E";
