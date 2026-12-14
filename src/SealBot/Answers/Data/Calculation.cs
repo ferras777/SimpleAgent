@@ -8,8 +8,8 @@ namespace SealBot.Answers;
 /// <param name="Label">Input expression or quantity.</param>
 /// <param name="Value">Formatted result including units.</param>
 /// <param name="Details">Optional formula or precision note.</param>
-internal sealed record Calculation(string Label, string Value, string? Details)
+internal sealed record Calculation(string Label, string Value, string? Details) : IWidgetData
 {
-    internal bool IsValid => AnswerWidget.IsLabel(Label) && AnswerWidget.IsLabel(Value)
-        && (Details is null || AnswerWidget.IsLabel(Details));
+    internal bool IsValid => WidgetParser.IsLabel(Label) && WidgetParser.IsLabel(Value)
+        && (Details is null || WidgetParser.IsLabel(Details));
 }

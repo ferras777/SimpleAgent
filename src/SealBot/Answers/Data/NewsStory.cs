@@ -11,8 +11,8 @@ internal sealed record NewsStory(string Date, string Source, string Headline, st
 
     public string CopyText => $"{Credit} — {Headline}{Environment.NewLine}{Summary}";
 
-    internal bool IsValid => AnswerWidget.IsLabel(Date) && AnswerWidget.IsLabel(Source)
-        && AnswerWidget.IsLabel(Headline) && AnswerWidget.IsSingleLine(Summary, MAX_SUMMARY);
+    internal bool IsValid => WidgetParser.IsLabel(Date) && WidgetParser.IsLabel(Source)
+        && WidgetParser.IsLabel(Headline) && WidgetParser.IsSingleLine(Summary, MAX_SUMMARY);
 
     private const int MAX_SUMMARY = 360;
 }

@@ -1,20 +1,17 @@
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using System.Net.ServerSentEvents;
-using System.Text.Json;
-using System.Text.RegularExpressions;
-using Microsoft.Extensions.Options;
-using SimpleAgent.Abstractions;
 using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
 
-namespace SimpleAgent.OpenAI;
+namespace SimpleAgent.Presentation;
 
 /// <summary>Composes the versioned task instructions for desktop, CLI and evaluation requests.</summary>
-internal static class AgentInstructions
+public static class AgentInstructions
 {
-    internal static string InstructionsFor(AgentTask task, ToolContinuation? continuation, bool canSearchWeb)
+    /// <summary>Composes the active prompt without including provider protocol fields.</summary>
+    /// <param name="task">The task and permitted tools.</param>
+    /// <param name="continuation">The previous turn, if present.</param>
+    /// <param name="canSearchWeb">Whether search is available on this turn.</param>
+    public static string InstructionsFor(AgentTask task, ToolContinuation? continuation, bool canSearchWeb)
     {
         string instructions = (task.IsChat ? CHAT_LANGUAGE : TERMINAL_LANGUAGE) + _answerInstructions;
         if (!task.IsFinalTurn)
@@ -74,7 +71,7 @@ internal static class AgentInstructions
     private static string Read(string name)
     {
         using var stream = typeof(AgentInstructions).Assembly.GetManifestResourceStream(
-            $"SimpleAgent.OpenAI.Prompts.v1.{name}.txt") ?? throw new InvalidOperationException($"Missing prompt {name}.");
+            $"SimpleAgent.Presentation.Prompts.v1.{name}.txt") ?? throw new InvalidOperationException($"Missing prompt {name}.");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd().ReplaceLineEndings("\n").TrimEnd(LINE_FEED);
     }
@@ -85,7 +82,8 @@ internal static class AgentInstructions
     private static readonly string _answerInstructions = Read("answer-instructions");
     private static readonly string _toolInstructions = Read("tool-instructions");
     private static readonly string _webRecoveryInstructions = Read("web-recovery-instructions");
-    internal static string SearchRetry { get; } = Read("search-retry-instruction");
+    /// <summary>Gets the instruction for a permitted search retry.</summary>
+    public static string SearchRetry { get; } = Read("search-retry-instruction");
     private static readonly string _clarificationInstructions = Read("clarification-instructions");
     private static readonly string _chatFormat = Read("chat-format");
     private static readonly string _weatherReminder = Read("weather-reminder");

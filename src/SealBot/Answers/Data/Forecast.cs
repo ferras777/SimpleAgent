@@ -6,10 +6,10 @@ namespace SealBot.Answers;
 /// <summary>One reported period with an explicit temperature and its unit.</summary>
 internal class Forecast
 {
-    internal bool IsComplete => AnswerWidget.IsLabel(Period) && AnswerWidget.IsLabel(Condition)
-        && AnswerWidget.IsLabel(Temperature) && Temperature.Any(char.IsDigit)
+    internal bool IsComplete => WidgetParser.IsLabel(Period) && WidgetParser.IsLabel(Condition)
+        && WidgetParser.IsLabel(Temperature) && Temperature.Any(char.IsDigit)
         && Temperature.TrimEnd()[^1] is 'C' or 'F' or 'c' or 'f' or 'С' or 'с'
-        && (Details is null || AnswerWidget.IsSingleLine(Details, MAX_DETAILS_LENGTH));
+        && (Details is null || WidgetParser.IsSingleLine(Details, MAX_DETAILS_LENGTH));
 
     /// <summary>Gets the local date or time represented by this reading.</summary>
     public required string Period { get; init; }

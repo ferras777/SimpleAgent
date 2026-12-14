@@ -8,9 +8,9 @@ namespace SealBot.Answers;
 /// <param name="Title">Short summary of the missing outcome.</param>
 /// <param name="Reason">Explanation of what prevented completion.</param>
 /// <param name="Next">Optional action that could unblock the task.</param>
-internal sealed record Unsolved(string Title, string Reason, string? Next)
+internal sealed record Unsolved(string Title, string Reason, string? Next) : IWidgetData
 {
-    internal bool IsValid => AnswerWidget.IsLabel(Title) && IsExplanation(Reason)
+    internal bool IsValid => WidgetParser.IsLabel(Title) && IsExplanation(Reason)
         && (Next is null || IsExplanation(Next));
 
     private static bool IsExplanation(string text) => !string.IsNullOrWhiteSpace(text)

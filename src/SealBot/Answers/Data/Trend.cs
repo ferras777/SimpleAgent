@@ -9,10 +9,10 @@ namespace SealBot.Answers;
 /// <summary>One evenly spaced series in the order supplied by the answer.</summary>
 /// <param name="Title">Name and common unit of the measurement.</param>
 /// <param name="Items">Periods and their signed values.</param>
-internal sealed record Trend(string Title, Quantity[] Items)
+internal sealed record Trend(string Title, Quantity[] Items) : IWidgetData
 {
-    internal bool IsValid => AnswerWidget.IsLabel(Title) && Items is { Length: >= MIN_POINTS and <= MAX_POINTS }
-        && Items.All(item => item is not null && AnswerWidget.IsLabel(item.Label));
+    internal bool IsValid => WidgetParser.IsLabel(Title) && Items is { Length: >= MIN_POINTS and <= MAX_POINTS }
+        && Items.All(item => item is not null && WidgetParser.IsLabel(item.Label));
 
     private const int MIN_POINTS = 2;
     private const int MAX_POINTS = 8;

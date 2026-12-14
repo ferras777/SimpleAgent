@@ -8,8 +8,8 @@ internal sealed record Place(string Name, string Address, string? Note) : ICardR
 {
     public string CopyText => $"{Name} — {Address}" + (Note is null ? string.Empty : $" · {Note}");
 
-    internal bool IsValid => AnswerWidget.IsLabel(Name) && AnswerWidget.IsSingleLine(Address, MAX_ADDRESS)
-        && (Note is null || AnswerWidget.IsLabel(Note));
+    internal bool IsValid => WidgetParser.IsLabel(Name) && WidgetParser.IsSingleLine(Address, MAX_ADDRESS)
+        && (Note is null || WidgetParser.IsLabel(Note));
 
     internal const int MAX_ADDRESS = 240;
 }
