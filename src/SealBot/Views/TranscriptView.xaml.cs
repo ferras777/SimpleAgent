@@ -7,7 +7,11 @@ namespace SealBot;
 internal partial class TranscriptView : ItemsControl
 {
     /// <summary>Loads the scroll host and transcript templates.</summary>
-    public TranscriptView() => InitializeComponent();
+    public TranscriptView()
+    {
+        InitializeComponent();
+        VirtualizingPanel.SetCacheLength(this, _followingCache);
+    }
 
     protected override void OnItemsChanged(NotifyCollectionChangedEventArgs e)
     {
@@ -46,7 +50,22 @@ internal partial class TranscriptView : ItemsControl
         }
     }
 
-    internal bool FollowsEnd { get; private set; } = true;
+    internal bool FollowsEnd
+    {
+        get;
+        private set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            field = value;
+            // While reading, reuse already displayed rows instead of laying out unseen answers on every scroll.
+            VirtualizingPanel.SetCacheLength(this, value ? _followingCache : default);
+        }
+    } = true;
 
     private const double END_TOLERANCE = 1;
+    private static readonly VirtualizationCacheLength _followingCache = new(0.2);
 }

@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.49.4** [reuses nearby rows when scrolling through SealBot history](docs/transcript-scroll-performance.md).
+The offline scroll probe counts newly displayed documents and measures UI thread allocations on repeat visits.
+
 **v0.49.3** [speeds up topic detection](docs/topic-detection-performance.md) for SealBot's first answer.
 Generating the patterns at build time saves about 45 MiB of managed memory in the offline chat scenario.
 
