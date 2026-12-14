@@ -30,13 +30,56 @@ public sealed class DomainInvariantTests
     public void DocumentHandlesRejectNoncanonicalNames(string handle) =>
         Assert.Throws<FormatException>(() => DocumentHandle.Parse(handle));
 
+    [Theory]
+    [InlineData("local")]
+    [InlineData("zip1")]
+    [InlineData("file1")]
+    public void DownloadRejectsNonWebIdentifiers(string handle)
+    {
+        var call = new FunctionCall(new("open"), ToolNames.OPEN_DOCUMENT, "{}");
+        var document = OrdersDocument();
+
+        Assert.Throws<ArgumentException>("handle", () => ToolExecution.FromDocument(call, handle, document));
+    }
+
+    [Theory]
+    [InlineData("local")]
+    [InlineData("zip1")]
+    [InlineData("file1")]
+    public void DownloadRejectsNonWebHandles(string value)
+    {
+        var call = new FunctionCall(new("open"), ToolNames.OPEN_DOCUMENT, "{}");
+        var document = OrdersDocument();
+        var handle = DocumentHandle.Parse(value);
+
+        Assert.Throws<ArgumentException>("handle", () => ToolExecution.FromWebDocument(call, handle, document));
+    }
+
+    [Fact]
+    public void DownloadFactoriesPreserveTheWebReceiptAndSource()
+    {
+        var call = new FunctionCall(new("open"), ToolNames.OPEN_DOCUMENT, "{}");
+        var document = OrdersDocument();
+        var handle = DocumentHandle.ForWebDocument(1);
+
+        var parsed = ToolExecution.FromDocument(call, "web1", document);
+        var typed = ToolExecution.FromWebDocument(call, handle, document);
+
+        Assert.All(new[] { parsed, typed }, result =>
+        {
+            Assert.Same(call, result.Call);
+            Assert.Equal("web1 · orders.csv · 1 sheet(s) · https://example.org/orders.csv", result.Output);
+            Assert.Equal(new SourceCitation("orders.csv", "https://example.org/orders.csv"), result.DocumentSource);
+        });
+    }
+
     [Fact]
     public void CatalogKeepsOneHandleForBothRedirectAddresses()
     {
         var requested = new Uri("https://example.org/download");
-        var final = new Uri("https://example.org/orders.csv");
-        var file = Attachment.FromSheets("orders.csv", [new TableSheet("CSV", [["Orders"]])]);
-        var document = new WebDocument(final, file);
+        var document = OrdersDocument();
+        var final = document.Source;
+        var file = document.File;
         var catalog = new DocumentCatalog();
         string wireName = catalog.Add(requested, document);
         Assert.Equal(DocumentHandle.ForWebDocument(1), DocumentHandle.Parse(wireName));
@@ -119,6 +162,10 @@ public sealed class DomainInvariantTests
         Assert.Throws<ArgumentException>(() => new ModelTurn(new("r"), [], "answer", [null!], null));
         Assert.Throws<ArgumentException>(() => new SourceCitation("Missing URL", " "));
     }
+
+    private static WebDocument OrdersDocument() =>
+        new(new Uri("https://example.org/orders.csv"),
+            Attachment.FromSheets("orders.csv", [new TableSheet("CSV", [["Orders"]])]));
 
     private static ModelTurn Final() => new(new("final"), [], "done", [], null);
 }
