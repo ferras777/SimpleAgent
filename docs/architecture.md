@@ -21,6 +21,19 @@ flowchart TD
 
 Arrows show runtime calls. [ProjectBoundaryTests](../tests/SimpleAgent.Tests/Architecture/ProjectBoundaryTests.cs) and [DesktopBoundaryTests](../tests/SealBot.Tests/DesktopBoundaryTests.cs) check the build dependencies.
 
+## Tool results and terminal output
+
+[ToolExecution](../src/SimpleAgent.Models/Tools/ToolExecution.cs) pairs the original call with the full model
+response. [DocumentReceipt](../src/SimpleAgent.Models/Tools/DocumentReceipt.cs) builds that response together
+with the final URL, archived snapshot or ZIP member name. A failed checkpoint discards the original evidence.
+
+[ToolTrace](../src/SimpleAgent/Terminal/ToolTrace.cs) orders the details shown in the CLI. Keep formatting
+for document reads and table results in [DocumentTrace](../src/SimpleAgent/Terminal/DocumentTrace.cs) and
+[TableTrace](../src/SimpleAgent/Terminal/TableTrace.cs). Ordinary previews use up to 180 characters plus an
+ellipsis. Query rows and matched quotes retain their full text. A clarification shows only an acknowledgement.
+[RunTrace](../src/SimpleAgent/Terminal/RunTrace.cs) sends the same timestamped, sanitized event to the display
+and the JSONL recording. Replay renders the stored events without calling the tools.
+
 ## Run and conversation lifetimes
 
 1. A CLI invocation builds one host. Replay exits through the recording reader without registering model services. An evaluation shares its request ceiling across the batch.

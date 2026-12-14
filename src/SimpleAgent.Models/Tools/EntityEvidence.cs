@@ -1,4 +1,5 @@
 using SimpleAgent.Models.Entities;
+using SimpleAgent.Models.Turns;
 
 namespace SimpleAgent.Models.Tools;
 
@@ -6,4 +7,7 @@ namespace SimpleAgent.Models.Tools;
 /// <param name="Resolution">The optional name selection decision.</param>
 /// <param name="Lookup">Observed direct statements.</param>
 /// <param name="Path">Observed multi-hop statements.</param>
-internal sealed record EntityEvidence(EntityResolution? Resolution, EntityLookupResult? Lookup, EntityPathResult? Path);
+internal sealed record EntityEvidence(EntityResolution? Resolution, EntityLookupResult? Lookup, EntityPathResult? Path)
+{
+    internal SourceCitation? Source => Lookup?.Source ?? Path?.Sources[0];
+}
