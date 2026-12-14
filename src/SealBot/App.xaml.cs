@@ -10,6 +10,13 @@ internal partial class App : Application, IDesktopActions
 {
     protected override void OnStartup(StartupEventArgs e)
     {
+        // A host can supply its own window before the dispatcher starts.
+        if (MainWindow is not null)
+        {
+            base.OnStartup(e);
+            return;
+        }
+
         try
         {
             if (File.Exists(_preference) && File.ReadAllText(_preference).Trim() == DARK_THEME)

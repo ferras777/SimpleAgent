@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using SealBot.Answers;
@@ -10,6 +11,91 @@ namespace SealBot.Tests;
 
 public sealed class TranscriptVirtualizationTests
 {
+    [Fact]
+    public Task DocumentUsesTheCurrentThemeAndKeepsFormattedTextWhenResized() =>
+        WithTranscript((transcript, window, _) =>
+        {
+            window.FontFamily = new FontFamily("Segoe UI Variable, Segoe UI");
+            window.Resources["Ink"] = Brushes.Black;
+            window.Resources["Accent"] = Brushes.Blue;
+            transcript.Message("SealBot", "## Title\n\nSome **bold** text and [source](https://example.org)",
+                MessageKind.Answer);
+            Drain(window);
+            var view = Entry<FlowDocumentScrollViewer>((TranscriptView)window.Content, 0);
+            var paragraph = Assert.IsType<Paragraph>(view.Document.Blocks.LastBlock);
+            var link = Assert.IsType<Hyperlink>(paragraph.Inlines.LastInline);
+            Assert.Equal(Brushes.Black, paragraph.Foreground);
+            Assert.Equal(Brushes.Blue, link.Foreground);
+            Assert.Equal(16, paragraph.FontSize);
+            Assert.Equal(window.FontFamily, paragraph.FontFamily);
+            view.Selection.Select(paragraph.ContentStart, paragraph.ContentEnd);
+            window.Resources["Ink"] = Brushes.White;
+            window.Resources["Accent"] = Brushes.Cyan;
+            window.Width = 680;
+            Drain(window);
+            Assert.Equal(Brushes.White, paragraph.Foreground);
+            Assert.Equal(Brushes.Cyan, link.Foreground);
+            Assert.Equal(Brushes.Cyan, view.SelectionBrush);
+            Assert.Equal("Some bold text and source", view.Selection.Text);
+        });
+
+    [Fact]
+    public Task TallAnswersUseTheTranscriptForScrollingAndKeepNativeSelection() =>
+        WithTranscript((transcript, window, scroll) =>
+        {
+            var list = (TranscriptView)window.Content;
+            string body = string.Join("\n\n", Enumerable.Range(1, 40).Select(i => $"**Section {i}**. Text"));
+            transcript.Message("SealBot", body + "\n\n[Source](https://example.org)", MessageKind.Answer);
+            Drain(window);
+            AssertAtEnd(scroll);
+            var view = Entry<FlowDocumentScrollViewer>(list, 0);
+            var inner = Find<ScrollViewer>(view);
+            Assert.True(view.ActualHeight > scroll.ViewportHeight);
+            var end = view.Document.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
+            Assert.InRange(end.Bottom, view.ActualHeight - 20, view.ActualHeight + 1);
+            Assert.Equal(0, inner.ScrollableHeight);
+            Assert.Equal(0, inner.ScrollableWidth);
+            var first = Assert.IsType<Paragraph>(view.Document.Blocks.FirstBlock);
+            var last = Assert.IsType<Paragraph>(view.Document.Blocks.LastBlock);
+            var link = Assert.IsType<Hyperlink>(last.Inlines.FirstInline);
+            Assert.True(link.IsEnabled);
+            view.Selection.Select(first.ContentStart, last.ContentEnd);
+            Assert.StartsWith("Section 1. Text", view.Selection.Text);
+            Assert.EndsWith("Source", view.Selection.Text.TrimEnd());
+            Assert.True(ApplicationCommands.Copy.CanExecute(null, view));
+
+            double bottom = scroll.VerticalOffset;
+            var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, 120)
+            {
+                RoutedEvent = Mouse.PreviewMouseWheelEvent
+            };
+            inner.RaiseEvent(wheel);
+            if (!wheel.Handled)
+            {
+                wheel.RoutedEvent = Mouse.MouseWheelEvent;
+                inner.RaiseEvent(wheel);
+            }
+            Drain(window);
+            Assert.True(scroll.VerticalOffset < bottom);
+            Assert.StartsWith("Section 1. Text", view.Selection.Text);
+        });
+
+    [Fact]
+    public Task EmbeddedChecklistRemainsInteractiveInTheDocumentViewer() =>
+        WithTranscript((transcript, window, _) =>
+        {
+            var list = (TranscriptView)window.Content;
+            transcript.Message("SealBot", CHECKLIST, MessageKind.Answer);
+            Drain(window);
+            var view = Entry<FlowDocumentScrollViewer>(list, 0);
+            var box = Find<CheckBox>(view);
+            Assert.True(box.IsEnabled);
+            box.IsChecked = true;
+            Drain(window);
+            Assert.True(Tasks(list, 0)[0].Items[0].Completed);
+            Assert.Equal(0, Tasks(list, 0)[1].Completed);
+        });
+
     [Fact]
     public Task FollowingAnAppendSkipsTheOldScrollPosition() => WithTranscript((transcript, window, scroll) =>
     {
@@ -37,28 +123,29 @@ public sealed class TranscriptVirtualizationTests
     });
 
     [Fact]
-    public Task FollowHandlesGrowingDetailsAndRespectsReadingPosition() => WithTranscript((transcript, window, scroll) =>
-    {
-        for (int i = 0; i < 30; i++)
+    public Task FollowHandlesGrowingDetailsAndRespectsReadingPosition() =>
+        WithTranscript((transcript, window, scroll) =>
         {
-            transcript.Message("You", $"Question {i}", MessageKind.User);
-        }
-        Drain(window);
-        transcript.Detail("Model", "Reading", "Started");
-        Drain(window);
-        double previous = scroll.VerticalOffset;
-        transcript.Detail("Model", "Finished", "Done");
-        Drain(window);
-        AssertAtEnd(scroll);
-        Assert.True(scroll.VerticalOffset > previous);
+            for (int i = 0; i < 30; i++)
+            {
+                transcript.Message("You", $"Question {i}", MessageKind.User);
+            }
+            Drain(window);
+            transcript.Detail("Model", "Reading", "Started");
+            Drain(window);
+            double previous = scroll.VerticalOffset;
+            transcript.Detail("Model", "Finished", "Done");
+            Drain(window);
+            AssertAtEnd(scroll);
+            Assert.True(scroll.VerticalOffset > previous);
 
-        scroll.ScrollToTop();
-        Drain(window);
-        transcript.Detail("Tool", "Writing", "Result");
-        transcript.Message("SealBot", "Done", MessageKind.Answer);
-        Drain(window);
-        Assert.Equal(0, scroll.VerticalOffset);
-    });
+            scroll.ScrollToTop();
+            Drain(window);
+            transcript.Detail("Tool", "Writing", "Result");
+            transcript.Message("SealBot", "Done", MessageKind.Answer);
+            Drain(window);
+            Assert.Equal(0, scroll.VerticalOffset);
+        });
 
     [Fact]
     public Task EndFollowsNewTurnsButReadingHistoryDoesNotJump() => WithTranscript((transcript, window, scroll) =>
@@ -111,47 +198,49 @@ public sealed class TranscriptVirtualizationTests
     });
 
     [Fact]
-    public Task RecreatedMessagesRestoreSelectionsAndIndependentChecklists() => WithTranscript((transcript, window, scroll) =>
-    {
-        var list = (TranscriptView)window.Content;
-        transcript.Message("You", "Review tasks", MessageKind.User);
-        transcript.Message("SealBot", "**Plan** and details", MessageKind.Answer);
-        transcript.Message("SealBot", CHECKLIST, MessageKind.Answer);
-        Drain(window);
-        var question = Entry<TextBox>(list, 0);
-        question.Select(0, 6);
-        var answer = Entry<RichTextBox>(list, 1);
-        var title = Assert.IsType<Bold>(Assert.IsType<Paragraph>(answer.Document.Blocks.FirstBlock).Inlines.FirstInline);
-        answer.Selection.Select(title.ContentStart, title.ContentEnd);
-        Assert.Equal("Plan", answer.Selection.Text);
-        var tasks = Tasks(list, 2);
-        tasks[0].Items[0].Completed = true;
-        tasks[1].Items[1].Completed = true;
-
-        for (int turn = 0; turn < 80; turn++)
+    public Task RecreatedMessagesRestoreSelectionsAndIndependentChecklists() =>
+        WithTranscript((transcript, window, scroll) =>
         {
-            transcript.Message("You", $"Other {turn}", MessageKind.User);
-        }
-        transcript.Message("SealBot", CHECKLIST, MessageKind.Answer);
-        Drain(window);
-        Assert.Null(list.ItemContainerGenerator.ContainerFromIndex(2));
-        Assert.All(Tasks(list, list.Items.Count - 1), item => Assert.Equal(0, item.Completed));
-        scroll.ScrollToTop();
-        Drain(window);
-        Assert.Equal(0, scroll.VerticalOffset);
-        Assert.NotSame(question, Entry<TextBox>(list, 0));
-        Assert.NotSame(answer, Entry<RichTextBox>(list, 1));
-        Assert.Equal("Review", Entry<TextBox>(list, 0).SelectedText);
-        Assert.Equal("Plan", Entry<RichTextBox>(list, 1).Selection.Text);
-        var restored = Tasks(list, 2);
-        Assert.True(restored[0].Items[0].Completed);
-        Assert.False(restored[0].Items[1].Completed);
-        Assert.True(restored[1].Items[1].Completed);
-        Assert.False(restored[1].Items[0].Completed);
-    });
+            var list = (TranscriptView)window.Content;
+            transcript.Message("You", "Review tasks", MessageKind.User);
+            transcript.Message("SealBot", "**Plan** and details", MessageKind.Answer);
+            transcript.Message("SealBot", CHECKLIST, MessageKind.Answer);
+            Drain(window);
+            var question = Entry<TextBox>(list, 0);
+            question.Select(0, 6);
+            var answer = Entry<FlowDocumentScrollViewer>(list, 1);
+            var paragraph = Assert.IsType<Paragraph>(answer.Document.Blocks.FirstBlock);
+            var title = Assert.IsType<Bold>(paragraph.Inlines.FirstInline);
+            answer.Selection.Select(title.ContentStart, title.ContentEnd);
+            Assert.Equal("Plan", answer.Selection.Text);
+            var tasks = Tasks(list, 2);
+            tasks[0].Items[0].Completed = true;
+            tasks[1].Items[1].Completed = true;
+
+            for (int turn = 0; turn < 80; turn++)
+            {
+                transcript.Message("You", $"Other {turn}", MessageKind.User);
+            }
+            transcript.Message("SealBot", CHECKLIST, MessageKind.Answer);
+            Drain(window);
+            Assert.Null(list.ItemContainerGenerator.ContainerFromIndex(2));
+            Assert.All(Tasks(list, list.Items.Count - 1), item => Assert.Equal(0, item.Completed));
+            scroll.ScrollToTop();
+            Drain(window);
+            Assert.Equal(0, scroll.VerticalOffset);
+            Assert.NotSame(question, Entry<TextBox>(list, 0));
+            Assert.NotSame(answer, Entry<FlowDocumentScrollViewer>(list, 1));
+            Assert.Equal("Review", Entry<TextBox>(list, 0).SelectedText);
+            Assert.Equal("Plan", Entry<FlowDocumentScrollViewer>(list, 1).Selection.Text);
+            var restored = Tasks(list, 2);
+            Assert.True(restored[0].Items[0].Completed);
+            Assert.False(restored[0].Items[1].Completed);
+            Assert.True(restored[1].Items[1].Completed);
+            Assert.False(restored[1].Items[0].Completed);
+        });
 
     private static ChecklistViewModel[] Tasks(ItemsControl list, int index) =>
-        Entry<RichTextBox>(list, index).Document.Blocks.OfType<BlockUIContainer>()
+        Entry<FlowDocumentScrollViewer>(list, index).Document.Blocks.OfType<BlockUIContainer>()
             .Select(block => Assert.IsType<ChecklistViewModel>(Assert.IsType<ChecklistCard>(block.Child).DataContext))
             .ToArray();
 

@@ -33,6 +33,44 @@ public sealed class ChecklistCardTests
     });
 
     [Fact]
+    public Task CopyUsesRestoredChecklistValuesInSourceOrder() => AnswerViewTests.OnDesktop(() =>
+    {
+        const string answer = """
+            ```checklist
+            {"title":"First","items":["A","B"]}
+            ```
+
+            **Between**
+
+            ```checklist
+            {"title":"Second","items":["C","D"]}
+            ```
+            """;
+        var state = new MessageViewState();
+        var view = Assert.IsType<FlowDocumentScrollViewer>(
+            AnswerView.CreateForChat(answer, "", out _, state));
+        var tasks = view.Document.Blocks.OfType<BlockUIContainer>()
+            .Select(block => Assert.IsType<ChecklistViewModel>(Assert.IsType<ChecklistCard>(block.Child).DataContext))
+            .ToArray();
+        tasks[0].Items[0].Completed = true;
+        tasks[1].Items[1].Completed = true;
+
+        var restored = AnswerView.CreateForChat(answer, "", out var copy, state);
+        restored.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        Assert.Equal("""
+            First
+            - [x] A
+            - [ ] B
+
+            **Between**
+
+            Second
+            - [ ] C
+            - [x] D
+            """.ReplaceLineEndings(), copy().ReplaceLineEndings());
+    });
+
+    [Fact]
     public void SeparateAnswersDoNotShareTaskState()
     {
         var data = new Checklist("Plan", ["A", "A"]);

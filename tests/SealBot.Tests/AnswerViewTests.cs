@@ -72,7 +72,8 @@ public sealed class AnswerViewTests
             var literal = "**value**";
             ```
             """);
-        Assert.True(view.IsReadOnly);
+        Assert.True(view.IsSelectionEnabled);
+        Assert.False(view.IsToolBarVisible);
         var blocks = view.Document.Blocks.ToArray();
         Assert.True(Assert.IsType<Paragraph>(blocks[0]).FontSize > view.FontSize);
         Assert.IsType<Bold>(Assert.IsType<Paragraph>(blocks[1]).Inlines.FirstInline);

@@ -39,6 +39,7 @@ internal static class Program
         int exitCode = 1;
         window.ContentRendered += RunScenario;
         window.Closed += (_, _) => app.Dispatcher.InvokeShutdown();
+        app.MainWindow = window;
         window.Show();
         Dispatcher.Run();
         return exitCode;
@@ -49,6 +50,10 @@ internal static class Program
             try
             {
                 double startupMs = (DateTime.UtcNow - started).TotalMilliseconds;
+                if (app.Windows.Count != 1 || app.MainWindow != window || app.IsDark)
+                {
+                    throw new InvalidOperationException("Expected only the offscreen window with the default theme.");
+                }
                 var audit = new TranscriptAudit(window, model, process);
                 var rows = await audit.MeasureAsync(scenario, startupMs);
                 Console.WriteLine(JsonSerializer.Serialize(rows));

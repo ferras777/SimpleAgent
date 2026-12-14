@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.49.2** [renders SealBot answers in the WPF document viewer](docs/markdown-rendering-performance.md).
+The transcript handles wheel scrolling over answers. Selection, links and interactive checklists remain available.
+
 **v0.49.1** [reduces layout passes when appending messages](docs/transcript-append-performance.md).
 SealBot targets the end before layout when following a conversation and skips redundant window notifications.
 

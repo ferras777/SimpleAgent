@@ -74,6 +74,11 @@ to a recycling panel. The transcript retains all entries while the panel creates
 is already following a scrollable transcript. The scroll host handles changes to existing rows and the viewport.
 [MessageViewState](../src/SealBot/Views/MessageViewState.cs) keeps selection offsets and checklist view models
 under weak keys using message identity. It holds no controls or documents. Identical replies remain independent.
+[AnswerView](../src/SealBot/Answers/AnswerView.cs) builds a selectable FlowDocument for the WPF document viewer.
+It records the source spans of embedded cards while rendering. Copy uses those spans in reverse order so
+earlier positions remain valid. The viewer forwards wheel input to the transcript and restores the text
+selection once the template is loaded. A minimal viewer template in TranscriptView keeps the document
+inside the transcript scroll host. The document inherits the viewer font through an explicit binding.
 [Scrolling tests](../tests/SealBot.Tests/TranscriptVirtualizationTests.cs) exercise the real panel on an STA thread.
 [Command tests](../tests/SealBot.Tests/ChatCommandTests.cs) use a scripted session and fake dialogs.
 [Binding tests](../tests/SealBot.Tests/BindingTests.cs) check the command names in the window and dependencies
@@ -118,6 +123,9 @@ actual window and transcript bindings. Neither application references the probe.
 Run the [offline measurements](sealbot-performance.md) on an idle Windows desktop for comparable timings.
 The [virtualization comparison](transcript-virtualization.md) includes a repeat run of the v0.48.0 baseline.
 The [append comparison](transcript-append-performance.md) records the v0.49.0 and v0.49.1 runs.
+The [Markdown rendering comparison](markdown-rendering-performance.md) covers v0.49.1 and v0.49.2.
+The probe now assigns its window before the dispatcher starts and checks for a single light-themed window.
+Apply the same startup fix to older baselines so that WPF does not also open the normal chat window.
 
 ## Verification on Windows
 
