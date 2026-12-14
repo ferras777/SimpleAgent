@@ -11,6 +11,56 @@ namespace SealBot.Tests;
 public sealed class TranscriptVirtualizationTests
 {
     [Fact]
+    public Task FollowingAnAppendSkipsTheOldScrollPosition() => WithTranscript((transcript, window, scroll) =>
+    {
+        for (int i = 0; i < 30; i++)
+        {
+            transcript.Message("You", $"Line {i}", MessageKind.User);
+        }
+        Drain(window);
+        AssertAtEnd(scroll);
+        double previous = scroll.VerticalOffset;
+        var gaps = new List<double>();
+        scroll.ScrollChanged += (_, args) =>
+        {
+            if (args.OriginalSource == scroll && args.ExtentHeightChange > 0)
+            {
+                gaps.Add(scroll.ScrollableHeight - scroll.VerticalOffset);
+            }
+        };
+
+        transcript.Message("You", "Another line", MessageKind.User);
+        Drain(window);
+        Assert.True(scroll.VerticalOffset > previous);
+        Assert.NotEmpty(gaps);
+        Assert.All(gaps, distance => Assert.InRange(distance, -1, 1));
+    });
+
+    [Fact]
+    public Task FollowHandlesGrowingDetailsAndRespectsReadingPosition() => WithTranscript((transcript, window, scroll) =>
+    {
+        for (int i = 0; i < 30; i++)
+        {
+            transcript.Message("You", $"Question {i}", MessageKind.User);
+        }
+        Drain(window);
+        transcript.Detail("Model", "Reading", "Started");
+        Drain(window);
+        double previous = scroll.VerticalOffset;
+        transcript.Detail("Model", "Finished", "Done");
+        Drain(window);
+        AssertAtEnd(scroll);
+        Assert.True(scroll.VerticalOffset > previous);
+
+        scroll.ScrollToTop();
+        Drain(window);
+        transcript.Detail("Tool", "Writing", "Result");
+        transcript.Message("SealBot", "Done", MessageKind.Answer);
+        Drain(window);
+        Assert.Equal(0, scroll.VerticalOffset);
+    });
+
+    [Fact]
     public Task EndFollowsNewTurnsButReadingHistoryDoesNotJump() => WithTranscript((transcript, window, scroll) =>
     {
         var list = (TranscriptView)window.Content;

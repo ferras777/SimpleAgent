@@ -70,6 +70,8 @@ A new chat clears the transcript and draft while keeping connected servers.
 Answer, Activity and Trace change which steps are visible.
 [TranscriptView](../src/SealBot/Views/TranscriptView.xaml) owns the scroll viewer and delegates pixel scrolling
 to a recycling panel. The transcript retains all entries while the panel creates views near the viewport.
+[TranscriptPanel](../src/SealBot/Views/TranscriptPanel.cs) targets the end during an append if the reader
+is already following a scrollable transcript. The scroll host handles changes to existing rows and the viewport.
 [MessageViewState](../src/SealBot/Views/MessageViewState.cs) keeps selection offsets and checklist view models
 under weak keys using message identity. It holds no controls or documents. Identical replies remain independent.
 [Scrolling tests](../tests/SealBot.Tests/TranscriptVirtualizationTests.cs) exercise the real panel on an STA thread.
@@ -115,6 +117,7 @@ process to measure first use and memory without a test host or previous chat. It
 actual window and transcript bindings. Neither application references the probe. CI builds it with the solution.
 Run the [offline measurements](sealbot-performance.md) on an idle Windows desktop for comparable timings.
 The [virtualization comparison](transcript-virtualization.md) includes a repeat run of the v0.48.0 baseline.
+The [append comparison](transcript-append-performance.md) records the v0.49.0 and v0.49.1 runs.
 
 ## Verification on Windows
 
