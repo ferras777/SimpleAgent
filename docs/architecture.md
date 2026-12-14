@@ -135,6 +135,10 @@ and measures its effect on the first turn in the chat window.
 The [scroll comparison](transcript-scroll-performance.md) measures first and repeat visits to mixed answers
 in histories of 100, 500 and 1000 turns using the `scroll` scenario.
 
+The [performance checks](performance-regression.md) run on Windows after publication checks. Earlier
+comparisons cover [Trace](trace-performance.md), [chat resets](session-memory-lifecycle.md) and
+[startup](startup-performance.md).
+
 ## Verification on Windows
 
 Run the following commands at the repository root with .NET 10, Python 3 and PowerShell 7.

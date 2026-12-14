@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   verify:
@@ -36,6 +37,37 @@ jobs:
         run: dotnet test SimpleAgent.slnx -c Release --no-build --settings tests/coverage.runsettings --results-directory obj/coverage
       - name: Publish and exercise the offline entry points
         run: ./build/verify-publish.ps1
+      - name: Find the previous successful main sample
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $runs = gh run list --workflow verify.yml --branch main --event push --status success --limit 5 --json databaseId | ConvertFrom-Json
+          if ($LASTEXITCODE) { throw 'Cannot list verification runs.' }
+          foreach ($run in $runs) {
+            $artifacts = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($run.databaseId)/artifacts" | ConvertFrom-Json
+            if ($LASTEXITCODE) { throw 'Cannot list verification artifacts.' }
+            if ($artifacts.artifacts | Where-Object { $_.name -eq 'sealbot-performance' -and !$_.expired }) {
+              gh run download $run.databaseId --name sealbot-performance --dir obj/previous-performance
+              if ($LASTEXITCODE) { throw 'Cannot download the previous sample.' }
+              break
+            }
+          }
+      - name: Measure SealBot and check resource limits
+        run: |
+          $previous = 'obj/previous-performance/metrics.json'
+          if (Test-Path -LiteralPath $previous) {
+            ./build/check-performance.ps1 -Previous $previous
+          } else {
+            ./build/check-performance.ps1
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: sealbot-performance
+          path: obj/performance/*.json
+          retention-days: 30
+          if-no-files-found: warn
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

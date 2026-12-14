@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.50.0** adds [SealBot performance checks](docs/performance-regression.md) to Windows CI with per-run reports,
+resource limits and comparisons to earlier main builds.
+
 **v0.49.7** [defers the visor animation and MCP panel](docs/startup-performance.md) until first use.
 
 **v0.49.6** [checks chat lifetimes](docs/session-memory-lifecycle.md) and drains the active request before closing
