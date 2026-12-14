@@ -6,9 +6,9 @@ using SimpleAgent.Models.Documents;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Tools;
 using Xunit;
-using static SimpleAgent.Tests.ResponseFrames;
 using static SimpleAgent.Tests.DocumentResponses;
 using static SimpleAgent.Tests.PageRequests;
+using static SimpleAgent.Tests.ResponseFrames;
 
 namespace SimpleAgent.Tests;
 

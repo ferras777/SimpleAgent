@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Hosting;
@@ -11,7 +12,6 @@ using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
 using SimpleAgent.OpenAI;
-using Microsoft.Extensions.Hosting;
 
 namespace SealBot;
 

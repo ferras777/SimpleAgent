@@ -6,14 +6,13 @@ using Microsoft.Extensions.Configuration.EnvironmentVariables;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Logic;
 using SimpleAgent.Mcp;
+using SimpleAgent.Models.Documents;
 using SimpleAgent.OpenAI;
 using SimpleAgent.Tools;
-
-using Microsoft.Extensions.Options;
-using SimpleAgent.Models.Documents;
 
 namespace SimpleAgent.Hosting;
 

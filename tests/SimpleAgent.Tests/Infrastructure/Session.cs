@@ -2,14 +2,14 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
-using SimpleAgent.Demo;
 using SimpleAgent.Abstractions;
-using SimpleAgent.Tools;
+using SimpleAgent.Demo;
 using SimpleAgent.Evaluation;
-using SimpleAgent.Logic;
 using SimpleAgent.Hosting;
+using SimpleAgent.Logic;
 using SimpleAgent.OpenAI;
 using SimpleAgent.Terminal;
+using SimpleAgent.Tools;
 using Spectre.Console;
 using Xunit;
 

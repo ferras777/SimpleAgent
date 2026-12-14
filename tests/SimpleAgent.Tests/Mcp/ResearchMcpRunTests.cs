@@ -3,8 +3,8 @@ using Microsoft.Extensions.Options;
 using SimpleAgent.Hosting;
 using SimpleAgent.Mcp;
 using Xunit;
-using HttpServer = ResearchMcp.Http.Program;
 using static SimpleAgent.Tests.ResponseFrames;
+using HttpServer = ResearchMcp.Http.Program;
 
 namespace SimpleAgent.Tests;
 

@@ -4,8 +4,8 @@ using SimpleAgent.Models.Tools;
 using SimpleAgent.Terminal;
 using SimpleAgent.Tools;
 using Xunit;
-using static SimpleAgent.Tests.ResponseFrames;
 using static SimpleAgent.Tests.DocumentResponses;
+using static SimpleAgent.Tests.ResponseFrames;
 
 namespace SimpleAgent.Tests;
 

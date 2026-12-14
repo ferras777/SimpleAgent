@@ -3,13 +3,13 @@ using System.Text.Json;
 using SimpleAgent.Hosting;
 using SimpleAgent.Models.Documents;
 using SimpleAgent.Models.Runs;
-using SimpleAgent.OpenAI;
 using SimpleAgent.Models.Tools;
+using SimpleAgent.OpenAI;
 using SimpleAgent.Terminal;
 using SimpleAgent.Tools;
 using Xunit;
-using static SimpleAgent.Tests.ResponseFrames;
 using static SimpleAgent.Tests.DocumentResponses;
+using static SimpleAgent.Tests.ResponseFrames;
 
 namespace SimpleAgent.Tests;
 

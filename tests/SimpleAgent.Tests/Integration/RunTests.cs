@@ -2,14 +2,14 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
-using SimpleAgent.Demo;
 using SimpleAgent.Abstractions;
-using SimpleAgent.Tools;
+using SimpleAgent.Demo;
 using SimpleAgent.Evaluation;
-using SimpleAgent.Logic;
 using SimpleAgent.Hosting;
+using SimpleAgent.Logic;
 using SimpleAgent.OpenAI;
 using SimpleAgent.Terminal;
+using SimpleAgent.Tools;
 using Spectre.Console;
 using Xunit;
 using static SimpleAgent.Tests.ResponseFrames;
@@ -165,6 +165,8 @@ public sealed class RunTests
         using var session = new Session(handler);
         var error = await Assert.ThrowsAsync<HttpRequestException>(
             () => session.ConsoleSession.RunAsync(Command.Parse(["ask", "hello"]), default));
+        Assert.Equal(status, error.StatusCode);
+        Assert.Single(handler.Requests);
         Assert.Contains(((int)status).ToString(), error.Message);
         Assert.Contains(hint, error.Message);
         Assert.DoesNotContain("private upstream text", error.Message);

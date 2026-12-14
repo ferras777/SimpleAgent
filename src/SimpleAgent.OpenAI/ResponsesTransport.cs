@@ -43,13 +43,7 @@ internal sealed class ResponsesTransport : IResponsesTransport
             }
             if (!response.IsSuccessStatusCode)
             {
-                string hint = (int)response.StatusCode switch
-                {
-                    (int)System.Net.HttpStatusCode.Unauthorized => "Check OPENAI_API_KEY.",
-                    (int)System.Net.HttpStatusCode.TooManyRequests => "Check quota and rate limits.",
-                    _ => "Check model access, service availability and tool support."
-                };
-                throw new HttpRequestException($"OpenAI returned HTTP {(int)response.StatusCode}. {hint}");
+                throw ProviderFailure.ForStatus(response.StatusCode);
             }
 
             using Stream stream = await response.Content.ReadAsStreamAsync(deadline.Token);
