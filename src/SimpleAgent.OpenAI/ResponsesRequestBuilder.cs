@@ -29,7 +29,7 @@ internal static class ResponsesRequestBuilder
             ["model"] = options.Model,
             ["instructions"] = AgentInstructions.InstructionsFor(task, continuation, canSearchWeb),
             ["input"] = TurnInput(task, continuation),
-            ["tools"] = Toolbox.Definitions(task, includeSearch: canSearchWeb),
+            ["tools"] = ToolSchemaMapper.Definitions(task, includeSearch: canSearchWeb),
             ["max_output_tokens"] = MAX_OUTPUT_TOKENS,
             ["stream"] = true,
             ["store"] = true

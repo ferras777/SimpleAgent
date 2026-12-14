@@ -5,28 +5,11 @@ using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
 
-namespace SimpleAgent.OpenAI;
+namespace SimpleAgent.Tools;
 
 /// <summary>Describes the OCR function and validates its arguments before local recognition.</summary>
 internal static class OcrFunctions
 {
-    internal static object Definition(OcrSource source)
-    {
-        var integer = new { type = "integer" };
-        var region = new
-        {
-            type = new[] { "object", "null" },
-            properties = new { left = integer, top = integer, width = integer, height = integer },
-            required = new[] { "left", "top", "width", "height" },
-            additionalProperties = false
-        };
-        return Toolbox.Function(ToolNames.OCR_READ,
-            $"Read printed English text locally. Select one physical page (1 to {source.PageCount}). " +
-            "Use region=null for the full page or image. To crop, supply left, top, width and height in integer " +
-            "percentages from the top left. Returns recognized text lines. Two reads per task.",
-            new { page = integer, region }, ["page", "region"]);
-    }
-
     internal static ToolExecution Execute(FunctionCall call, OcrSource? source, IOcrReader? reader,
         AttachmentAllowance allowance, CancellationToken token)
     {

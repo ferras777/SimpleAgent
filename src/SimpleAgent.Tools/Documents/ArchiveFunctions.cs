@@ -5,7 +5,7 @@ using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
 
-namespace SimpleAgent.OpenAI;
+namespace SimpleAgent.Tools;
 
 /// <summary>Exposes a local ZIP directory and opens selected files for subsequent tool calls.</summary>
 internal static class ArchiveFunctions

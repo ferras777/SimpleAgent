@@ -48,10 +48,11 @@ public sealed class ProjectBoundaryTests
         ["SealBot"] = ["SimpleAgent.Hosting"],
         ["SimpleAgent"] = ["SimpleAgent.Hosting", "SimpleAgent.Abstractions", "SimpleAgent.Models", "SimpleAgent.Logic", "SimpleAgent.OpenAI"],
         ["SimpleAgent.Abstractions"] = ["SimpleAgent.Models"],
-        ["SimpleAgent.Hosting"] = ["SimpleAgent.Abstractions", "SimpleAgent.Logic", "SimpleAgent.OpenAI", "SimpleAgent.Models"],
+        ["SimpleAgent.Hosting"] = ["SimpleAgent.Tools", "SimpleAgent.Abstractions", "SimpleAgent.Logic", "SimpleAgent.OpenAI", "SimpleAgent.Models"],
         ["SimpleAgent.Logic"] = ["SimpleAgent.Models", "SimpleAgent.Abstractions"],
         ["SimpleAgent.Models"] = [],
-        ["SimpleAgent.OpenAI"] = ["SimpleAgent.Models", "SimpleAgent.Abstractions"],
+        ["SimpleAgent.OpenAI"] = ["SimpleAgent.Tools", "SimpleAgent.Models", "SimpleAgent.Abstractions"],
+        ["SimpleAgent.Tools"] = ["SimpleAgent.Models", "SimpleAgent.Abstractions"],
     };
 
     private static readonly Dictionary<string, string[]> _packages = new()
@@ -65,5 +66,6 @@ public sealed class ProjectBoundaryTests
         ["SimpleAgent.Logic"] = ["Microsoft.Extensions.Options", "Microsoft.Extensions.Logging.Abstractions"],
         ["SimpleAgent.Models"] = [],
         ["SimpleAgent.OpenAI"] = ["NAudio.Core", "Microsoft.Extensions.Options"],
+        ["SimpleAgent.Tools"] = [],
     };
 }

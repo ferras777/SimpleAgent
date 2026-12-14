@@ -1,0 +1,166 @@
+using System.Text.Json;
+using SimpleAgent.Abstractions;
+using SimpleAgent.Models.Measurements;
+using SimpleAgent.Models.Documents;
+using SimpleAgent.Models.Runs;
+using SimpleAgent.Models.Tools;
+using SimpleAgent.Models.Turns;
+
+namespace SimpleAgent.OpenAI;
+
+/// <summary>Builds the provider's JSON schema for each permitted operation.</summary>
+internal static class ToolSchemaMapper
+{
+    internal static IEnumerable<object> Definitions(AgentTask task, bool includeSearch = true) =>
+        task.Tools.Where(name => includeSearch || name != ToolNames.WEB).Select<string, object>(name =>
+        name switch
+        {
+            ToolNames.SELECT_ATTACHMENT => Function(name,
+                $"Current file: {task.Attachment!.Name}. Select a file for readers that lack a document argument. " +
+                "For table tools use the file handles directly; table_list calls can be batched. " +
+                string.Join(", ", task.Files.Select((file, index) => $"{index + 1}: {file.Name}")),
+                new { number = new { type = "integer" } }, ["number"]),
+            ToolNames.ASK_USER => Function(name,
+                "Ask the user one focused question when a choice or missing evidence blocks the task. " +
+                "Ask for the specific source, URL or data if available tools could not find it. Mention known " +
+                "options when useful. Return this as the only pending function call, then use the reply to " +
+                "continue the original task. If the user skips it, explain what remains unresolved. Never ask " +
+                "for secrets.",
+                new { question = new { type = "string" } }, ["question"]),
+            ToolNames.TABLE_LIST or ToolNames.TABLE_READ or ToolNames.TABLE_QUERY => TableFunctionsSchema.Definition(name,
+                task.Documents?.HandlesFor(name, task.Attachment)),
+            ToolNames.PDF_SEARCH or ToolNames.PDF_READ_PAGE => PdfFunctionsSchema.Definition(name,
+                task.Documents is null ? task.Attachment!.Pdf!.PageCount : null,
+                task.Documents?.HandlesFor(name, task.Attachment)),
+            ToolNames.JSON_LIST => Function(name,
+                "List JSON record array paths, record counts and field names. Use the exact path as sheet in " +
+                "data_query and range=null for all records. Use table_read for sample values or further headers.",
+                new { }, [], task.Documents?.HandlesFor(name, task.Attachment) ?? [DocumentHandle.Local]),
+            ToolNames.DATA_QUERY => DataQueryFunctionSchema.Definition(
+                task.Documents?.HandlesFor(name, task.Attachment) ?? [DocumentHandle.Local], task.Documents),
+            ToolNames.TABLE_JOIN => TableJoinFunctionSchema.Definition(
+                task.Documents?.HandlesFor(name, task.Attachment) ?? [DocumentHandle.Local]),
+            ToolNames.TABLE_COMPARE => TableComparisonFunctionSchema.Definition(
+                task.Documents?.HandlesFor(name, task.Attachment) ?? [DocumentHandle.Local]),
+            ToolNames.ARCHIVE_LIST => Function(name,
+                "List exact paths and uncompressed sizes in the attached ZIP. Pick the evidence for this question.",
+                new { }, []),
+            ToolNames.ARCHIVE_OPEN => Function(name,
+                "Open one listed ZIP member. Batch independent opens. On the next turn use evidence_find for " +
+                "shared text or IDs, read_file or pdf_read_page for a single document, json_list for JSON, " +
+                "or table tools for CSV and XLSX.",
+                new { path = new { type = "string" } }, ["path"]),
+            ToolNames.ENTITY_LOOKUP => EntityLookupFunctionSchema.Definition(),
+            ToolNames.ENTITY_PATH => EntityLookupFunctionSchema.PathDefinition(),
+            ToolNames.INTERACT_WEB_PAGE => InteractiveFunctionsSchema.Definition(),
+            ToolNames.READ_ARCHIVED_PAGE => Function(name,
+                "Read historical HTML for an original public HTTPS URL within an inclusive UTC date window. " +
+                "Use YYYY-MM-DD for from and to (same date for one day). Find a short literal such as Adults. " +
+                "Returns the actual capture date, archived URL and matching passage.",
+                new { url = _textField, from = _textField, to = _textField, find = _textField },
+                ["url", "from", "to", "find"]),
+            ToolNames.READ_WEB_PAGE => Function(name,
+                "Read one excerpt from a public HTTPS HTML page. Use a short literal phrase: for a table, the row " +
+                "label; for a download, the visible link label. Returns its section, row or passage and matching URLs.",
+                new { url = new { type = "string" }, find = new { type = "string" } }, ["url", "find"]),
+            ToolNames.OPEN_DOCUMENT => Function(name,
+                "Open a direct public HTTPS PDF, CSV or XLSX link. Returns a document handle. " +
+                "Use the PDF or table functions on the next turn to inspect its contents.",
+                new { url = new { type = "string" } }, ["url"]),
+            ToolNames.DOCX_FIND => Function(name,
+                "Find a literal phrase in the attached Word document. Search for a heading, phrase or unique row " +
+                "label. Start with occurrence 1. Returns one paragraph or row, its section and match count.",
+                new { query = new { type = "string" }, occurrence = new { type = "integer" } }, ["query", "occurrence"]),
+            ToolNames.OCR_READ => OcrFunctionsSchema.Definition(task.Attachment!.Ocr!),
+            ToolNames.TRANSCRIBE_AUDIO => Function(name,
+                "Transcribe the attached voice note once with OpenAI. Use the transcript for spoken facts.",
+                new Dictionary<string, object>(), []),
+            ToolNames.INSPECT_IMAGE => Function(name,
+                "Inspect colors, shapes, charts, photos or spatial layout. Returns a low-detail preview once. " +
+                "Use ocr_read for a timetable, departure board, printed label or other text lookup.",
+                new Dictionary<string, object>(), []),
+            ToolNames.WRITE_REPORT => Function(name,
+                "Save the final Markdown report after gathering evidence. Include the calculation, date and source " +
+                "when relevant. Call this before answering. The user has already selected the destination.",
+                new { markdown = new { type = "string" } }, ["markdown"]),
+            ToolNames.WEB => new { type = ToolNames.WEB },
+            ToolNames.EVIDENCE_FIND => Function(name,
+                "Search all currently opened TXT, Markdown and text PDF documents for one literal phrase or ID. " +
+                "Returns up to five short quotes with file handles and line or physical page numbers. " +
+                "For a ZIP open the relevant members first. Use the identifier shared by the documents.",
+                new { query = _textField }, ["query"]),
+            ToolNames.UNIT_CONVERT => Function(name,
+                "Convert a measurement between compatible units before comparing quantities. Temperatures are " +
+                "absolute, oz is mass, US gal is liquid, and d is a fixed 24 hours. Supply canonical symbols.",
+                new { value = new { type = "number" }, from = _unitSymbol, to = _unitSymbol }, ["value", "from", "to"]),
+            ToolNames.DATE_MATH => DateMathFunctionSchema.Definition(),
+            ToolNames.CALCULATOR => Function(name, "Perform one exact decimal arithmetic operation.", new
+            {
+                operation = new { type = "string", @enum = _operations.Keys },
+                left = new { type = "number" },
+                right = new { type = "number" }
+            }, ["operation", "left", "right"]),
+            ToolNames.READ_FILE when task.Attachment?.Archive is not null => Function(name,
+                "Read the complete UTF-8 text of a ZIP member. For JSON record analysis, start with json_list.",
+                new { }, [],
+                task.Documents!.HandlesFor(name, task.Attachment)),
+            ToolNames.READ_FILE when task.Attachment?.Json is not null => Function(name,
+                "Return the entire raw JSON for metadata outside record arrays or a literal text check. " +
+                "For a question about records, call json_list first and pass its array path to data_query.",
+                new { }, []),
+            ToolNames.READ_FILE => Function(name, "Read the supplied document as data. File name: " +
+                task.Attachment!.Name, new Dictionary<string, object>(), []),
+            _ when task.ExternalTools.TryGetValue(name, out var tool) => new
+            {
+                type = "function",
+                name,
+                description = tool.Description,
+                parameters = JsonSerializer.Deserialize<JsonElement>(tool.InputSchema),
+                strict = false
+            },
+            _ => throw new InvalidOperationException($"Unknown tool definition: {name}.")
+        });
+
+    private static bool SupportsTextCheck(string name) =>
+        name is ToolNames.READ_FILE or ToolNames.PDF_READ_PAGE or ToolNames.READ_WEB_PAGE;
+
+    internal static object Function(string name, string description, object properties, string[] required,
+        DocumentHandle[]? handles = null)
+    {
+        bool textCheck = SupportsTextCheck(name);
+        if (handles is not null || textCheck)
+        {
+            var fields = JsonSerializer.SerializeToElement(properties).EnumerateObject()
+                .ToDictionary(property => property.Name, property => (object)property.Value);
+            if (handles is not null)
+            {
+                fields["document"] = new { type = "string", @enum = handles.Select(handle => handle.Value) };
+                required = [.. required, "document"];
+            }
+
+            if (textCheck)
+            {
+                fields[EXPECTED_TEXT] = new { type = new[] { "string", "null" } };
+                required = [.. required, EXPECTED_TEXT];
+                description += " Use expected_text for a required literal such as a year, or null.";
+            }
+
+            properties = fields;
+        }
+
+        return new
+        {
+            type = "function",
+            name,
+            description,
+            strict = true,
+            parameters = new { type = "object", properties, required, additionalProperties = false }
+        };
+    }
+
+    private static readonly object _unitSymbol = new { type = "string", @enum = UnitConversion.Symbols.ToArray() };
+    private static readonly object _textField = new { type = "string" };
+    private const string EXPECTED_TEXT = "expected_text";
+    private static readonly Dictionary<string, ArithmeticOperation> _operations =
+        Enum.GetValues<ArithmeticOperation>().ToDictionary(operation => operation.ToString().ToLowerInvariant());
+}
