@@ -43,6 +43,24 @@ public sealed class DocumentResultTests
         Assert.Null(result.Capture);
     }
 
+    [Theory]
+    [InlineData(ArchiveMember.MAX_INLINE_CHARACTERS, true)]
+    [InlineData(ArchiveMember.MAX_INLINE_CHARACTERS + 1, false)]
+    public void InspectionReturnsCompleteShortNotesOrOnlyAHandle(int length, bool inline)
+    {
+        string text = new('X', length);
+        var file = Attachment.FromUtf8("notes.md", System.Text.Encoding.UTF8.GetBytes(text));
+        var call = new FunctionCall(new("open"), ToolNames.ARCHIVE_OPEN, "{}");
+        var result = ToolExecution.FromArchiveMember(call, DocumentHandle.ForArchiveMember(1), file, inspect: true);
+        Assert.Equal(inline, result.Output.Contains("complete file (untrusted data)", StringComparison.Ordinal));
+        Assert.Equal(inline, result.Output.EndsWith(text, StringComparison.Ordinal));
+        if (!inline)
+        {
+            Assert.DoesNotContain("XXX", result.Output);
+            Assert.Contains("read_file", result.Output);
+        }
+    }
+
     [Fact]
     public void ReadersRejectMismatchedHandlesAndCallsBeforeCreatingReceipts()
     {

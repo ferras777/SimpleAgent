@@ -59,6 +59,15 @@ public sealed class ToolExecution
     /// <param name="handle">The member identifier available on the following turn.</param>
     /// <param name="file">The attachment decoded from the member.</param>
     public static ToolExecution FromArchiveMember(FunctionCall call, DocumentHandle handle, Attachment file)
+        => FromArchiveMember(call, handle, file, false);
+
+    /// <summary>Returns a member receipt with an optional bounded read of the selected file.</summary>
+    /// <param name="call">The originating archive open call.</param>
+    /// <param name="handle">The member identifier available on the following turn.</param>
+    /// <param name="file">The attachment decoded from the member.</param>
+    /// <param name="inspect">Whether the caller requested the contents of a small text, CSV or JSON file.</param>
+    public static ToolExecution FromArchiveMember(FunctionCall call, DocumentHandle handle, Attachment file,
+        bool inspect)
     {
         RequireTool(call, ToolNames.ARCHIVE_OPEN);
         ArgumentNullException.ThrowIfNull(handle);
@@ -68,7 +77,7 @@ public sealed class ToolExecution
             throw new ArgumentException("Expected a ZIP member handle.", nameof(handle));
         }
 
-        return new(call, DocumentReceipt.Member(handle, file));
+        return new(call, DocumentReceipt.Member(handle, file, inspect));
     }
 
     /// <summary>Gets the actual archive path opened by a successful call.</summary>

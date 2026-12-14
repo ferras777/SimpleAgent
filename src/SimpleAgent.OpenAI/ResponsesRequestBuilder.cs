@@ -34,6 +34,17 @@ internal static class ResponsesRequestBuilder
             ["stream"] = true,
             ["store"] = true
         };
+        if (options.Model == OpenAiOptions.DEFAULT_MODEL &&
+            (task.CompletedTurns >= REASONING_THRESHOLD || task.PendingChecks > 0))
+        {
+            payload["reasoning"] = new { effort = task.CanQueryAcrossFiles ? "medium" : "low" };
+        }
+
+        if (task.PreferSequentialOpens)
+        {
+            payload["parallel_tool_calls"] = false;
+        }
+
         if (task.IsFinalTurn)
         {
             payload["tool_choice"] = "none";
@@ -53,6 +64,10 @@ internal static class ResponsesRequestBuilder
             if (continuation.IsSearchRetry)
             {
                 trace.Detail("Web search", "Retrying after a provider failure");
+            }
+            else if (continuation.IsCheckpointRetry)
+            {
+                trace.Detail("Checkpoint", "Retrying after an unverified answer");
             }
         }
 
@@ -97,6 +112,11 @@ internal static class ResponsesRequestBuilder
             return new[] { new { role = "developer", content = AgentInstructions.SearchRetry } };
         }
 
+        if (continuation.IsCheckpointRetry)
+        {
+            return new[] { new { role = "developer", content = AgentInstructions.CheckpointRetry } };
+        }
+
         return continuation.Outputs.Select(result =>
             new { type = "function_call_output", call_id = result.Call.Id.Value, output = ToolOutput(result) });
     }
@@ -132,5 +152,6 @@ internal static class ResponsesRequestBuilder
         """https://[^/\s<>"']+/[^\s<>"'?#]*\.(?:pdf|csv|xlsx)(?=[?#\s)\]>"',;!]|\.(?:\s|$)|$)""",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private const int MAX_OUTPUT_TOKENS = 1024;
+    private const int REASONING_THRESHOLD = 2;
     private const int MAX_HOSTED_CALLS_PER_TURN = 3;
 }

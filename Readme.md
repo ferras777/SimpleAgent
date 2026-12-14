@@ -516,6 +516,29 @@ The score went from **0/2 to 2/2** on these examples. v0.15.0 tried to load each
 dotnet run --project src/SimpleAgent -- eval gaia --dataset examples/archive-reader/metadata.jsonl --limit 2 --max-requests 16 --no-web --output archive-answers.jsonl
 ```
 
+### Follow a chain of references across files
+
+The [three original GAIA-style tasks](examples/long-workflows/metadata.jsonl) each start with a ZIP containing more readable files than the six allowed opens. The next filename depends on a previous lookup or calculation. Selecting every revision can exhaust the allowance before the decisive document is available.
+
+| Task | Evidence to follow | Expected answer |
+| --- | --- | --- |
+| Night roster | The signed release selects a station and revision. Follow the shift to an operator, a clock log and a grade. The Berlin clock change leaves 210 elapsed minutes. Deduct the 25-minute break. | `Vega, 185` |
+| Freight invoice | Sum cleared lines by ID. K17 has 15 pieces across two lines. Use its slip and tariff, convert 40 net pounds to kilograms, multiply by 3.75 and add 8.50 before rounding. | `K17, 76.54` |
+| Branch rebate | Aggregate sales and refunds separately by outlet. Pool the adjusted balances by branch and apply schedule F to Juniper's 840 units. | `Juniper, 84` |
+
+Run the [offline integration tests](tests/SimpleAgent.Tests/Integration/LongWorkflowTests.cs) without an API key. They script the model turns and exercise the real archive readers, SQL engine, time zone rules, conversion and arithmetic. They check intermediate values across 11–14 requests per task. The [fixture builder](examples/long-workflows/build_fixtures.py) reproduces the bundled ZIPs with the Python standard library.
+
+```powershell
+dotnet test tests/SimpleAgent.Tests -c Release --filter FullyQualifiedName~LongWorkflowTests
+```
+
+For a live comparison, complete the [GAIA setup](#evaluate-a-gaia-split) and choose fresh output names on each run. The model chooses its own actions and can read small files during the open call.
+
+```powershell
+$env:SimpleAgent__MaxTurns = '10'
+dotnet run --project src/SimpleAgent -- eval gaia --dataset examples/long-workflows/metadata.jsonl --limit 3 --max-requests 30 --no-web --output long-answers.jsonl --report long-report.jsonl
+```
+
 ### Join orders to carriers and count late deliveries
 
 A delivery register records when each order arrived. A separate shipment workbook assigns carriers to order IDs. Which carrier delivered the most orders after the June 1 deadline? The two files are in the [delivery package](examples/table-join/deliveries.zip). The records appear in different orders, and each file contains one ID missing from the other.
@@ -628,7 +651,7 @@ dotnet run --project src/SimpleAgent -- eval gaia --dataset examples/table-range
 
 ![Live console excerpt showing the physical cell AA12, its verified value T182011 and six remaining model turns.](docs/task-checkpoints.png)
 
-A checkpoint runs inside the existing local tool call. The inspector shows the condition, source, observed evidence and remaining model requests. Successful checks travel back with the tool output. A mismatch returns a recoverable tool error with the condition to retry. An unresolved mismatch at the final answer fails that task. Each new task starts with a fresh set of checks. Recordings include the same checkpoint events for offline replay.
+A checkpoint runs inside the existing local tool call. The inspector shows the condition, source, observed evidence and remaining model requests. Successful checks travel back with the tool output. A mismatch returns a recoverable tool error with the condition to retry. The agent reminds the model of outstanding checks across turns. If an answer arrives before the checks pass, the agent allows one recovery attempt per task when at least two requests remain for a correction and a final answer. An unresolved mismatch still fails the task. Each new task starts with a fresh set of checks. Recordings include the same checkpoint events for offline replay.
 
 | Tool | Local check |
 | --- | --- |
@@ -1027,7 +1050,9 @@ Historical and static HTML reads share three attempts per task. Each archive loo
 
 The reader shares the public HTTPS address checks, redirect policy and deadline of `open_document`. Each task allows three page-read attempts. An uncompressed HTML response can contain up to 512 KiB, and each read returns up to 2,048 characters of evidence. A workbook linked from the excerpt uses the existing document and spreadsheet limits.
 
-**Archive tools** work with one local ZIP. `archive_list` returns the case-sensitive paths, declared sizes and supported types. `archive_open` opens a selected TXT, Markdown, JSON, text PDF, CSV or XLSX in memory. On the next turn, pass its handle (such as `zip1`) to `read_file`, `json_list`, the PDF tools or the table tools. Opening the same member again reuses the handle. The archive can contain up to 32 entries and 8 MiB of expanded data. A task may open six distinct files. Each member also keeps its file type's existing reader limits. Nested archives and encrypted inputs are unsupported.
+**Archive tools** work with one local ZIP. `archive_list` returns the case-sensitive paths, declared sizes and supported types. `archive_open` opens a selected TXT, Markdown, JSON, text PDF, CSV or XLSX in memory. With `inspect=true`, the tool also sends the complete selected TXT, Markdown, JSON or CSV to the model if the decoded text fits in 512 UTF-16 code units. Larger members and other formats return only a receipt. On the next turn, pass its handle (such as `zip1`) to `read_file`, `json_list`, the PDF tools or the table tools. Opening the same member again reuses the handle. The archive can contain up to 32 entries and 8 MiB of expanded data. A task may open six distinct files. Each member also keeps its file type's existing reader limits. Nested archives and encrypted inputs are unsupported.
+
+When there are more unopened files than available slots, the agent requests one function call at a time while the remaining turns exceed the number of free slots plus two. This leaves room for processing and the answer. As the budget tightens, the model can batch independent calls again.
 
 **Web document reader** fetches public HTTPS PDFs, UTF-8 CSVs and XLSX workbooks in the console process. A direct link ending in `.pdf`, `.csv` or `.xlsx` selects `open_document` on the first turn. The model can also open a document link it finds during research. A download endpoint can identify its format through its media type or suggested filename. The tool returns the final URL, a handle such as `web1` and the page or sheet count. Subsequent PDF and table calls select a handle. The original `--file` attachment is available as `local` when both sources are present.
 
@@ -1100,6 +1125,8 @@ Live requests set `store: true` so OpenAI can continue the previous response. Th
 | `SimpleAgent__TimeoutSeconds` | `120` | Deadline for each Responses or transcription request, including the response body, from 1 to 600 seconds. |
 
 The model sees how many turns remain, including the current request, and can answer early. On the final turn it receives the preceding tool results and answers with all tools disabled. With `SimpleAgent__MaxTurns=1`, it answers the original question directly. The GAIA batch request cap is separate.
+
+For `gpt-5.4-mini`, the agent requests low reasoning effort from the third turn or when a checkpoint is outstanding. It requests medium effort on those turns when tables from multiple files are available to `data_query`. Reasoning shares the existing output token limit and may increase cost and latency. Other model IDs retain their own defaults.
 
 Each Responses API request allows up to 1,024 output tokens. Earlier turns allow one hosted tool call per request. The footer sums Responses API token usage. Audio transcription is billed separately. Hosted tool fees can apply separately. [Default model capabilities](https://developers.openai.com/api/docs/models/gpt-5.4-mini) · [OpenAI API pricing](https://developers.openai.com/api/docs/pricing)
 

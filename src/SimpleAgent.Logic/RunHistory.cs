@@ -12,17 +12,31 @@ internal sealed class RunHistory
     internal void Append(ModelTurn response, IReadOnlyList<ToolExecution> outputs) =>
         _steps.Add(new ToolContinuation(response, outputs));
 
-    internal bool TryRetrySearch(ModelTurn response, AgentTask task, int remaining)
+    internal int PendingChecks => _unresolved.Count;
+
+    internal bool TryRecover(ModelTurn response, AgentTask task, int remaining)
     {
-        if (_retriedSearch || !response.AllSearchesFailed || !string.IsNullOrWhiteSpace(response.Answer)
-            || !task.OffersBuiltInTool(ToolNames.WEB) || remaining <= 1)
+        if (remaining <= 1)
         {
             return false;
         }
 
-        _steps.Add(ToolContinuation.RetrySearch(response));
-        _retriedSearch = true;
-        return true;
+        if (!_retriedCheckpoints && PendingChecks > 0 && !string.IsNullOrWhiteSpace(response.Answer))
+        {
+            _steps.Add(ToolContinuation.RetryCheckpoints(response));
+            _retriedCheckpoints = true;
+            return true;
+        }
+
+        if (!_retriedSearch && response.AllSearchesFailed && string.IsNullOrWhiteSpace(response.Answer)
+            && task.OffersBuiltInTool(ToolNames.WEB))
+        {
+            _steps.Add(ToolContinuation.RetrySearch(response));
+            _retriedSearch = true;
+            return true;
+        }
+
+        return false;
     }
 
     internal void Observe(TaskCheckpoint check)
@@ -55,4 +69,5 @@ internal sealed class RunHistory
     private readonly List<ToolContinuation> _steps = [];
     private readonly HashSet<string> _unresolved = new(StringComparer.OrdinalIgnoreCase);
     private bool _retriedSearch;
+    private bool _retriedCheckpoints;
 }

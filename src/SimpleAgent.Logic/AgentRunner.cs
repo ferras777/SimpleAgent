@@ -66,12 +66,13 @@ public sealed class AgentRunner : IAgentRunner
             token.ThrowIfCancellationRequested();
             _observer.ModelStarted(turn);
             var availableTask = task.WithUserClarification(dispatcher.CanClarify && turn < _maxTurns);
-            var turnTask = allowance.PrepareTurn(availableTask).WithRemainingTurns(_maxTurns - turn + 1);
+            var turnTask = allowance.PrepareTurn(availableTask)
+                .WithTurnBudget(_maxTurns - turn + 1, turn - 1, history.PendingChecks);
             var response = await _client.SendAsync(turnTask, history.Last, token);
             _observer.ModelFinished(response);
             if (response.Calls.IsEmpty)
             {
-                if (history.TryRetrySearch(response, turnTask, _maxTurns - turn))
+                if (history.TryRecover(response, turnTask, _maxTurns - turn))
                 {
                     continue;
                 }

@@ -7,7 +7,7 @@ public sealed class OpenAiOptions
     public string ApiKey { get; set; } = string.Empty;
 
     /// <summary>Gets the requested model ID.</summary>
-    public string Model { get; init; } = "gpt-5.4-mini";
+    public string Model { get; init; } = DEFAULT_MODEL;
 
     /// <summary>Gets the file transcription model ID.</summary>
     public string TranscriptionModel { get; init; } = "gpt-transcribe";
@@ -17,5 +17,6 @@ public sealed class OpenAiOptions
 
     /// <summary>The maximum permitted per-turn deadline.</summary>
     public const int MAX_TIMEOUT_SECONDS = 600;
+    internal const string DEFAULT_MODEL = "gpt-5.4-mini";
     private const int DEFAULT_TIMEOUT_SECONDS = 120;
 }
