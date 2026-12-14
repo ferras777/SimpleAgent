@@ -10,22 +10,34 @@ internal sealed class RunLogViewModel : INotifyPropertyChanged
 {
     internal void Append(TimeSpan elapsed, string label, string? summary, string description)
     {
+        bool hadActivity = ShowActivity;
         if (summary is not null)
         {
             Activity.Add(new ActivityLine(InteractionText.Clean(label), InteractionText.Clean(summary)));
         }
 
         _trace.Append($"+{elapsed.TotalSeconds:0.000}s  {label}\n{InteractionText.Clean(description)}\n\n");
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Trace)));
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowActivity)));
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Visible)));
+        if (ShowTrace)
+        {
+            TraceAppended?.Invoke();
+        }
+        if (!hadActivity && ShowActivity)
+        {
+            PropertyChanged?.Invoke(this, _showActivityChanged);
+            PropertyChanged?.Invoke(this, _visibleChanged);
+        }
     }
+
+    internal string ReadFrom(int offset) => _trace.ToString(offset, _trace.Length - offset);
+
+    internal int TraceLength => _trace.Length;
+    internal event Action? TraceAppended;
 
     internal void Display(bool activity, bool trace)
     {
         _activity = activity;
         ShowTrace = trace;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+        PropertyChanged?.Invoke(this, _modeChanged);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -35,6 +47,9 @@ internal sealed class RunLogViewModel : INotifyPropertyChanged
     public bool ShowTrace { get; private set; }
     public bool Visible => ShowActivity || ShowTrace;
 
+    private static readonly PropertyChangedEventArgs _modeChanged = new(null);
+    private static readonly PropertyChangedEventArgs _visibleChanged = new(nameof(Visible));
+    private static readonly PropertyChangedEventArgs _showActivityChanged = new(nameof(ShowActivity));
     private readonly StringBuilder _trace = new();
     private bool _activity;
 }

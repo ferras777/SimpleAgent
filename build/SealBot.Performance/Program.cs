@@ -19,9 +19,9 @@ internal static class Program
             return 0;
         }
 
-        if (args is not [string scenario] || scenario is not ("plain" or "markdown" or "checklist" or "scroll"))
+        if (args is not [string scenario] || scenario is not ("plain" or "markdown" or "checklist" or "trace" or "scroll"))
         {
-            Console.Error.WriteLine("Choose plain, markdown, checklist, scroll or topics.");
+            Console.Error.WriteLine("Choose plain, markdown, checklist, trace, scroll or topics.");
             return 1;
         }
 
@@ -55,9 +55,13 @@ internal static class Program
                     throw new InvalidOperationException("Expected only the offscreen window with the default theme.");
                 }
                 var audit = new TranscriptAudit(window, model, process);
-                Console.WriteLine(scenario == "scroll"
-                    ? JsonSerializer.Serialize(await new ScrollAudit(window.TranscriptList, audit, process).RunAsync())
-                    : JsonSerializer.Serialize(await audit.MeasureAsync(scenario, startupMs)));
+                object result = scenario switch
+                {
+                    "trace" => await TraceAudit.RunAsync(window.TranscriptList, model.Transcript),
+                    "scroll" => await new ScrollAudit(window.TranscriptList, audit, process).RunAsync(),
+                    _ => await audit.MeasureAsync(scenario, startupMs)
+                };
+                Console.WriteLine(JsonSerializer.Serialize(result));
                 exitCode = 0;
             }
             catch (Exception error)

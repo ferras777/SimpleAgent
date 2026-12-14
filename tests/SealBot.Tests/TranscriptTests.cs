@@ -5,6 +5,24 @@ namespace SealBot.Tests;
 public sealed class TranscriptTests
 {
     [Fact]
+    public void HiddenTraceDoesNotInvalidateUnchangedBindings()
+    {
+        var transcript = new TranscriptViewModel();
+        transcript.Detail("Tool", null, "Start");
+        var log = Assert.IsType<RunLogViewModel>(Assert.Single(transcript.Entries));
+        var changes = new List<string?>();
+        log.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+        transcript.Detail("Tool", null, "Hidden");
+        Assert.Empty(changes);
+        transcript.Detail("Tool", "Reading", "Next");
+        transcript.Detail("Tool", "Done", "Last");
+        Assert.Equal([nameof(log.ShowActivity), nameof(log.Visible)], changes);
+        transcript.TraceMode = true;
+        Assert.Contains("Hidden", log.Trace);
+        Assert.Contains("Last", log.Trace);
+    }
+
+    [Fact]
     public void AppendingVisibleEntriesNotifiesTheWindowOnlyWhenContentFirstAppears()
     {
         var transcript = new TranscriptViewModel();

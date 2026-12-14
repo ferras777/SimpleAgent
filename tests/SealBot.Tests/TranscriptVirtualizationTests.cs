@@ -12,6 +12,39 @@ namespace SealBot.Tests;
 public sealed class TranscriptVirtualizationTests
 {
     [Fact]
+    public Task TraceAppendsOncePerBurstAndIgnoresQueuedUpdatesAfterReset() =>
+        WithTranscript((transcript, window, _) =>
+        {
+            transcript.TraceMode = true;
+            transcript.Detail("Tool", null, "First");
+            Drain(window);
+            var view = Find<TraceBox>(window);
+            int edits = 0;
+            view.TextChanged += (_, _) => edits++;
+            view.Select(view.Text.IndexOf("First", StringComparison.Ordinal), 5);
+            for (int i = 0; i < 100; i++)
+            {
+                transcript.Detail("Tool", null, $"Result {i}");
+            }
+            Drain(window);
+            Assert.Equal(1, edits);
+            Assert.Equal("First", view.SelectedText);
+            Assert.Equal(Assert.IsType<RunLogViewModel>(Assert.Single(transcript.Entries)).Trace, view.Text);
+            transcript.ActivityMode = true;
+            Drain(window);
+            transcript.Detail("Tool", null, "Hidden");
+            transcript.TraceMode = true;
+            Drain(window);
+            Assert.Contains("Hidden", Find<TraceBox>(window).Text);
+            transcript.Detail("Tool", null, "Stale");
+            transcript.Clear();
+            transcript.Detail("Tool", null, "Fresh");
+            Drain(window);
+            Assert.DoesNotContain("Stale", Find<TraceBox>(window).Text);
+            Assert.Contains("Fresh", Find<TraceBox>(window).Text);
+        });
+
+    [Fact]
     public Task DocumentUsesTheCurrentThemeAndKeepsFormattedTextWhenResized() =>
         WithTranscript((transcript, window, _) =>
         {

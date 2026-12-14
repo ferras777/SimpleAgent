@@ -42,14 +42,6 @@ internal partial class TranscriptView : ItemsControl
         }
     }
 
-    private void FollowTrace(object sender, TextChangedEventArgs e)
-    {
-        if (sender is TextBox trace && trace.VerticalOffset + trace.ViewportHeight >= trace.ExtentHeight)
-        {
-            trace.ScrollToEnd();
-        }
-    }
-
     internal bool FollowsEnd
     {
         get;

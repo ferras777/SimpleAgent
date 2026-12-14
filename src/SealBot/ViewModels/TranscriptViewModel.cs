@@ -49,11 +49,16 @@ internal sealed class TranscriptViewModel : INotifyPropertyChanged
             return;
         }
         _mode = mode;
-        foreach (var group in Entries.OfType<RunLogViewModel>())
+        bool hasContent = false;
+        foreach (var item in Entries)
         {
-            group.Display(ActivityMode, TraceMode);
+            if (item is RunLogViewModel group)
+            {
+                group.Display(ActivityMode, TraceMode);
+            }
+            hasContent |= item is ChatMessage or RunLogViewModel { Visible: true };
         }
-        HasContent = Entries.Any(item => item is ChatMessage or RunLogViewModel { Visible: true });
+        HasContent = hasContent;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
     }
 
