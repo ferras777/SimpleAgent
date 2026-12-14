@@ -1,0 +1,27 @@
+using System.Text.Json;
+using SimpleAgent.Models.Time;
+using SimpleAgent.Models.Tools;
+using SimpleAgent.Models.Turns;
+
+namespace SimpleAgent.Tools;
+
+/// <summary>Maps the date_math contract to named-zone calculations.</summary>
+internal static class DateMathFunction
+{
+    internal static ToolExecution Execute(FunctionCall call, JsonElement args)
+    {
+        var start = ZonedMoment.Resolve(args.Required("start"), args.Required("start_zone"));
+        string endZone = args.Required("end_zone");
+        string? end = args.GetProperty("end").GetString();
+        var result = args.Required("operation") switch
+        {
+            CONVERT when end is null => TimeCalculation.Convert(start, endZone),
+            ELAPSED when end is not null => TimeCalculation.Between(start, ZonedMoment.Resolve(end, endZone)),
+            _ => throw new FormatException("Use convert with end=null or elapsed with both local timestamps.")
+        };
+        return ToolExecution.FromTime(call, result);
+    }
+
+    private const string CONVERT = "convert";
+    private const string ELAPSED = "elapsed";
+}

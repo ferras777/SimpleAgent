@@ -69,7 +69,7 @@ public static class AgentHost
             var reader = web && !demo ? sp.GetRequiredService<IWebReader>() : null;
             var transcription = new TranscriptionClient(sp.GetRequiredService<IModelConnection>().Http,
                 sp.GetRequiredService<IOptions<OpenAiOptions>>(), sp.GetRequiredService<IResponseProgress>());
-            return new Toolbox(transcription, sp.GetService<IReportWriter>(), reader, reader,
+            return new LocalTools(transcription, sp.GetService<IReportWriter>(), reader, reader,
                 sp.GetRequiredService<IOcrReader>(), sp.GetRequiredService<IArchiveMemberReader>(),
                 sp.GetRequiredService<IWorksheetQueryReader>(),
                 reader is null ? null : sp.GetRequiredService<IEntityReader>());

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../SimpleAgent.Models/SimpleAgent.Models.csproj" />
+    <ProjectReference Include="../SimpleAgent.Abstractions/SimpleAgent.Abstractions.csproj" />
+    <InternalsVisibleTo Include="SimpleAgent.Tests" />
+  </ItemGroup>
+</Project>
