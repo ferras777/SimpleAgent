@@ -26,6 +26,19 @@ public sealed class WeatherTests
         Assert.IsType<Hyperlink>(Assert.IsType<Paragraph>(document.Blocks.LastBlock).Inlines.FirstInline);
     });
 
+    [Theory]
+    [InlineData("3 °C")]
+    [InlineData("3 °c")]
+    [InlineData("3 °\u0421")]
+    [InlineData("3 °\u0441")]
+    [InlineData("37 °F")]
+    [InlineData("37 °f")]
+    public void ForecastRecognizesTemperatureSuffixes(string temperature)
+    {
+        var forecast = new Forecast { Period = "Today", Condition = "Cloudy", Temperature = temperature };
+        Assert.True(forecast.IsComplete);
+    }
+
     [Fact]
     public Task AcceptsCurrentConditionsWithoutAForecast() => AnswerViewTests.OnDesktop(() =>
     {

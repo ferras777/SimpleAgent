@@ -117,7 +117,12 @@ internal static class AnswerView
         var paragraph = new Paragraph();
         if (leaf is HeadingBlock heading)
         {
-            paragraph.FontSize = heading.Level switch { 1 => 24, 2 => 20, _ => 18 };
+            paragraph.FontSize = heading.Level switch
+            {
+                TITLE_LEVEL => TITLE_SIZE,
+                SECTION_LEVEL => SECTION_SIZE,
+                _ => SUBHEADING_SIZE
+            };
             paragraph.FontWeight = FontWeights.SemiBold;
         }
         if (leaf.Inline is { } content)
@@ -270,6 +275,11 @@ internal static class AnswerView
         }
     }
 
+    private const int TITLE_LEVEL = 1;
+    private const int SECTION_LEVEL = 2;
+    private const double TITLE_SIZE = 24;
+    private const double SECTION_SIZE = 20;
+    private const double SUBHEADING_SIZE = 18;
     private const double BODY_SIZE = 16;
     private const double CODE_SIZE = 14;
     private const double TABLE_SIZE = 15;

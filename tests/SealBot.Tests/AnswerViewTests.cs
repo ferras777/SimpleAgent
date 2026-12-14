@@ -44,6 +44,14 @@ public sealed class AnswerViewTests
     });
 
     [Fact]
+    public Task KeepsTheHeadingSizeHierarchy() => OnDesktop(() =>
+    {
+        var view = AnswerView.Create("# Title\n\n## Section\n\n### Detail\n\n#### Subtopic");
+        var sizes = view.Document.Blocks.Cast<Paragraph>().Select(block => block.FontSize);
+        Assert.Equal<double>([24, 20, 18, 18], sizes);
+    });
+
+    [Fact]
     public Task DisplaysSelectableMarkdownUsingNativeDocumentElements() => OnDesktop(() =>
     {
         var view = AnswerView.Create("""

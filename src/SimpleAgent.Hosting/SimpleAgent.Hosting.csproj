@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AgentCompositionType>SimpleAgent.Hosting.AgentHost</AgentCompositionType>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../SimpleAgent.Mcp/SimpleAgent.Mcp.csproj" />
     <ProjectReference Include="../SimpleAgent.Web/SimpleAgent.Web.csproj" />
