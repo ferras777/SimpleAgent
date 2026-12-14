@@ -29,6 +29,25 @@ Arrows show runtime calls. [ProjectBoundaryTests](../tests/SimpleAgent.Tests/Arc
 4. [RunHistory](../src/SimpleAgent.Logic/RunHistory.cs) allows one search retry after an empty failed search when a retry and final turn still fit. Unresolved checkpoints prevent completion. Transport failures preserve the HTTP status and do not trigger automatic resubmission.
 5. [RunUsage](../src/SimpleAgent.Models/Runs/RunUsage.cs) totals completed model turns. An unreported count makes the total unknown. The evaluation observer also checks for requests without a completed response.
 
+## SealBot desktop state
+
+[App](../src/SealBot/App.xaml.cs) supplies the Windows dialogs, palette and UI synchronization context.
+[MainWindow](../src/SealBot/MainWindow.xaml) binds input, files, MCP servers, status and commands to
+[ConversationViewModel](../src/SealBot/ViewModels/ConversationViewModel.cs). Window chrome, focus, selection,
+scrolling and the final close event stay in the view. Enter invokes the same command as the send button.
+Shift + Enter inserts a line break.
+
+The session reports progress and questions through [IChatFeedback](../src/SealBot/Conversations/IChatFeedback.cs).
+A pending clarification temporarily enables the editor while keeping file changes and new runs disabled.
+Stop cancels the active run. Closing waits for it to finish before disposing of the session exactly once.
+A new chat clears the transcript and draft while keeping connected servers.
+
+[TranscriptViewModel](../src/SealBot/ViewModels/TranscriptViewModel.cs) groups steps between messages.
+Answer, Activity and Trace change which steps are visible. Interactive checklists keep task state per answer.
+[Command tests](../tests/SealBot.Tests/ChatCommandTests.cs) use a scripted session and fake dialogs.
+[Binding tests](../tests/SealBot.Tests/BindingTests.cs) check the command names in the window and dependencies
+between the window, view models and session.
+
 ## Extending one boundary
 
 - **New local operation** — declare availability in [ToolAvailability](../src/SimpleAgent.Models/Runs/ToolAvailability.cs), describe the provider schema in [Schemas](../src/SimpleAgent.OpenAI/Schemas), and register a handler in [Tools](../src/SimpleAgent.Tools). The public OpenAI Toolbox delegates to the same dispatcher for compatibility. Keep provider field names inside the protocol and argument adapters.

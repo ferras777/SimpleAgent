@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.46.15** checks the desktop command bindings and the separation between WPF controls and conversation state.
+
 **v0.46.14** moves sending, replies, cancellation, attachments, connections and shutdown into testable chat commands.
 
 **v0.46.13** binds the transcript, activity summaries and timed traces to ordered conversation entries.
