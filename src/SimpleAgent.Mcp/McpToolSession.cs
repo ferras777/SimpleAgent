@@ -13,11 +13,14 @@ using SimpleAgent.Models.Turns;
 namespace SimpleAgent.Mcp;
 
 /// <summary>Discovers and calls MCP tools over connections that live for one agent run.</summary>
-internal sealed class McpToolSession : IMcpSession
+public sealed class McpToolSession : IMcpSession
 {
     private McpToolSession() { }
 
-    internal static async Task<McpToolSession> OpenAsync(IOptions<McpOptions> options, CancellationToken token)
+    /// <summary>Opens a validated session and disposes partially established connections on failure.</summary>
+    /// <param name="options">The configured server endpoints.</param>
+    /// <param name="token">Cancels discovery.</param>
+    public static async Task<IMcpSession> OpenAsync(IOptions<McpOptions> options, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(options);
         var servers = options.Value.Servers!;

@@ -4,9 +4,14 @@ using SkiaSharp;
 namespace SimpleAgent.Tools;
 
 /// <summary>Decodes a small source image locally and removes metadata when producing its bounded preview.</summary>
-internal static class ImageReader
+internal sealed class ImageReader : IAttachmentFormat
 {
-    internal static async Task<Attachment> LoadAsync(FileStream file, string name, CancellationToken token)
+    bool IAttachmentFormat.Supports(string extension) => extension is ".png" or ".jpg" or ".jpeg";
+
+    Task<Attachment> IAttachmentFormat.ReadAsync(Stream stream, string name, bool local, CancellationToken token) =>
+        LoadAsync(stream, name, token);
+
+    internal static async Task<Attachment> LoadAsync(Stream file, string name, CancellationToken token)
     {
         if (file.Length is 0 or > MAX_INPUT_BYTES)
         {

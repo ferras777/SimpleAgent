@@ -8,7 +8,7 @@ using SQLitePCL;
 namespace SimpleAgent.Tools;
 
 /// <summary>Projects selected worksheet ranges into a disposable in-memory SQLite database.</summary>
-internal sealed class SqliteWorksheetReader : IWorksheetQueryReader
+public sealed class SqliteWorksheetReader : IWorksheetQueryReader
 {
     static SqliteWorksheetReader() => Batteries_V2.Init();
 

@@ -7,8 +7,13 @@ using UglyToad.PdfPig.Exceptions;
 namespace SimpleAgent.Tools;
 
 /// <summary>Extracts bounded selectable PDF text locally before a model request can begin.</summary>
-internal static class PdfReader
+internal sealed class PdfReader : IAttachmentFormat
 {
+    bool IAttachmentFormat.Supports(string extension) => extension is ".pdf";
+
+    Task<Attachment> IAttachmentFormat.ReadAsync(Stream stream, string name, bool local, CancellationToken token) =>
+        LoadAsync(stream, name, token, allowLocalOcr: local);
+
     internal static async Task<Attachment> LoadAsync(Stream file, string name, CancellationToken token,
         bool allowLocalOcr = false)
     {

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using System.Runtime.Versioning;
 using PDFtoImage;
 using SimpleAgent.Abstractions;
@@ -10,8 +12,18 @@ using TesseractOCR.Exceptions;
 namespace SimpleAgent.Tools;
 
 /// <summary>Renders one upright raster and recognizes a bounded excerpt using local English language data.</summary>
-internal sealed class OcrReader : IOcrReader
+public sealed class OcrReader : IOcrReader
 {
+    /// <summary>Creates a reader using the published English language data.</summary>
+    /// <param name="services">The host services supplying the configured engine logger.</param>
+    public static IOcrReader Create(IServiceProvider services)
+    {
+        var logger = services.GetRequiredService<ILogger<OcrReader>>();
+        ArgumentNullException.ThrowIfNull(logger);
+        return new OcrReader(() => new Engine(Path.Combine(AppContext.BaseDirectory, "tessdata"),
+            Language.English, EngineMode.LstmOnly, logger: logger));
+    }
+
     /// <summary>Creates a reader with a fresh native engine for each attempted recognition.</summary>
     /// <param name="createEngine">Creates an engine with the configured language data and logger.</param>
     public OcrReader(Func<Engine> createEngine)

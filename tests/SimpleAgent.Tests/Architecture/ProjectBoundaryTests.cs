@@ -19,6 +19,7 @@ public sealed class ProjectBoundaryTests
         Assert.NotNull(root);
         var projects = Directory.EnumerateDirectories(Path.Combine(root.FullName, "src"))
             .SelectMany(directory => Directory.EnumerateFiles(directory, "*.csproj"))
+            .Where(file => !file.EndsWith("_wpftmp.csproj", StringComparison.OrdinalIgnoreCase))
             .ToDictionary(file => Path.GetFileNameWithoutExtension(file));
         Assert.Equal(_dependencies.Keys.Order(), projects.Keys.Order());
         foreach (var (name, path) in projects)
@@ -48,11 +49,14 @@ public sealed class ProjectBoundaryTests
         ["SealBot"] = ["SimpleAgent.Hosting"],
         ["SimpleAgent"] = ["SimpleAgent.Hosting", "SimpleAgent.Abstractions", "SimpleAgent.Models", "SimpleAgent.Logic", "SimpleAgent.OpenAI"],
         ["SimpleAgent.Abstractions"] = ["SimpleAgent.Models"],
-        ["SimpleAgent.Hosting"] = ["SimpleAgent.Tools", "SimpleAgent.Abstractions", "SimpleAgent.Logic", "SimpleAgent.OpenAI", "SimpleAgent.Models"],
+        ["SimpleAgent.Documents"] = ["SimpleAgent.Abstractions", "SimpleAgent.Models"],
+        ["SimpleAgent.Hosting"] = ["SimpleAgent.Mcp", "SimpleAgent.Web", "SimpleAgent.Documents", "SimpleAgent.Tools", "SimpleAgent.Abstractions", "SimpleAgent.Logic", "SimpleAgent.OpenAI", "SimpleAgent.Models"],
         ["SimpleAgent.Logic"] = ["SimpleAgent.Models", "SimpleAgent.Abstractions"],
+        ["SimpleAgent.Mcp"] = ["SimpleAgent.Abstractions", "SimpleAgent.Models"],
         ["SimpleAgent.Models"] = [],
         ["SimpleAgent.OpenAI"] = ["SimpleAgent.Tools", "SimpleAgent.Models", "SimpleAgent.Abstractions"],
         ["SimpleAgent.Tools"] = ["SimpleAgent.Models", "SimpleAgent.Abstractions"],
+        ["SimpleAgent.Web"] = ["SimpleAgent.Abstractions", "SimpleAgent.Models"],
     };
 
     private static readonly Dictionary<string, string[]> _packages = new()
@@ -62,10 +66,13 @@ public sealed class ProjectBoundaryTests
         ["SealBot"] = ["Markdig"],
         ["SimpleAgent"] = ["Microsoft.Extensions.Hosting", "Spectre.Console"],
         ["SimpleAgent.Abstractions"] = [],
-        ["SimpleAgent.Hosting"] = ["Microsoft.Extensions.Hosting", "ModelContextProtocol.Core", "Microsoft.Playwright", "SQLitePCLRaw.bundle_e_sqlite3", "AngleSharp", "DocumentFormat.OpenXml", "ExcelDataReader", "NAudio.Core", "NLayer", "PDFtoImage", "TesseractOCR", "Tesseract.Data.English", "PdfPig", "SkiaSharp", "SkiaSharp.NativeAssets.Linux.NoDependencies"],
+        ["SimpleAgent.Documents"] = ["SQLitePCLRaw.bundle_e_sqlite3", "DocumentFormat.OpenXml", "ExcelDataReader", "NAudio.Core", "NLayer", "PDFtoImage", "TesseractOCR", "Tesseract.Data.English", "PdfPig", "SkiaSharp", "SkiaSharp.NativeAssets.Linux.NoDependencies"],
+        ["SimpleAgent.Hosting"] = ["Microsoft.Extensions.Hosting"],
         ["SimpleAgent.Logic"] = ["Microsoft.Extensions.Options", "Microsoft.Extensions.Logging.Abstractions"],
+        ["SimpleAgent.Mcp"] = ["ModelContextProtocol.Core", "Microsoft.Extensions.Options"],
         ["SimpleAgent.Models"] = [],
         ["SimpleAgent.OpenAI"] = ["NAudio.Core", "Microsoft.Extensions.Options"],
         ["SimpleAgent.Tools"] = [],
+        ["SimpleAgent.Web"] = ["Microsoft.Playwright", "AngleSharp"],
     };
 }

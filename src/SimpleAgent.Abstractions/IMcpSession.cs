@@ -1,14 +1,4 @@
-using System.ComponentModel;
-using System.Globalization;
-using System.Text.Json;
-using System.Text.RegularExpressions;
-using Microsoft.Extensions.Options;
-using ModelContextProtocol;
-using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
 using SimpleAgent.Abstractions;
-using SimpleAgent.Models.Tools;
-using SimpleAgent.Models.Turns;
 
 namespace SimpleAgent.Mcp;
 

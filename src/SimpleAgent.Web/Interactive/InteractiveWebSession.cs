@@ -7,7 +7,7 @@ namespace SimpleAgent.Tools;
 /// <summary>Retains isolated Chromium pages and their action allowances until the task ends.</summary>
 internal sealed class InteractiveWebSession : IInteractiveWebSession
 {
-    internal InteractiveWebSession(WebDocumentReader transport)
+    internal InteractiveWebSession(IBrowserTransport transport)
     {
         ArgumentNullException.ThrowIfNull(transport);
         _transport = transport;
@@ -154,7 +154,7 @@ internal sealed class InteractiveWebSession : IInteractiveWebSession
     private const int BROWSER_TIMEOUT_MS = 15_000;
     private static readonly TimeSpan _readTimeout = TimeSpan.FromSeconds(25);
     private readonly SemaphoreSlim _access = new(1, 1);
-    private readonly WebDocumentReader _transport;
+    private readonly IBrowserTransport _transport;
     private readonly Dictionary<Uri, InteractivePage> _pages = [];
     private readonly List<InteractivePage> _opened = [];
     private readonly Dictionary<string, PageActionAllowance> _allowances = [];
