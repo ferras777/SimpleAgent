@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.49.6** [checks chat lifetimes](docs/session-memory-lifecycle.md) and drains the active request before closing
+the session even when cancellation callbacks fail.
+
 **v0.49.5** [batches live Trace updates](docs/trace-performance.md) and avoids invalidating hidden log bindings.
 
 **v0.49.4** [reuses nearby rows when scrolling through SealBot history](docs/transcript-scroll-performance.md).

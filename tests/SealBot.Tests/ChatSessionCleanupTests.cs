@@ -6,6 +6,24 @@ namespace SealBot.Tests;
 public sealed class ChatSessionCleanupTests : IChatFeedback
 {
     [Fact]
+    public async Task RepeatedNewChatsKeepOneMcpConnectionUntilShutdownAsync()
+    {
+        var tools = new ToolSessionFixture("research");
+        var chat = new ChatSession(this, (_, _) => Task.FromResult<IMcpSession>(tools));
+        await chat.ConnectAsync("local", default);
+        for (int i = 0; i < 50; i++)
+        {
+            chat.ResetConversation();
+            Assert.Same(tools.ConnectedServers, chat.Servers);
+        }
+        Assert.Equal(0, tools.Disposals);
+        await chat.DisposeAsync();
+        await chat.DisposeAsync();
+        Assert.Null(chat.Servers);
+        Assert.Equal(1, tools.Disposals);
+    }
+
+    [Fact]
     public async Task DiscoveryFailureKeepsTheOriginalConnectionAsync()
     {
         var first = new ToolSessionFixture("first");
