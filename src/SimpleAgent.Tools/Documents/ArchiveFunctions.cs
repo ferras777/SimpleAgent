@@ -34,6 +34,7 @@ internal static class ArchiveFunctions
                 return ToolExecution.FromArchiveList(call, string.Join("\n", entries));
             }
 
+            bool inspect = args.TryGetProperty("inspect", out var read) && read.GetBoolean();
             var member = archive.Find(args.Required("path"));
             var handle = catalog.FindMember(member, archive);
             if (handle is null)
@@ -52,7 +53,7 @@ internal static class ArchiveFunctions
                 handle = catalog.RegisterMember(member, file, archive);
             }
 
-            return ToolExecution.FromArchiveMember(call, handle, catalog.ResolveFile(handle));
+            return ToolExecution.FromArchiveMember(call, handle, catalog.ResolveFile(handle), inspect);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException or ArgumentException
             or InvalidOperationException or JsonException or KeyNotFoundException or NotSupportedException)

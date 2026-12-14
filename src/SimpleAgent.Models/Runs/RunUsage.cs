@@ -19,6 +19,6 @@ public sealed class RunUsage
     /// <summary>Gets the total when every completed response reported usage.</summary>
     public long? Tokens { get; private set; } = 0;
 
-    /// <summary>Gets the number of completed responses, including search retries.</summary>
+    /// <summary>Gets the number of completed responses, including recovery attempts.</summary>
     public int Turns { get; private set; }
 }

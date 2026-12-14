@@ -47,6 +47,14 @@ public static class AgentInstructions
         if (!task.IsFinalTurn)
         {
             instructions += "\n" + _toolInstructions;
+            if (task.OffersBuiltInTool(ToolNames.ARCHIVE_OPEN))
+            {
+                instructions += $"\nZIP slots remaining: {task.RemainingArchiveSlots}. " + _archiveInstructions;
+                instructions += task.PreferSequentialOpens
+                    ? " Choose the one next action that resolves the next dependency."
+                    : " Batch independent reads once you know which files you need.";
+            }
+
             if (canReadWeb)
             {
                 instructions += "\n" + _webReaderInstructions;
@@ -60,6 +68,17 @@ public static class AgentInstructions
             if (task.Tools.Contains(ToolNames.ASK_USER))
             {
                 instructions += "\n" + _clarificationInstructions;
+            }
+
+            if (task.PendingChecks > 0)
+            {
+                instructions += $"\nUnresolved checkpoints: {task.PendingChecks}. " +
+                    "Resolve earlier mismatches before unrelated work. Repeat the same check on the correct source.";
+            }
+
+            if (task.CanQueryAcrossFiles && continuation?.Outputs.Any(item => item.OpenedMember is not null) == true)
+            {
+                instructions += "\n" + _crossFileInstructions;
             }
         }
 
@@ -139,11 +158,15 @@ public static class AgentInstructions
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly string _answerInstructions = Read("answer-instructions");
     private static readonly string _toolInstructions = Read("tool-instructions");
+    private static readonly string _archiveInstructions = Read("archive-instructions");
+    private static readonly string _crossFileInstructions = Read("cross-file-instructions");
     private static readonly string _webReaderInstructions = Read("web-reader-instructions")
         .Replace("{{PAGE_READS}}", AttachmentAllowance.MAX_PAGE_READS.ToString(CultureInfo.InvariantCulture));
     private static readonly string _webRecoveryInstructions = Read("web-recovery-instructions");
     /// <summary>Gets the instruction for a permitted search retry.</summary>
     public static string SearchRetry { get; } = Read("search-retry-instruction");
+    /// <summary>Gets the recovery instruction for an answer with unresolved evidence requirements.</summary>
+    public static string CheckpointRetry { get; } = Read("checkpoint-retry-instruction");
     private static readonly string _clarificationInstructions = Read("clarification-instructions");
     private static readonly string _chatFormat = ReadChatFormat();
     private static readonly string _weatherReminder = Read("weather-reminder");

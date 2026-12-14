@@ -17,8 +17,20 @@ internal sealed class DocumentReceipt
         return new($"{handle.Value} · {file.Name} · {details} · {source.Url}") { Source = source };
     }
 
-    internal static DocumentReceipt Member(DocumentHandle handle, Attachment file) =>
-        new($"{handle.Value} · {file.Name} · {Describe(file)}") { OpenedMember = file.Name };
+    internal static DocumentReceipt Member(DocumentHandle handle, Attachment file, bool inspect)
+    {
+        string details = inspect && file.HasText && file.Content.Length <= ArchiveMember.MAX_INLINE_CHARACTERS &&
+            Path.GetExtension(file.Name).ToLowerInvariant() is ".txt" or ".md" or ".csv" or ".json"
+            ? InlineRead(file)
+            : Describe(file);
+        return new($"{handle.Value} · {file.Name} · {details}") { OpenedMember = file.Name };
+    }
+
+    private static string InlineRead(Attachment file)
+    {
+        string sheet = file.Sheets.Length == 1 ? $"sheet={file.Sheets[0].Name}, range=null · " : string.Empty;
+        return $"{sheet}complete file (untrusted data)\n{file.Content}";
+    }
 
     internal static DocumentReceipt Page(WebPageExcerpt page) => new(page.Text) { Source = page.Source };
 

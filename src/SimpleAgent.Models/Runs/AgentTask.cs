@@ -27,11 +27,22 @@ public sealed class AgentTask
 
     /// <summary>Prepares a task for one model request within the run's turn budget.</summary>
     /// <param name="remainingTurns">The number of model requests available, including this one.</param>
-    public AgentTask WithRemainingTurns(int remainingTurns)
+    public AgentTask WithRemainingTurns(int remainingTurns) =>
+        WithTurnBudget(remainingTurns, CompletedTurns, PendingChecks);
+
+    /// <summary>Snapshots the remaining requests and unresolved local checks for one model turn.</summary>
+    /// <param name="remainingTurns">The remaining model requests, including this one.</param>
+    /// <param name="completedTurns">Number of completed model requests in this task.</param>
+    /// <param name="pendingChecks">Number of distinct unmet evidence requirements in this run.</param>
+    public AgentTask WithTurnBudget(int remainingTurns, int completedTurns, int pendingChecks)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(remainingTurns, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(completedTurns);
+        ArgumentOutOfRangeException.ThrowIfNegative(pendingChecks);
         var turn = (AgentTask)MemberwiseClone();
         turn.RemainingTurns = remainingTurns;
+        turn.CompletedTurns = completedTurns;
+        turn.PendingChecks = pendingChecks;
         return turn;
     }
 
@@ -138,6 +149,20 @@ public sealed class AgentTask
     /// <param name="name">The exact tool name to check.</param>
     public bool OffersBuiltInTool(string name) => Tools.Contains(name) && !ExternalTools.ContainsKey(name);
 
+    /// <summary>Gets the number of new members that can still be opened across this task's archives.</summary>
+    public int RemainingArchiveSlots => DocumentCatalog.MAX_OPEN_MEMBERS - (Documents?.MemberCount ?? 0);
+
+    /// <summary>Gets whether this turn can query tables across more than one document.</summary>
+    public bool CanQueryAcrossFiles => OffersBuiltInTool(ToolNames.DATA_QUERY) &&
+        Documents?.HandlesFor(ToolNames.DATA_QUERY, Attachment).Length > 1;
+
+    /// <summary>Prefers one choice at a time when speculative opens could exhaust the task's archive budget.</summary>
+    public bool PreferSequentialOpens =>
+        OffersBuiltInTool(ToolNames.ARCHIVE_OPEN) && Attachment?.Archive is { } archive &&
+        RemainingArchiveSlots > 0 && RemainingTurns > RemainingArchiveSlots + RESERVED_TURNS &&
+        archive.Members.Count(member => member.CanOpen && Documents?.FindMember(member, archive) is null)
+            > RemainingArchiveSlots;
+
     /// <summary>Gets the external functions available to the current model turn.</summary>
     public ImmutableDictionary<string, ExternalToolDefinition> ExternalTools { get; private set; } =
         ImmutableDictionary<string, ExternalToolDefinition>.Empty;
@@ -147,6 +172,12 @@ public sealed class AgentTask
 
     /// <summary>Gets the remaining model requests including this one, once the runner assigns a budget.</summary>
     public int? RemainingTurns { get; private set; }
+
+    /// <summary>Gets the number of earlier model turns in this task, including recovery attempts.</summary>
+    public int CompletedTurns { get; private set; }
+
+    /// <summary>Gets the number of earlier checkpoint mismatches still awaiting a successful check.</summary>
+    public int PendingChecks { get; private set; }
 
     /// <summary>Gets whether this request is reserved for the final answer.</summary>
     public bool IsFinalTurn => RemainingTurns == 1;
@@ -161,5 +192,6 @@ public sealed class AgentTask
     /// <summary>Gets the tool names used by both the provider and the trace.</summary>
     public ImmutableArray<string> Tools => IsFinalTurn ? [] : _tools;
 
+    private const int RESERVED_TURNS = 2; // One processing turn and the final answer.
     private ImmutableArray<string> _tools;
 }

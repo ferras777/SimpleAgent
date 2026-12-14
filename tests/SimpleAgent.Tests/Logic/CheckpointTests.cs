@@ -52,10 +52,53 @@ public sealed class CheckpointTests
     }
 
     [Fact]
-    public async Task UnresolvedYearRejectsAnEarlyAnswerAndStateResetsForTheNextTaskAsync()
+    public async Task RecoversAPrematureAnswerEvenAfterInterveningSuccessfulCallsAsync()
+    {
+        var responses = new ScriptedHandler(
+            Complete("miss", Call("wrong", ToolNames.TABLE_READ,
+                """{"sheet":"CSV","range":"B2","bottom_right":true}""")),
+            Complete("lookup", Call("list", ToolNames.TABLE_LIST, "{}")),
+            Complete("guess", Message("wrong")),
+            Complete("fix", Call("correct", ToolNames.TABLE_READ,
+                """{"sheet":"CSV","range":"B3","bottom_right":true}""")),
+            Complete("final", Message("T99")));
+        using var session = new Session(responses, maxTurns: 5);
+        var file = Attachment.FromSheets("rack.csv", [new("CSV", [["Shelf", "Tag"], ["A", "wrong"], ["B", "T99"]])]);
+        var result = await session.Runner.RunAsync(new AgentTask("Last tag?", false, file), default);
+
+        Assert.Equal("T99", result.Answer);
+        Assert.Equal(5, result.Turns);
+        Assert.Equal(35L, result.Tokens);
+        Assert.Equal(3, result.Executions.Length);
+        Assert.True(result.Executions[^1].Checkpoint!.Verified);
+        Assert.Contains("Unresolved checkpoints: 1", responses.Requests[2].GetProperty("instructions").GetString());
+        var retry = responses.Requests[3];
+        Assert.Equal("guess", retry.GetProperty("previous_response_id").GetString());
+        var instruction = Assert.Single(retry.GetProperty("input").EnumerateArray());
+        Assert.Equal("developer", instruction.GetProperty("role").GetString());
+        Assert.Contains("previous answer was rejected", instruction.GetProperty("content").GetString());
+        Assert.Contains("Retrying after an unverified answer", session.Output.ToString());
+        Assert.Equal("fix", responses.Requests[4].GetProperty("previous_response_id").GetString());
+        Assert.Empty(responses.Requests[4].GetProperty("tools").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task DoesNotSpendTheLastAnswerTurnOnACheckpointRetryAsync()
     {
         var responses = new ScriptedHandler(Complete("a", Call("read", ToolNames.READ_FILE,
-            """{"expected_text":"2024"}""")), Complete("b", Message("Guessed")), Complete("c", Message("Done")));
+            """{"expected_text":"2024"}""")), Complete("b", Message("Guessed")));
+        using var session = new Session(responses, maxTurns: 3);
+        var task = new AgentTask("Check 2024", false, Attachment.FromUtf8("report.txt", "2023"u8));
+        await Assert.ThrowsAsync<InvalidDataException>(() => session.Runner.RunAsync(task, default));
+        Assert.Equal(2, responses.Requests.Count);
+    }
+
+    [Fact]
+    public async Task UnresolvedYearRejectsASecondGuessAndStateResetsForTheNextTaskAsync()
+    {
+        var responses = new ScriptedHandler(Complete("a", Call("read", ToolNames.READ_FILE,
+            """{"expected_text":"2024"}""")), Complete("b", Message("Guessed")), Complete("c", Message("Again")),
+            Complete("d", Message("Done")));
         using var session = new Session(responses);
         var dir = Directory.CreateTempSubdirectory();
         string file = Path.Combine(dir.FullName, "report.txt");
@@ -66,8 +109,11 @@ public sealed class CheckpointTests
             var failure = await Assert.ThrowsAsync<InvalidDataException>(() =>
                 session.ConsoleSession.RunAsync(command, default));
             Assert.Contains("Find '2024'", failure.Message);
+            Assert.Equal(3, responses.Requests.Count);
             var fresh = await session.ConsoleSession.RunAsync(Command.Parse(["ask", "New task", "--no-web"]), default);
             Assert.Equal("Done", fresh.Answer);
+            Assert.DoesNotContain("Unresolved checkpoints",
+                responses.Requests[^1].GetProperty("instructions").GetString());
         }
         finally
         {

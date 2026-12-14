@@ -59,10 +59,10 @@ internal static class ToolSchemaMapper
                 "List exact paths and uncompressed sizes in the attached ZIP. Pick the evidence for this question.",
                 new { }, []),
             ToolNames.ARCHIVE_OPEN => Function(name,
-                "Open one listed ZIP member. Batch independent opens. On the next turn use evidence_find for " +
-                "shared text or IDs, read_file or pdf_read_page for a single document, json_list for JSON, " +
-                "or table tools for CSV and XLSX.",
-                new { path = new { type = "string" } }, ["path"]),
+                "Open one selected ZIP path. Set inspect=true to also read a TXT, MD, JSON or CSV of up to " +
+                $"{ArchiveMember.MAX_INLINE_CHARACTERS} characters now. Otherwise returns a handle only. " +
+                "For larger files, PDF and Excel use the handle with readers on the next turn.",
+                new { path = _textField, inspect = new { type = "boolean" } }, ["path", "inspect"]),
             ToolNames.ENTITY_LOOKUP => EntityLookupFunctionSchema.Definition(),
             ToolNames.ENTITY_PATH => EntityLookupFunctionSchema.PathDefinition(),
             ToolNames.INTERACT_WEB_PAGE => InteractiveFunctionsSchema.Definition(),

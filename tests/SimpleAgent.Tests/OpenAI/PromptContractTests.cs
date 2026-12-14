@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Hosting;
 using SimpleAgent.Models.Runs;
@@ -16,6 +17,32 @@ namespace SimpleAgent.Tests;
 [Trait("Category", "OpenAI")]
 public sealed class PromptContractTests
 {
+    [Theory]
+    [InlineData("gpt-5.4-mini", 0, 0, false)]
+    [InlineData("gpt-5.4-mini", 1, 0, false)]
+    [InlineData("gpt-5.4-mini", 2, 0, true)]
+    [InlineData("gpt-5.4-mini", 1, 1, true)]
+    [InlineData("other-model", 5, 1, false)]
+    public async Task ReservesReasoningForLongerChainsAndCorrectionsOnTheDefaultModelAsync(
+        string model, int completed, int pending, bool expected)
+    {
+        var transport = new ScriptedHandler(Complete("answer", Message("Done")));
+        using var http = new HttpClient(transport);
+        var options = Options.Create(new OpenAiOptions { ApiKey = "fixture", Model = model });
+        var client = new ResponsesClient(http, options, new DiagnosticEvents());
+        var task = new AgentTask("Check", false, null).WithTurnBudget(3, completed, pending);
+        await client.SendAsync(task, null, default);
+        var payload = Assert.Single(transport.Requests);
+        Assert.Equal(expected, payload.TryGetProperty("reasoning", out var reasoning));
+        if (expected)
+        {
+            Assert.Equal("low", reasoning.GetProperty("effort").GetString());
+        }
+
+        Assert.Equal(1024, payload.GetProperty("max_output_tokens").GetInt32());
+        Assert.False(payload.TryGetProperty("parallel_tool_calls", out _));
+    }
+
     [Theory]
     [InlineData("Мальта Backyard Ultra, таймлайн прошлого года")]
     [InlineData("Who won the marathon last year?")]

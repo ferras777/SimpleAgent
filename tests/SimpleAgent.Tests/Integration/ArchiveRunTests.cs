@@ -10,6 +10,46 @@ namespace SimpleAgent.Tests;
 public sealed class ArchiveRunTests
 {
     [Fact]
+    public async Task InspectsOnlySelectedMembersAndRelaxesSequentialCallsAsTheBudgetTightensAsync()
+    {
+        var responses = new ScriptedHandler(
+            Complete("a", Call("list", ToolNames.ARCHIVE_LIST, "{}")),
+            Complete("b", Call("note", ToolNames.ARCHIVE_OPEN, """{"path":"signed-release.txt","inspect":true}""")),
+            Complete("c", Call("repeat", ToolNames.ARCHIVE_OPEN, """{"path":"signed-release.txt","inspect":false}""")),
+            Complete("d", Call("bad", ToolNames.ARCHIVE_OPEN, """{"path":"revision/A.csv","inspect":"yes"}""")),
+            Complete("e", Call("csv", ToolNames.ARCHIVE_OPEN, """{"path":"revision/B.csv","inspect":true}"""),
+                Call("json", ToolNames.ARCHIVE_OPEN, """{"path":"clocks/L6.json","inspect":true}""")),
+            Complete("f", Message("S8")));
+        using var session = new Session(responses, maxTurns: 10);
+        var file = Path.Combine(AppContext.BaseDirectory, "long-workflows", "roster.zip");
+        var run = await session.ConsoleSession.RunAsync(Command.Parse(["ask", "Shift?", "--file", file, "--no-web"]),
+            default);
+        var first = responses.Requests[0];
+        var open = first.GetProperty("tools").EnumerateArray()
+            .Single(tool => tool.GetProperty("name").GetString() == ToolNames.ARCHIVE_OPEN);
+        Assert.Contains("inspect", open.GetProperty("parameters").GetProperty("required")
+            .EnumerateArray().Select(property => property.GetString()));
+        Assert.False(first.GetProperty("parallel_tool_calls").GetBoolean());
+        Assert.Contains("ZIP slots remaining: 6", first.GetProperty("instructions").GetString());
+        Assert.Contains("revision B, station 14", run.Executions[1].Output);
+        Assert.DoesNotContain("station 14", run.Executions[2].Output);
+        Assert.NotNull(run.Executions[3].Error);
+        var batch = responses.Requests[4];
+        Assert.False(batch.TryGetProperty("parallel_tool_calls", out _));
+        Assert.Contains("ZIP slots remaining: 5", batch.GetProperty("instructions").GetString());
+        Assert.StartsWith("zip2 · revision/B.csv · sheet=CSV", run.Executions[4].Output);
+        Assert.Contains("14,S8", run.Executions[4].Output);
+        Assert.StartsWith("zip3 · clocks/L6.json · sheet=$/duty", run.Executions[5].Output);
+        var next = responses.Requests[5];
+        Assert.Contains("ZIP slots remaining: 3", next.GetProperty("instructions").GetString());
+        Assert.Contains("Several tables are ready", next.GetProperty("instructions").GetString());
+        Assert.Equal("medium", next.GetProperty("reasoning").GetProperty("effort").GetString());
+        Assert.Equal("low", batch.GetProperty("reasoning").GetProperty("effort").GetString());
+        Assert.All(responses.Requests, request =>
+            Assert.DoesNotContain("station 14", request.GetProperty("instructions").GetString()));
+    }
+
+    [Fact]
     public async Task OpensOnlyRequestedFilesAndPublishesHandlesOnTheNextTurnAsync()
     {
         const string note = """{"path":"release-note.txt"}""";
