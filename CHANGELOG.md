@@ -2,6 +2,14 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.47.0** completes the [architecture review](docs/architecture-review.md).
+
+- Enforce per-turn tool permissions, preserve external tool bindings and reject invalid web document handles.
+- Keep SealBot connection state consistent and finish browser and MCP cleanup even when individual operations fail.
+- Separate document receipts and CLI trace formatting while preserving the recording format.
+- Use one local date per chat request and align prompts with widget text limits and available web tools.
+- Extend Roslyn checks for documentation, configuration, logging, literals and service registrations.
+
 **v0.46.15** checks the desktop command bindings and the separation between WPF controls and conversation state.
 
 **v0.46.14** moves sending, replies, cancellation, attachments, connections and shutdown into testable chat commands.

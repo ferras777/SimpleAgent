@@ -1163,8 +1163,9 @@ dotnet test SimpleAgent.slnx -c Release --settings tests/coverage.runsettings --
 | v0.30.0 | 365 | 4,020 / 4,247 (94.7%) | 2,899 / 3,275 (88.5%) |
 | v0.31.0 | 374 | 4,135 / 4,363 (94.8%) | 3,027 / 3,407 (88.8%) |
 | v0.46.9 CLI and shared runtime | 452 | 4,808 / 5,036 (95.5%) | 3,338 / 3,746 (89.1%) |
+| v0.47.0 CLI and shared runtime | 509 | 4,934 / 5,155 (95.7%) | 3,318 / 3,760 (88.2%) |
 
-The desktop suite runs separately. In v0.46.15 all 124 desktop tests passed, covering 71.2% of lines and 74.1% of branches in the SealBot assembly.
+The desktop suite runs separately. In v0.47.0 all 147 desktop tests passed, covering 73.8% of lines and 76.0% of branches in the SealBot assembly.
 
 | v0.4.0 layer | Lines | Branches |
 | --- | ---: | ---: |
