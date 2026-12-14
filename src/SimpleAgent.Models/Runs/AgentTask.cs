@@ -51,7 +51,8 @@ public sealed class AgentTask
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(number, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(number, Files.Length);
-        return ChatTask(Question, Files, Files[number - 1], PreviousResponse).WithExternalTools(ExternalTools.Values);
+        var selected = ChatTask(Question, Files, Files[number - 1], PreviousResponse);
+        return selected.WithExternalBindings(ExternalTools);
     }
 
     private static AgentTask ChatTask(string question, ImmutableArray<Attachment> files, Attachment? active,
@@ -79,14 +80,25 @@ public sealed class AgentTask
     {
         ArgumentNullException.ThrowIfNull(definitions);
         var external = definitions.ToImmutableDictionary(tool => tool.Name, StringComparer.Ordinal);
-        if (external.Keys.Any(name => name == ToolNames.ASK_USER || Tools.Contains(name)))
+        if (external.Keys.Any(name => name == ToolNames.ASK_USER || _tools.Contains(name)))
         {
             throw new ArgumentException("External tools must have unique function names.", nameof(definitions));
         }
 
+        return WithExternalBindings(ExternalTools.AddRange(external));
+    }
+
+    private AgentTask WithExternalBindings(ImmutableDictionary<string, ExternalToolDefinition> external)
+    {
+        if (external.IsEmpty)
+        {
+            return this;
+        }
+
+        // A newly selected attachment can enable a reader whose name already belongs to this session.
         var task = (AgentTask)MemberwiseClone();
-        task.ExternalTools = task.ExternalTools.AddRange(external);
-        task._tools = _tools.AddRange(external.Keys.Order(StringComparer.Ordinal));
+        task.ExternalTools = external;
+        task._tools = _tools.RemoveAll(external.ContainsKey).AddRange(external.Keys.Order(StringComparer.Ordinal));
         return task;
     }
 
@@ -109,7 +121,7 @@ public sealed class AgentTask
     public AgentTask WithDocuments(DocumentCatalog documents)
     {
         ArgumentNullException.ThrowIfNull(documents);
-        if (!documents.HasAttachedTables && (documents.Count == 0 || !Tools.Contains(ToolNames.OPEN_DOCUMENT)) &&
+        if (!documents.HasAttachedTables && (documents.Count == 0 || !OffersBuiltInTool(ToolNames.OPEN_DOCUMENT)) &&
             (documents.MemberCount == 0 || Attachment?.Archive is null))
         {
             return this;
@@ -117,9 +129,14 @@ public sealed class AgentTask
 
         var turn = (AgentTask)MemberwiseClone();
         turn.Documents = documents;
-        turn._tools = ToolAvailability.WithDocuments(Tools, Attachment, documents);
-        return turn;
+        var builtIns = ExternalTools.IsEmpty ? Tools : Tools.RemoveAll(ExternalTools.ContainsKey);
+        turn._tools = ToolAvailability.WithDocuments(builtIns, Attachment, documents);
+        return turn.WithExternalBindings(ExternalTools);
     }
+
+    /// <summary>Checks whether the turn offers a built-in operation under this name.</summary>
+    /// <param name="name">The exact tool name to check.</param>
+    public bool OffersBuiltInTool(string name) => Tools.Contains(name) && !ExternalTools.ContainsKey(name);
 
     /// <summary>Gets the external functions available to the current model turn.</summary>
     public ImmutableDictionary<string, ExternalToolDefinition> ExternalTools { get; private set; } =

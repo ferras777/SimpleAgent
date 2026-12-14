@@ -57,14 +57,15 @@ public sealed class AgentRunner : IAgentRunner
         IUserClarification? clarification)
     {
         ArgumentNullException.ThrowIfNull(task);
-        var allowance = new AttachmentAllowance(task.Tools.Contains(ToolNames.OPEN_DOCUMENT));
+        var dispatcher = new RunToolDispatcher(_tools, externalTools, clarification);
+        var allowance = new AttachmentAllowance(task.OffersBuiltInTool(ToolNames.OPEN_DOCUMENT));
         await using var webSession = allowance.WebDocumentsEnabled ? _tools.StartWebSession() : null;
         var history = new RunHistory();
         for (int turn = 1; turn <= _maxTurns; turn++)
         {
             token.ThrowIfCancellationRequested();
             _observer.ModelStarted(turn);
-            var availableTask = task.WithUserClarification(clarification is not null && turn < _maxTurns);
+            var availableTask = task.WithUserClarification(dispatcher.CanClarify && turn < _maxTurns);
             var turnTask = allowance.PrepareTurn(availableTask).WithRemainingTurns(_maxTurns - turn + 1);
             var response = await _client.SendAsync(turnTask, history.Last, token);
             _observer.ModelFinished(response);
@@ -91,21 +92,7 @@ public sealed class AgentRunner : IAgentRunner
             {
                 token.ThrowIfCancellationRequested();
                 _observer.ToolStarted(call);
-                ToolExecution execution;
-                if (call.Name == ToolNames.ASK_USER)
-                {
-                    execution = clarification is null
-                        ? ToolExecution.Failed(call, "User clarification is unavailable for this task.")
-                        : await clarification.AskAsync(call, token);
-                    clarification = null;
-                }
-                else
-                {
-                    execution = task.ExternalTools.ContainsKey(call.Name) && externalTools is not null
-                        ? await externalTools.ExecuteAsync(call, token)
-                        : await _tools.ExecuteAsync(call, task.Attachment, allowance, token, webSession);
-                }
-
+                var execution = await dispatcher.ExecuteAsync(turnTask, call, allowance, webSession, token);
                 if (execution.FileNumber is { } number)
                 {
                     if (task.Files.Length > 1 && number > 0 && number <= task.Files.Length)

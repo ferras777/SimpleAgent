@@ -18,18 +18,21 @@ internal static class ResponsesRequestBuilder
         OpenAiOptions options, IResponseProgress trace)
     {
         ArgumentNullException.ThrowIfNull(task);
-        bool directDocument = continuation is null && task.Tools.Contains(ToolNames.OPEN_DOCUMENT) &&
-            _documentLink.IsMatch(task.Question);
-        bool linkedPage = continuation is null && task.Tools.Contains(ToolNames.READ_WEB_PAGE) &&
-            MentionsWebPage(task.Question);
+        bool directDocument = continuation is null && task.OffersBuiltInTool(ToolNames.OPEN_DOCUMENT)
+            && _documentLink.IsMatch(task.Question);
+        bool linkedPage = continuation is null && task.OffersBuiltInTool(ToolNames.READ_WEB_PAGE)
+            && MentionsWebPage(task.Question);
         bool readingDocument = continuation?.Outputs.Any(result => result.DocumentSource is not null) == true;
-        bool canSearchWeb = task.Tools.Contains(ToolNames.WEB) && !(directDocument || linkedPage || readingDocument);
+        bool canSearchWeb = task.OffersBuiltInTool(ToolNames.WEB)
+            && !(directDocument || linkedPage || readingDocument);
+        var advertised = task.Tools.Where(name =>
+            name != ToolNames.WEB || canSearchWeb || task.ExternalTools.ContainsKey(name));
         var payload = new Dictionary<string, object>
         {
             ["model"] = options.Model,
             ["instructions"] = AgentInstructions.InstructionsFor(task, continuation, canSearchWeb),
             ["input"] = TurnInput(task, continuation),
-            ["tools"] = ToolSchemaMapper.Definitions(task, includeSearch: canSearchWeb),
+            ["tools"] = ToolSchemaMapper.Definitions(task, advertised),
             ["max_output_tokens"] = MAX_OUTPUT_TOKENS,
             ["stream"] = true,
             ["store"] = true
@@ -66,7 +69,6 @@ internal static class ResponsesRequestBuilder
 
         if (trace is IResponseDiagnostics diagnostics)
         {
-            var advertised = task.Tools.Where(name => name != ToolNames.WEB || canSearchWeb);
             var choice = JsonSerializer.Serialize(payload.GetValueOrDefault("tool_choice", "auto"));
             int outputs = continuation?.Outputs.Length ?? 0;
             diagnostics.Trace("HTTP request", $"POST {ResponsesTransport.Endpoint}\nModel: {options.Model} · " +

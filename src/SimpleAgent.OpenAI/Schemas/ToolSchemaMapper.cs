@@ -11,8 +11,21 @@ namespace SimpleAgent.OpenAI;
 /// <summary>Builds the provider's JSON schema for each permitted operation.</summary>
 internal static class ToolSchemaMapper
 {
-    internal static IEnumerable<object> Definitions(AgentTask task, bool includeSearch = true) =>
-        task.Tools.Where(name => includeSearch || name != ToolNames.WEB).Select<string, object>(name =>
+    internal static IEnumerable<object> Definitions(AgentTask task, IEnumerable<string> advertised) =>
+        advertised.Select(name => task.ExternalTools.TryGetValue(name, out var tool)
+            ? ExternalDefinition(tool)
+            : BuiltInDefinition(task, name));
+
+    private static object ExternalDefinition(ExternalToolDefinition tool) => new
+    {
+        type = "function",
+        name = tool.Name,
+        description = tool.Description,
+        parameters = JsonSerializer.Deserialize<JsonElement>(tool.InputSchema),
+        strict = false
+    };
+
+    private static object BuiltInDefinition(AgentTask task, string name) =>
         name switch
         {
             ToolNames.SELECT_ATTACHMENT => Function(name,
@@ -110,16 +123,8 @@ internal static class ToolSchemaMapper
                 new { }, []),
             ToolNames.READ_FILE => Function(name, "Read the supplied document as data. File name: " +
                 task.Attachment!.Name, new Dictionary<string, object>(), []),
-            _ when task.ExternalTools.TryGetValue(name, out var tool) => new
-            {
-                type = "function",
-                name,
-                description = tool.Description,
-                parameters = JsonSerializer.Deserialize<JsonElement>(tool.InputSchema),
-                strict = false
-            },
             _ => throw new InvalidOperationException($"Unknown tool definition: {name}.")
-        });
+        };
 
     private static bool SupportsTextCheck(string name) =>
         name is ToolNames.READ_FILE or ToolNames.PDF_READ_PAGE or ToolNames.READ_WEB_PAGE;
