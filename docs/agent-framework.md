@@ -1,46 +1,47 @@
-# От ручного цикла к Microsoft Agent Framework в SimpleAgent
+# From a hand-written agent loop to Microsoft Agent Framework
 
-[К README](../Readme.md) · [Ручная реализация перед переходом](https://github.com/ntulenev/SimpleAgent/blob/0aef3709a96963b9d8e771da6b57deba0724a9d6/src/SimpleAgent.Logic/AgentRunner.cs) · [Текущий AgentRunner](../src/SimpleAgent.Logic/AgentRunner.cs)
+[Back to the README](../Readme.md) · [Original AgentRunner](https://github.com/ntulenev/SimpleAgent/blob/0aef3709a96963b9d8e771da6b57deba0724a9d6/src/SimpleAgent.Logic/AgentRunner.cs) · [Current AgentRunner](../src/SimpleAgent.Logic/AgentRunner.cs)
 
-**Агент** получает задачу, выбирает следующий шаг с помощью модели и возвращает ответ.
-**Харнес** — код вокруг модели, который решает, какие инструменты доступны, выполняет вызовы,
-передаёт результаты обратно, следит за бюджетом и определяет, можно ли завершить задачу.
+An **agent** takes a task, uses a model to decide what to do next and returns an answer.
+The **harness** is the code around the model. It decides which tools are available, runs them,
+sends the results back to the model, tracks the request budget and checks whether the task is complete.
 
-В SimpleAgent до версии 1.0 цикл целиком исполнял `AgentRunner`. Теперь `ChatClientAgent` из
-Microsoft Agent Framework запускает задачу, а `FunctionInvokingChatClient` из Microsoft.Extensions.AI
-ведёт диалог с вызовами функций. Правила работы с файлами, разрешения MCP, проверка доказательств
-и формат ответа GAIA остались в проекте. Это разделение одинаково для CLI, SealBot и оценки GAIA.
+Before SimpleAgent 1.0, `AgentRunner` managed the entire loop. Now `ChatClientAgent` from
+Microsoft Agent Framework starts each run, and `FunctionInvokingChatClient` from Microsoft.Extensions.AI
+handles the exchange of tool calls and results. SimpleAgent still controls file access, MCP permissions,
+evidence checks and GAIA answer formatting. The CLI, SealBot and the GAIA evaluator all use this design.
 
-## Один пример для обоих вариантов
+## Follow one calculation through the offline demo
 
-У Марса два спутника. Сколько отпечатков нужно, если напечатать по 12 снимков каждого?
-Чтобы увидеть весь путь без ключа API, запустите из корня репозитория на .NET 10.
+Mars has two moons. If you need 12 prints of each moon, how many prints do you need in total?
+
+Run the following command from the repository root with .NET 10. The demo needs no API key.
 
 ```powershell
 dotnet run --project src/SimpleAgent -c Release -- demo --plain
 ```
 
-[Демонстрационный транспорт](../src/SimpleAgent/Demo/ReplayHandler.cs) воспроизводит два записанных
-ответа модели. Калькулятор работает локально. Если передать ему другие данные или потерять идентификатор
-вызова, транспорт отклонит второй запрос.
+The [demo transport](../src/SimpleAgent/Demo/ReplayHandler.cs) replays two recorded model responses.
+The calculator runs locally. Before returning the second response, the transport checks the previous
+response ID, the tool call ID and the calculated value.
 
-| Шаг | Что происходит | Что проверить в трассе |
+| Step | What happens | What to look for in the trace |
 | --- | --- | --- |
-| 1 | Модель сообщает результат поиска и запрашивает умножение | Ответ `demo_search`, функция `calculator`, идентификатор `prints` |
-| 2 | Код выполняет `multiply` с аргументами `2` и `12` | `Result  24` |
-| 3 | Харнес отправляет результат с `call_id = prints` и `previous_response_id = demo_search` | `Model turn 2` |
-| 4 | Модель формулирует ответ со ссылкой | `demo_answer`, `2 model turns`, `1 local call` |
+| 1 | The model reports a search result and requests multiplication. | Response `demo_search`, tool `calculator`, call ID `prints` |
+| 2 | The calculator runs `multiply` with `2` and `12`. | `Result  24` |
+| 3 | The harness sends the result with `call_id = prints` and `previous_response_id = demo_search`. | `Model turn 2` |
+| 4 | The model answers the question and cites its source. | `demo_answer`, `2 model turns`, `1 local call` |
 
-Два идентификатора нужны по разным причинам. Ответ модели может содержать несколько вызовов.
-`previous_response_id` выбирает ответ, а `call_id` связывает каждое значение с конкретным вызовом
-внутри него. Если две функции вернули одинаковое число, сопоставлять их по тексту нельзя.
+Why two IDs? A single response can contain several tool calls. `previous_response_id` identifies
+the response to continue. Within that response, `call_id` matches each result to the call that
+produced it. Two tools can return the same number, so matching results by value would be ambiguous.
 
-## Как написать цикл самостоятельно
+## Write the loop yourself
 
-Ниже сокращённый вариант на контрактах проекта. Он работает с задачей без вложений, внешних
-функций и веб-доступа. Для простоты разрешим только вычисление, даже если модель предложит
-другую операцию. `IModelClient` выполняет один обмен с провайдером. `ILocalTools` разбирает
-аргументы, проверяет их и возвращает `ToolExecution`.
+Both C# examples focus on the multiplication step. This first version uses SimpleAgent's own
+interfaces. `IModelClient` handles one exchange with the provider. `ILocalTools` parses and validates
+the arguments and returns a `ToolExecution`. The example runs without attachments, external functions
+or web access. It only executes calculator calls, even if the model asks for another tool.
 
 ```csharp
 using SimpleAgent.Abstractions;
@@ -53,7 +54,7 @@ static async Task<RunResult> RunManuallyAsync(
     IModelClient model, ILocalTools tools, CancellationToken token)
 {
     const int maxTurns = 3;
-    var task = new AgentTask("Сколько будет 2 × 12?", web: false, attachment: null);
+    var task = new AgentTask("What is 2 × 12?", web: false, attachment: null);
     var history = new List<ToolContinuation>();
     var allowance = new AttachmentAllowance();
 
@@ -89,21 +90,23 @@ static async Task<RunResult> RunManuallyAsync(
 }
 ```
 
-Самый важный момент здесь — проверка `IsFinalTurn` **до** выполнения функций. Если модель
-попросила записать отчёт на последнем ходу, операция изменила бы файл, а сообщить модели
-об успехе было бы уже невозможно. `ToolContinuation` также проверяет, что на каждый запрос
-пришёл ровно один результат. Ошибка аргументов считается результатом и даёт модели шанс исправиться.
+Check `IsFinalTurn` **before** running any tools. Imagine a model that asks to save a report on
+the last turn. Writing the file would change the user's data with no turn left to tell the model
+whether the write succeeded.
 
-Для полноценного агента потребуется добавить снимок доступных файлов, ограничение чтения,
-восстановление после неудачного поиска, отмену ожидания пользователя и освобождение браузера.
-Эти шаги можно проследить в [исходном цикле](https://github.com/ntulenev/SimpleAgent/blob/0aef3709a96963b9d8e771da6b57deba0724a9d6/src/SimpleAgent.Logic/AgentRunner.cs#L56-L125).
+`ToolContinuation` also checks that every call has exactly one result. Invalid arguments produce
+an error result, giving the model a chance to correct the call on the next turn.
 
-## Как сделать то же с готовым агентом
+The [original loop](https://github.com/ntulenev/SimpleAgent/blob/0aef3709a96963b9d8e771da6b57deba0724a9d6/src/SimpleAgent.Logic/AgentRunner.cs#L56-L125)
+also takes a snapshot of available files, limits how much data tools can read, recovers from failed
+searches, handles cancellation while waiting for a user reply and releases the browser session.
 
-Для обычной функции удобно начать с `AIFunctionFactory.Create`. В примере `client` — настроенный
-`IChatClient` провайдера с поддержкой вызова функций. Его жизненным циклом управляет вызывающий код.
-Пакеты для этого примера — [Microsoft.Agents.AI 1.28.0](https://www.nuget.org/packages/Microsoft.Agents.AI/1.28.0)
-и [Microsoft.Extensions.AI 10.11.0](https://www.nuget.org/packages/Microsoft.Extensions.AI/10.11.0).
+## Let Microsoft Agent Framework run the loop
+
+For a function with a stable signature, start with `AIFunctionFactory.Create`. The caller supplies
+an `IChatClient` configured for function calling and manages the client's lifetime.
+This example uses [Microsoft.Agents.AI 1.28.0](https://www.nuget.org/packages/Microsoft.Agents.AI/1.28.0)
+and [Microsoft.Extensions.AI 10.11.0](https://www.nuget.org/packages/Microsoft.Extensions.AI/10.11.0).
 
 ```csharp
 using Microsoft.Agents.AI;
@@ -114,36 +117,37 @@ static async Task<string> RunWithFrameworkAsync(IChatClient client, Cancellation
     var multiply = AIFunctionFactory.Create(
         (decimal left, decimal right) => left * right,
         name: "multiply",
-        description: "Умножает два десятичных числа.");
+        description: "Multiplies two decimal numbers.");
 
     var agent = new ChatClientAgent(client,
-        instructions: "Выполняй умножение через инструмент multiply.",
+        instructions: "Use the multiply tool for multiplication.",
         name: "Calculator",
         tools: [multiply]);
 
     var session = await agent.CreateSessionAsync(cancellationToken: token);
-    var response = await agent.RunAsync("Сколько будет 2 × 12?", session, cancellationToken: token);
+    var response = await agent.RunAsync("What is 2 × 12?", session, cancellationToken: token);
     return response.Text;
 }
 ```
 
-Фабрика строит описание параметров из сигнатуры C#. Когда модель запрашивает `multiply`,
-стандартный обработчик вызывает функцию, собирает результаты и продолжает диалог.
-Для следующего вопроса в том же диалоге можно передать ту же `session`. Для независимого задания
-создайте новую. Модель всё ещё выбирает, вызвать ли функцию. Если расчёт обязателен, проверяйте
-факт вызова и его результат перед выдачей ответа.
+The factory derives the parameter schema from the C# signature. When the model requests `multiply`,
+the framework invokes the function, collects its result and continues the conversation.
+Reuse `session` for a follow-up question in the same conversation. Create a fresh session for an
+independent task.
 
-Этот пример показывает стандартные настройки Microsoft. В нём нет нашего резерва последнего
-хода, обработчика MCP и проверок GAIA. Подробнее о механизме — в документации Microsoft по
-[вызову инструментов](https://learn.microsoft.com/dotnet/ai/conceptual/calling-tools)
-и [слоям агента](https://learn.microsoft.com/en-us/agent-framework/agents/agent-pipeline).
+The model still decides whether to call the tool. If the task requires a verified calculation,
+check that the call ran and inspect its result before accepting the answer.
 
-## Как устроен SimpleAgent 1.0
+This example uses the framework defaults. SimpleAgent adds a reserved final turn, MCP dispatch
+and GAIA evidence checks. Microsoft's guides explain how [tool calling](https://learn.microsoft.com/dotnet/ai/conceptual/calling-tools)
+fits into the [agent pipeline](https://learn.microsoft.com/en-us/agent-framework/agents/agent-pipeline).
 
-В рабочем приложении один инструмент может иметь разную схему на разных ходах. Например,
-после открытия архива появляется новый идентификатор документа. Схема должна разрешить его
-со следующего запроса. Для этого мы сохранили [построитель схем](../src/SimpleAgent.OpenAI/Schemas/ToolSchemaMapper.cs)
-и подключили свой адаптер к стандартному циклу.
+## How SimpleAgent 1.0 combines the two approaches
+
+A tool's schema can change between turns. For example, opening a file inside an archive creates
+a document handle. Readers should accept that handle starting with the next request.
+SimpleAgent keeps its [schema builder](../src/SimpleAgent.OpenAI/Schemas/ToolSchemaMapper.cs)
+and connects the provider to the framework's loop through a chat client adapter.
 
 ```mermaid
 sequenceDiagram
@@ -153,84 +157,84 @@ sequenceDiagram
     participant C as RunChatClient
     participant R as RunContext
     participant T as RunFunction
-    H->>A: RunAsync через OpenTelemetryAgent
-    A->>F: Сообщение пользователя
+    H->>A: RunAsync via OpenTelemetryAgent
+    A->>F: User message
     F->>C: GetResponseAsync
-    C->>R: Подготовить ход и запросить модель
+    C->>R: Prepare the turn and call the model
     R-->>C: demo_search, calculator, prints
-    C-->>F: ChatResponse с FunctionCallContent
+    C-->>F: ChatResponse with FunctionCallContent
     F->>T: InvokeAsync
-    T->>R: Проверить разрешение и вычислить 2 × 12
+    T->>R: Check permission and calculate 2 × 12
     R-->>T: ToolExecution
-    T-->>F: FunctionResultContent с результатом 24
-    F->>C: Результат и ConversationId
-    C->>R: Записать продолжение и запросить модель
+    T-->>F: FunctionResultContent with result 24
+    F->>C: Result and ConversationId
+    C->>R: Record the continuation and call the model
     R-->>C: demo_answer
-    C-->>F: Ответ без функций
-    F-->>A: Сообщения запуска
+    C-->>F: Answer with no pending calls
+    F-->>A: Messages from the run
     A-->>H: AgentResponse
 ```
 
-| Ответственность | В ручном цикле | В версии 1.0 |
+| Responsibility | Hand-written loop | SimpleAgent 1.0 |
 | --- | --- | --- |
-| Следующий запрос после функции | `for` и `foreach` в `AgentRunner` | `FunctionInvokingChatClient` с последовательным исполнением |
-| Сеанс | История и переменные цикла | Отдельный запуск `ChatClientAgent` и [RunContext](../src/SimpleAgent.Logic/RunContext.cs) на задачу |
-| Формат вызова | `FunctionCall` и список `ToolExecution` | [RunFunction](../src/SimpleAgent.Logic/RunFunction.cs) связывает `AIFunction` с исходным вызовом и возвращает `FunctionResultContent` |
-| Продолжение | `ToolContinuation` передаётся вручную | [RunChatClient](../src/SimpleAgent.Logic/RunChatClient.cs) сверяет `ConversationId` и `call_id`, затем строит `ToolContinuation` |
-| Права на инструменты | Проверки в диспетчере | Тот же [диспетчер](../src/SimpleAgent.Logic/RunToolDispatcher.cs) проверяет снимок хода и подключённый MCP-сервер |
-| Протокол провайдера | HTTP, SSE, схема функций и цитаты | [ResponsesClient](../src/SimpleAgent.OpenAI/ResponsesClient.cs) сохраняет эти обязанности и передаёт поток событий интерфейсу |
-| Наблюдаемость | События `IRunObserver` и запись JSONL | Те же события плюс `OpenTelemetryAgent` с источником `SimpleAgent` и отключённым сбором содержимого сообщений |
+| Follow-up requests | `for` and `foreach` in `AgentRunner` | `FunctionInvokingChatClient` invokes functions in sequence and submits the results. |
+| Session state | History and local variables in the loop | Each task gets its own `ChatClientAgent` run and [RunContext](../src/SimpleAgent.Logic/RunContext.cs). |
+| Function calls | `FunctionCall` and a list of `ToolExecution` objects | [RunFunction](../src/SimpleAgent.Logic/RunFunction.cs) binds an `AIFunction` to the original call and returns `FunctionResultContent`. |
+| Continuation | The runner passes `ToolContinuation` explicitly. | [RunChatClient](../src/SimpleAgent.Logic/RunChatClient.cs) checks `ConversationId` and `call_id` before building a `ToolContinuation`. |
+| Tool permissions | The dispatcher checks each call. | The same [dispatcher](../src/SimpleAgent.Logic/RunToolDispatcher.cs) checks the turn's permissions and the connected MCP server. |
+| Provider protocol | HTTP, SSE, function schemas and citations | [ResponsesClient](../src/SimpleAgent.OpenAI/ResponsesClient.cs) still handles these details and streams progress to the UI. |
+| Observability | `IRunObserver` events and JSONL recordings | `OpenTelemetryAgent` adds tracing under the `SimpleAgent` source with message content collection disabled. |
 
-### Почему у цикла именно такие настройки
+### Why these settings matter
 
-- **Единственный цикл функций.** В [AgentRunner](../src/SimpleAgent.Logic/AgentRunner.cs) стоит
-  `UseProvidedChatClientAsIs = true`. Мы уже создали `FunctionInvokingChatClient` с нужными
-  ограничениями. Повторно оборачивать его в стандартный обработчик не требуется.
-- **Состояние на один запуск.** `AgentRunner` можно разделять через DI. У каждого вызова свой
-  каталог, браузер, список `AdditionalTools` и история. Для продолжения разговора SealBot
-  передаёт идентификатор последнего успешного ответа. Содержимое предыдущих файлов не копируется
-  в общую память фреймворка. Адаптер передаёт только результаты текущей группы вызовов.
-- **Порядок действий.** При `AllowConcurrentInvocation = false` выбор вложения и чтение файла
-  выполняются по очереди. Оба используют один снимок прав. Выбранный файл станет активным
-  на следующем ходу. Неизвестные имена идут в обработчик отказа. Модель не может
-  зарегистрировать новый инструмент, назвав его в ответе.
-- **Сохранение данных.** Аргументы попадают в адаптер в исходном виде, даже если JSON повреждён.
-  В `RawRepresentation` результата функции хранится типизированный `ToolExecution` с проверками,
-  изображениями и источниками. Финальное сообщение получает `RunResult` только после проверки
-  доказательств, поэтому отказ этой проверки отражается в телеметрии как ошибка запуска.
-  Для переноса сеанса между процессами понадобится отдельный формат хранения.
-- **Лимиты и ошибки.** `MaximumIterationsPerRequest` ограничивает цикл библиотеки.
-  `RunContext` дополнительно считает реальные запросы, включая повтор поиска и исправление
-  ответа с непроверенными данными. `SimpleAgent__MaxTurns` по умолчанию равен 6.
-  `MaximumConsecutiveErrorsPerRequest = 0` сразу передаёт неожиданное исключение вызывающему
-  коду. Ожидаемые ошибки инструментов передаются модели как `ToolExecution.Failed`.
-- **Телеметрия.** Чтобы получать трассировки в хосте с настроенным OpenTelemetry, подпишитесь
-  на источник через `AddSource("SimpleAgent")`. Экспортёр в проекте не настроен.
-  Трасса CLI и файлы JSONL независимы от этой настройки и могут содержать данные задачи.
+- **One function loop.** [AgentRunner](../src/SimpleAgent.Logic/AgentRunner.cs) sets
+  `UseProvidedChatClientAsIs = true` because it already supplies a `FunctionInvokingChatClient`
+  with the required limits. This prevents the agent from adding a second function handler.
+- **State belongs to one run.** The host can share `AgentRunner` through dependency injection.
+  Each run owns its document catalog, optional browser session, `AdditionalTools` list and history.
+  SealBot continues a conversation using the last successful response ID. The adapter forwards
+  only the current batch of tool results. It keeps previous files out of shared framework state.
+- **Tool order and permissions.** With `AllowConcurrentInvocation = false`, selecting an attachment
+  and reading a file happen in sequence. Both calls use the same snapshot of permissions, so
+  the new selection takes effect on the next turn. Unknown names go to a rejection handler.
+  Naming a tool in a model response cannot register it.
+- **Preserving evidence.** The adapter keeps the original arguments even when the JSON is malformed.
+  Each function result stores a typed `ToolExecution` in `RawRepresentation`, including evidence
+  checks, images and sources. The final message receives a `RunResult` only after the evidence checks
+  pass. A failed check therefore appears in telemetry as a failed run. Moving a session between
+  processes would require a separate storage format.
+- **Limits and errors.** `MaximumIterationsPerRequest` bounds the framework loop. `RunContext`
+  counts actual model requests, including search retries and attempts to correct an unverified answer.
+  `SimpleAgent__MaxTurns` defaults to 6. With `MaximumConsecutiveErrorsPerRequest = 0`, unexpected
+  exceptions propagate to the caller immediately. Expected tool failures return to the model
+  through `ToolExecution.Failed`.
+- **Telemetry.** If the host uses OpenTelemetry, subscribe to the trace source with
+  `AddSource("SimpleAgent")`. The project does not configure an exporter. CLI traces and JSONL
+  recordings have separate settings and may contain task data.
 
-### Как выбрать подход для следующего проекта
+### Choose an approach for your next project
 
-Для небольшой функции со стабильной сигнатурой начните с `AIFunctionFactory.Create` и
-`ChatClientAgent`. Для общей диагностики или фильтрации вызовов подходят
-[промежуточные обработчики Microsoft](https://learn.microsoft.com/en-us/agent-framework/agents/middleware/defining-middleware).
-Если нужен особый протокол провайдера, динамические права или строгая проверка доказательств,
-сохраните эти правила за явным интерфейсом и протестируйте его с фиксированными ответами.
-Ручной цикл удобен для изучения протокола и для сценариев, где порядок каждого перехода задаёт приложение.
+For a small tool with a stable signature, start with `AIFunctionFactory.Create` and `ChatClientAgent`.
+Use [agent middleware](https://learn.microsoft.com/en-us/agent-framework/agents/middleware/defining-middleware)
+for shared diagnostics or to filter calls. If you need a custom provider protocol, permissions that
+change between turns or strict evidence checks, put those rules behind an explicit interface and
+test them with scripted responses. A hand-written loop is useful when learning the protocol or
+when the application needs to control every transition.
 
-Цена адаптации в SimpleAgent — дополнительное преобразование сообщений и зависимость от пакетов
-Microsoft. Для подключения другого протокола потребуется реализовать `IModelClient` и проверить поддержку
-нужных возможностей, в том числе поиска, вложений и продолжения по идентификатору.
-Сам переход на фреймворк ничего не говорит о точности ответов или расходе токенов.
+SimpleAgent pays for this flexibility with an extra message conversion step and dependencies on
+Microsoft packages. To support another provider protocol, implement `IModelClient` and verify the
+features you need, such as search, attachments and continuation by response ID. Measure answer
+accuracy and token usage separately to find out whether the migration affects either one.
 
-## Как проверить изменения без API-ключа
+## Verify the behavior without an API key
 
 ```powershell
 dotnet test tests/SimpleAgent.Tests -c Release --filter "Category=Logic|FullyQualifiedName~LongWorkflowTests"
 ```
 
-- [AgentFrameworkTests](../tests/SimpleAgent.Tests/Logic/AgentFrameworkTests.cs) проверяет изоляцию двух
-  запусков с одинаковыми ID, отказ при чужом результате, учёт повторного запроса, исключения и метки OpenTelemetry.
-- [ToolDispatchTests](../tests/SimpleAgent.Tests/Logic/ToolDispatchTests.cs) проверяет запрет записи
-  без разрешения, подмену имени внешней функции и выбор файла посреди группы вызовов.
-- [LongWorkflowTests](../tests/SimpleAgent.Tests/Integration/LongWorkflowTests.cs) воспроизводит задачи
-  на 11–14 ходов с реальными архивами, SQL, расчётами и проверкой финального ответа.
+- [AgentFrameworkTests](../tests/SimpleAgent.Tests/Logic/AgentFrameworkTests.cs) covers overlapping
+  runs with identical call IDs, mismatched results, retry accounting, exceptions and OpenTelemetry tags.
+- [ToolDispatchTests](../tests/SimpleAgent.Tests/Logic/ToolDispatchTests.cs) covers unauthorized writes,
+  name collisions between external and local functions, and file selection within a batch.
+- [LongWorkflowTests](../tests/SimpleAgent.Tests/Integration/LongWorkflowTests.cs) exercises tasks that
+  take 11–14 turns and involve real archives, SQL queries, calculations and final answer checks.
