@@ -71,7 +71,10 @@ Answer, Activity and Trace change which steps are visible.
 [TranscriptView](../src/SealBot/Views/TranscriptView.xaml) owns the scroll viewer and delegates pixel scrolling
 to a recycling panel. The transcript retains all entries while the panel creates views near the viewport.
 [TranscriptPanel](../src/SealBot/Views/TranscriptPanel.cs) targets the end during an append if the reader
-is already following a scrollable transcript. The scroll host handles changes to existing rows and the viewport.
+is already following a scrollable transcript. During history navigation it can defer recycling up to 12
+previously displayed rows per measure pass, within eight viewport heights of the last layout. Larger jumps
+and automatic following use normal recycling. Only automatic following preloads a fifth of a page on
+each side of the viewport. The scroll host handles changes to existing rows and the viewport.
 [MessageViewState](../src/SealBot/Views/MessageViewState.cs) keeps selection offsets and checklist view models
 under weak keys using message identity. It holds no controls or documents. Identical replies remain independent.
 [AnswerView](../src/SealBot/Answers/AnswerView.cs) builds a selectable FlowDocument for the WPF document viewer.
@@ -129,6 +132,8 @@ Apply the same startup fix to older baselines so that WPF does not also open the
 
 The [topic detection comparison](topic-detection-performance.md) isolates the first call in v0.49.2 and v0.49.3
 and measures its effect on the first turn in the chat window.
+The [scroll comparison](transcript-scroll-performance.md) measures first and repeat visits to mixed answers
+in histories of 100, 500 and 1000 turns using the `scroll` scenario.
 
 ## Verification on Windows
 

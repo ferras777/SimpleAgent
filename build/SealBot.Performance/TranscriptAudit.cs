@@ -75,13 +75,13 @@ internal sealed class TranscriptAudit(MainWindow window, ConversationViewModel m
         return null;
     }
 
-    private static async Task SettleAsync()
+    internal static async Task SettleAsync()
     {
         await Task.Delay(_settleTime);
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
     }
 
-    private void Append(string scenario, int turn)
+    internal void Append(string scenario, int turn)
     {
         var transcript = model.Transcript;
         string question = $"Review batch {turn}.";
@@ -99,7 +99,7 @@ internal sealed class TranscriptAudit(MainWindow window, ConversationViewModel m
         transcript.Message("SealBot", answer, MessageKind.Answer, question);
     }
 
-    private async Task ResetAsync()
+    internal async Task ResetAsync()
     {
         await model.NewChat.ExecuteAsync();
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
@@ -109,7 +109,7 @@ internal sealed class TranscriptAudit(MainWindow window, ConversationViewModel m
         }
     }
 
-    private static async Task<double> TimeAsync(Action action)
+    internal static async Task<double> TimeAsync(Action action)
     {
         long start = Stopwatch.GetTimestamp();
         action();

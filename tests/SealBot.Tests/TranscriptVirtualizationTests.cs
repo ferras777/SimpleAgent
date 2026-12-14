@@ -198,6 +198,82 @@ public sealed class TranscriptVirtualizationTests
     });
 
     [Fact]
+    public Task NearScrollReusesAnswersButLongJumpsAndResetReleaseContainers() =>
+        WithTranscript((transcript, window, scroll) =>
+        {
+            var list = (TranscriptView)window.Content;
+            transcript.Message("SealBot", CHECKLIST, MessageKind.Answer);
+            for (int i = 1; i < 180; i++)
+            {
+                transcript.Message("SealBot", $"**Answer {i}**", MessageKind.Answer);
+            }
+            Drain(window);
+            var following = VirtualizingPanel.GetCacheLength(list);
+            Assert.True(following.CacheBeforeViewport > 0);
+            scroll.ScrollToTop();
+            Drain(window);
+            Assert.Equal(0, VirtualizingPanel.GetCacheLength(list).CacheAfterViewport);
+            var view = Entry<FlowDocumentScrollViewer>(list, 0);
+            var box = Find<CheckBox>(view);
+            box.IsChecked = true;
+            scroll.ScrollToVerticalOffset(view.ActualHeight + scroll.ViewportHeight);
+            Drain(window);
+            Assert.True(scroll.VerticalOffset > view.ActualHeight);
+            scroll.ScrollToTop();
+            Drain(window);
+            Assert.Same(view, Entry<FlowDocumentScrollViewer>(list, 0));
+            Assert.True(Find<CheckBox>(view).IsChecked);
+
+            scroll.ScrollToEnd();
+            Drain(window);
+            AssertAtEnd(scroll);
+            Assert.Equal(following, VirtualizingPanel.GetCacheLength(list));
+            Assert.Null(list.ItemContainerGenerator.ContainerFromIndex(0));
+            scroll.ScrollToTop();
+            Drain(window);
+            var restored = Entry<FlowDocumentScrollViewer>(list, 0);
+            Assert.NotSame(view, restored);
+            Assert.True(Find<CheckBox>(restored).IsChecked);
+            transcript.Clear();
+            Drain(window);
+            Assert.Empty(list.Items);
+            Assert.Equal(following, VirtualizingPanel.GetCacheLength(list));
+            transcript.Message("SealBot", CHECKLIST, MessageKind.Answer);
+            Drain(window);
+            Assert.False(Find<CheckBox>(Entry<FlowDocumentScrollViewer>(list, 0)).IsChecked);
+        });
+
+    [Fact]
+    public Task ScrollingManyPagesDoesNotAccumulateOffscreenRows() => WithTranscript((transcript, window, scroll) =>
+    {
+        var list = (TranscriptView)window.Content;
+        for (int i = 0; i < 250; i++)
+        {
+            transcript.Message("You", $"Question {i}", MessageKind.User);
+        }
+        Drain(window);
+        scroll.ScrollToTop();
+        Drain(window);
+
+        for (int page = 1; page <= 16; page++)
+        {
+            scroll.ScrollToVerticalOffset(page * scroll.ViewportHeight);
+            Drain(window);
+            var realized = Enumerable.Range(0, list.Items.Count)
+                .Select(list.ItemContainerGenerator.ContainerFromIndex).OfType<FrameworkElement>().ToArray();
+            Assert.NotEmpty(realized);
+            int distant = realized.Count(item =>
+            {
+                double top = item.TranslatePoint(default, scroll).Y;
+                return top >= scroll.ActualHeight + scroll.ViewportHeight ||
+                    top + item.ActualHeight <= -scroll.ViewportHeight;
+            });
+            Assert.InRange(distant, 0, 12);
+        }
+        Assert.Null(list.ItemContainerGenerator.ContainerFromIndex(0));
+    });
+
+    [Fact]
     public Task RecreatedMessagesRestoreSelectionsAndIndependentChecklists() =>
         WithTranscript((transcript, window, scroll) =>
         {
