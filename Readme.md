@@ -39,6 +39,10 @@ elapsed times, request settings, response and tool call IDs, full text tool argu
 checkpoints, errors and cancellation. Each model response shows input, output and total tokens as reported by
 the API, including cached input and reasoning-token counts when available. Model turns also show the running
 total for the current message. Missing usage is marked as unreported. Switch views during or after a run.
+The [virtualized transcript](docs/transcript-virtualization.md) follows new messages at the bottom.
+Scroll up to read earlier messages without jumping to the latest reply. Return to the bottom to resume
+following. Scrolling away and back preserves text selections in questions and answers and checked tasks.
+
 Open **MCP** to select a local JSON configuration and inspect the servers
 and tools discovered on its live connections. [MCP configuration examples](#connect-mcp-tools)
 

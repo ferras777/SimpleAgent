@@ -50,7 +50,7 @@ internal sealed class TranscriptAudit(MainWindow window, ConversationViewModel m
 
     private void CheckAnswer(string scenario)
     {
-        var answer = FindAnswer(window.TranscriptScroll);
+        var answer = FindAnswer(window.TranscriptList);
         if (answer is null || answer.ActualHeight <= 0 ||
             scenario == "markdown" && answer.Document.Blocks.Count != PARAGRAPHS + 1 ||
             scenario == "checklist" &&
@@ -119,7 +119,7 @@ internal sealed class TranscriptAudit(MainWindow window, ConversationViewModel m
 
     private void Record(string phase, int turns, List<double> samples)
     {
-        var list = (ItemsControl)window.TranscriptScroll.Content;
+        var list = window.TranscriptList;
         if (list.Items.Count != turns * ITEMS_PER_TURN)
         {
             throw new InvalidOperationException("The displayed transcript does not match the scenario.");
@@ -127,9 +127,19 @@ internal sealed class TranscriptAudit(MainWindow window, ConversationViewModel m
 
         int realized = Enumerable.Range(0, list.Items.Count)
             .Count(index => list.ItemContainerGenerator.ContainerFromIndex(index) is not null);
+        var scroll = (ScrollViewer)VisualTreeHelper.GetChild(list, 0);
+        double remaining = scroll.ScrollableHeight - scroll.VerticalOffset;
+        if (turns > 0 && (remaining > END_TOLERANCE ||
+            list.ItemContainerGenerator.ContainerFromIndex(list.Items.Count - 1) is null ||
+            turns == TOTAL_TURNS && realized == list.Items.Count))
+        {
+            throw new InvalidOperationException(
+                $"Unexpected layout at {phase} ({turns} turns, {realized} containers, {remaining} pixels to end).");
+        }
         _rows.Add(Measurement.Capture(process, phase, samples, turns, realized));
     }
 
+    private const double END_TOLERANCE = 1;
     private const int NARROW_WIDTH = 720;
     private static readonly TimeSpan _settleTime = TimeSpan.FromSeconds(1);
     private const int TOTAL_TURNS = 100;

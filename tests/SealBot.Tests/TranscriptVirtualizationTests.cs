@@ -1,0 +1,173 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Threading;
+using SealBot.Answers;
+using Xunit;
+
+namespace SealBot.Tests;
+
+public sealed class TranscriptVirtualizationTests
+{
+    [Fact]
+    public Task EndFollowsNewTurnsButReadingHistoryDoesNotJump() => WithTranscript((transcript, window, scroll) =>
+    {
+        var list = (TranscriptView)window.Content;
+        for (int turn = 0; turn < 60; turn++)
+        {
+            transcript.Message("You", $"Question {turn}", MessageKind.User);
+            transcript.Detail("Model", "Reading", "Preparing a reply");
+            transcript.Message("SealBot", $"**Answer {turn}**", MessageKind.Answer);
+        }
+        Drain(window);
+        AssertAtEnd(scroll);
+        Assert.Null(list.ItemContainerGenerator.ContainerFromIndex(0));
+        Assert.NotNull(list.ItemContainerGenerator.ContainerFromIndex(list.Items.Count - 1));
+        Assert.True(Find<VirtualizingStackPanel>(list).Children.Count < list.Items.Count / 2);
+
+        scroll.ScrollToTop();
+        Drain(window);
+        Assert.Equal(0, scroll.VerticalOffset);
+        Assert.Null(list.ItemContainerGenerator.ContainerFromIndex(list.Items.Count - 1));
+        scroll.ScrollToVerticalOffset(137);
+        Drain(window);
+        double reading = scroll.VerticalOffset;
+        Assert.InRange(reading, 136, 138);
+        transcript.Message("SealBot", "Later reply", MessageKind.Answer);
+        Drain(window);
+        Assert.Equal(reading, scroll.VerticalOffset, 1);
+        Assert.Null(list.ItemContainerGenerator.ContainerFromIndex(list.Items.Count - 1));
+
+        scroll.ScrollToEnd();
+        Drain(window);
+        AssertAtEnd(scroll);
+        transcript.Message("SealBot", string.Join("\n\n", Enumerable.Repeat("Long text", 100)), MessageKind.Answer);
+        Drain(window);
+        AssertAtEnd(scroll);
+        window.Width = 720;
+        transcript.TraceMode = true;
+        Drain(window);
+        AssertAtEnd(scroll);
+        scroll.ScrollToTop();
+        Drain(window);
+        transcript.Clear();
+        Drain(window);
+        Assert.Empty(list.Items);
+        Assert.Equal(0, scroll.VerticalOffset);
+        transcript.Message("You", new string('A', 5000), MessageKind.User);
+        Drain(window);
+        AssertAtEnd(scroll);
+    });
+
+    [Fact]
+    public Task RecreatedMessagesRestoreSelectionsAndIndependentChecklists() => WithTranscript((transcript, window, scroll) =>
+    {
+        var list = (TranscriptView)window.Content;
+        transcript.Message("You", "Review tasks", MessageKind.User);
+        transcript.Message("SealBot", "**Plan** and details", MessageKind.Answer);
+        transcript.Message("SealBot", CHECKLIST, MessageKind.Answer);
+        Drain(window);
+        var question = Entry<TextBox>(list, 0);
+        question.Select(0, 6);
+        var answer = Entry<RichTextBox>(list, 1);
+        var title = Assert.IsType<Bold>(Assert.IsType<Paragraph>(answer.Document.Blocks.FirstBlock).Inlines.FirstInline);
+        answer.Selection.Select(title.ContentStart, title.ContentEnd);
+        Assert.Equal("Plan", answer.Selection.Text);
+        var tasks = Tasks(list, 2);
+        tasks[0].Items[0].Completed = true;
+        tasks[1].Items[1].Completed = true;
+
+        for (int turn = 0; turn < 80; turn++)
+        {
+            transcript.Message("You", $"Other {turn}", MessageKind.User);
+        }
+        transcript.Message("SealBot", CHECKLIST, MessageKind.Answer);
+        Drain(window);
+        Assert.Null(list.ItemContainerGenerator.ContainerFromIndex(2));
+        Assert.All(Tasks(list, list.Items.Count - 1), item => Assert.Equal(0, item.Completed));
+        scroll.ScrollToTop();
+        Drain(window);
+        Assert.Equal(0, scroll.VerticalOffset);
+        Assert.NotSame(question, Entry<TextBox>(list, 0));
+        Assert.NotSame(answer, Entry<RichTextBox>(list, 1));
+        Assert.Equal("Review", Entry<TextBox>(list, 0).SelectedText);
+        Assert.Equal("Plan", Entry<RichTextBox>(list, 1).Selection.Text);
+        var restored = Tasks(list, 2);
+        Assert.True(restored[0].Items[0].Completed);
+        Assert.False(restored[0].Items[1].Completed);
+        Assert.True(restored[1].Items[1].Completed);
+        Assert.False(restored[1].Items[0].Completed);
+    });
+
+    private static ChecklistViewModel[] Tasks(ItemsControl list, int index) =>
+        Entry<RichTextBox>(list, index).Document.Blocks.OfType<BlockUIContainer>()
+            .Select(block => Assert.IsType<ChecklistViewModel>(Assert.IsType<ChecklistCard>(block.Child).DataContext))
+            .ToArray();
+
+    private static T Entry<T>(ItemsControl list, int index) where T : DependencyObject
+    {
+        var row = list.ItemContainerGenerator.ContainerFromIndex(index);
+        Assert.NotNull(row);
+        return Find<T>(row);
+    }
+
+    private static T Find<T>(DependencyObject root) where T : DependencyObject =>
+        Descendants(root).OfType<T>().First();
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var nested in Descendants(child))
+            {
+                yield return nested;
+            }
+        }
+    }
+
+    private static void AssertAtEnd(ScrollViewer scroll)
+    {
+        Assert.True(scroll.ScrollableHeight > 0);
+        Assert.InRange(scroll.ScrollableHeight - scroll.VerticalOffset, -1, 1);
+    }
+
+    private static void Drain(Window window) =>
+        window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+    private static Task WithTranscript(Action<TranscriptViewModel, Window, ScrollViewer> check) =>
+        AnswerViewTests.OnDesktop(() =>
+        {
+            var transcript = new TranscriptViewModel();
+            var list = new TranscriptView { ItemsSource = transcript.Entries };
+            var window = new Window
+            {
+                Content = list, Width = 1000, Height = 520,
+                ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual
+            };
+            window.Left = SystemParameters.VirtualScreenLeft - window.Width - 1;
+            try
+            {
+                window.Show();
+                Drain(window);
+                check(transcript, window, Find<ScrollViewer>(list));
+            }
+            finally
+            {
+                window.Close();
+                Drain(window);
+            }
+        });
+
+    private const string CHECKLIST = """
+        ```checklist
+        {"title":"Plan","items":["A","B"]}
+        ```
+
+        ```checklist
+        {"title":"Plan","items":["A","B"]}
+        ```
+        """;
+}

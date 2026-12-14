@@ -17,22 +17,26 @@ internal sealed class MessageBubble : ContentControl
         Focusable = false;
         DataContextChanged += (_, args) =>
         {
-            if (args.NewValue is ChatMessage item)
+            BeginAnimation(OpacityProperty, null);
+            if (args.NewValue is not ChatMessage item)
             {
-                Content = Create(item.Author, item.Text, item.Kind, item.Question, item.Connecting);
+                Content = null;
+                return;
             }
-        };
-        Loaded += (_, _) =>
-        {
-            if (SystemParameters.ClientAreaAnimation)
+
+            var state = MessageViewState.For(item);
+            Content = Create(item, state);
+            if (!state.Presented && SystemParameters.ClientAreaAnimation)
             {
                 BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, _fadeTime));
             }
+            state.Presented = true;
         };
     }
 
-    internal static Border Create(string author, string message, MessageKind kind, string question, bool connecting)
+    private static Border Create(ChatMessage item, MessageViewState state)
     {
+        var (author, message, kind, question, connecting) = item;
         bool user = kind == MessageKind.User;
         var block = new StackPanel();
         if (kind is MessageKind.Answer or MessageKind.Error)
@@ -41,7 +45,7 @@ internal sealed class MessageBubble : ContentControl
             FrameworkElement view = kind == MessageKind.Error
                 ? new UnsolvedCard(new Unsolved(connecting ? "Couldn't connect to MCP" : "Couldn't complete the task",
                     message, null))
-                : AnswerView.CreateForChat(message, question, out copyText);
+                : AnswerView.CreateForChat(message, question, out copyText, state);
             var header = new DockPanel();
             var copy = CopyButton(copyText);
             DockPanel.SetDock(copy, Dock.Right);
@@ -56,11 +60,13 @@ internal sealed class MessageBubble : ContentControl
             {
                 block.Children.Add(Label(author, "Accent", true));
             }
-            block.Children.Add(new TextBox
+            var text = new TextBox
             {
                 Text = message, IsReadOnly = true, IsUndoEnabled = false, TextWrapping = TextWrapping.Wrap,
                 BorderThickness = default, Background = Brushes.Transparent, Padding = default, FontSize = 16
-            });
+            };
+            state.Restore(text);
+            block.Children.Add(text);
         }
         var bubble = new Border
         {

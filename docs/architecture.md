@@ -67,7 +67,12 @@ Stop cancels the active run. Closing waits for it to finish before disposing of 
 A new chat clears the transcript and draft while keeping connected servers.
 
 [TranscriptViewModel](../src/SealBot/ViewModels/TranscriptViewModel.cs) groups steps between messages.
-Answer, Activity and Trace change which steps are visible. Interactive checklists keep task state per answer.
+Answer, Activity and Trace change which steps are visible.
+[TranscriptView](../src/SealBot/Views/TranscriptView.xaml) owns the scroll viewer and delegates pixel scrolling
+to a recycling panel. The transcript retains all entries while the panel creates views near the viewport.
+[MessageViewState](../src/SealBot/Views/MessageViewState.cs) keeps selection offsets and checklist view models
+under weak keys using message identity. It holds no controls or documents. Identical replies remain independent.
+[Scrolling tests](../tests/SealBot.Tests/TranscriptVirtualizationTests.cs) exercise the real panel on an STA thread.
 [Command tests](../tests/SealBot.Tests/ChatCommandTests.cs) use a scripted session and fake dialogs.
 [Binding tests](../tests/SealBot.Tests/BindingTests.cs) check the command names in the window and dependencies
 between the window, view models and session.
@@ -109,6 +114,7 @@ The [performance probe](../build/SealBot.Performance) is a development executabl
 process to measure first use and memory without a test host or previous chat. It references SealBot to reuse the
 actual window and transcript bindings. Neither application references the probe. CI builds it with the solution.
 Run the [offline measurements](sealbot-performance.md) on an idle Windows desktop for comparable timings.
+The [virtualization comparison](transcript-virtualization.md) includes a repeat run of the v0.48.0 baseline.
 
 ## Verification on Windows
 
