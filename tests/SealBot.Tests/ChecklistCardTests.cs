@@ -18,8 +18,11 @@ public sealed class ChecklistCardTests
             **В путь!**
             """, out var copy);
         var card = Assert.IsType<ChecklistCard>(Assert.IsType<BlockUIContainer>(view.Document.Blocks.FirstBlock).Child);
+        card.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        card.Measure(new System.Windows.Size(500, 300));
         Assert.Equal("0 / 2", card.Count.Text);
-        var first = Assert.IsType<CheckBox>(card.Tasks.Children[0]);
+        var row = card.Tasks.ItemContainerGenerator.ContainerFromIndex(0);
+        var first = Assert.IsType<CheckBox>(System.Windows.Media.VisualTreeHelper.GetChild(row, 0));
         first.IsChecked = true;
         Assert.Equal("1 / 2", card.Count.Text);
         Assert.Contains("- [x] Зарядить телефон", copy());
@@ -28,6 +31,18 @@ public sealed class ChecklistCardTests
         first.IsChecked = false;
         Assert.DoesNotContain("[x]", copy());
     });
+
+    [Fact]
+    public void SeparateAnswersDoNotShareTaskState()
+    {
+        var data = new Checklist("Plan", ["A", "A"]);
+        var first = new ChecklistViewModel(data);
+        var second = new ChecklistViewModel(data);
+        first.Items[1].Completed = true;
+        Assert.Equal("1 / 2", first.Progress);
+        Assert.EndsWith("- [x] A", first.Markdown);
+        Assert.Equal("0 / 2", second.Progress);
+    }
 
     [Theory]
     [InlineData("""{"title":"Test","items":[]}""")]

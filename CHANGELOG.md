@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v0.46.12** binds checklist progress and copied task states to a per-answer view model.
+
 **v0.46.11** prevents terminal profiles from adding ANSI formatting to plain or redirected CLI output on GitHub Actions.
 
 **v0.46.10** moves the release history from the README into this changelog.
