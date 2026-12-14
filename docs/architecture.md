@@ -10,12 +10,14 @@ flowchart TD
     Runner --> Model[IModelClient]
     Model --> Provider[OpenAI transport and SSE]
     Provider --> Prompts[Versioned instructions]
-    Runner --> Local[ILocalTools]
+    Runner --> Dispatch[Run tool dispatcher]
+    Dispatch --> Local[ILocalTools]
     Local --> Documents[Document formats and OCR]
     Local --> Web[Pages and downloads]
     Web --> Decoder[IDownloadDecoder]
     Decoder --> Documents
-    Runner --> External[MCP session]
+    Dispatch --> External[MCP session]
+    Dispatch --> Clarification[User clarification]
     Runner --> Observer[Progress observer]
 ```
 
@@ -28,6 +30,15 @@ Arrows show runtime calls. [ProjectBoundaryTests](../tests/SimpleAgent.Tests/Arc
 3. [AgentRunner](../src/SimpleAgent.Logic/AgentRunner.cs) creates new limits, a document catalog, history and optional browser session for each task. The next turn sees files opened during the previous turn. Multiple calls in one response use the file selection advertised for that turn.
 4. [RunHistory](../src/SimpleAgent.Logic/RunHistory.cs) allows one search retry after an empty failed search when a retry and final turn still fit. Unresolved checkpoints prevent completion. Transport failures preserve the HTTP status and do not trigger automatic resubmission.
 5. [RunUsage](../src/SimpleAgent.Models/Runs/RunUsage.cs) totals completed model turns. An unreported count makes the total unknown. The evaluation observer also checks for requests without a completed response.
+
+### Tool dispatch
+
+[RunToolDispatcher](../src/SimpleAgent.Logic/RunToolDispatcher.cs) checks each function against the
+names offered at the start of the turn. Hosted search runs at the provider. A clarification channel
+can be used once per run. External names keep their external schema and executor even when a newly
+selected file enables a local reader with the same name. The connected session must offer the requested
+name. A disabled function or a missing executor produces a tool error with the original call ID, so
+the remaining calls in the batch can still run. The final turn is reserved for an answer.
 
 ## SealBot desktop state
 

@@ -71,6 +71,19 @@ public sealed class HostTests
     }
 
     [Fact]
+    public async Task AskWithoutExportReturnsACorrelatedErrorAndContinuesAsync()
+    {
+        var model = new ScriptedHandler(Complete("tool", Call("save", "write_report", """{"markdown":"# OK"}""")),
+            Complete("finish", Message("No export requested.")));
+
+        Assert.Equal(0, await RunAsync(["ask", "Summarize", "--plain", "--no-web"], model));
+
+        var output = model.Requests[1].GetProperty("input")[0];
+        Assert.Equal("save", output.GetProperty("call_id").GetString());
+        Assert.Contains("disabled", output.GetProperty("output").GetString());
+    }
+
+    [Fact]
     public async Task DesktopDiscoveryRejectsUnavailableCallsBeforeReachingTheServerAsync()
     {
         await using var server = new McpFixture();

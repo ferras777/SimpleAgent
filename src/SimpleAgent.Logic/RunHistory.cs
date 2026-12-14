@@ -15,7 +15,7 @@ internal sealed class RunHistory
     internal bool TryRetrySearch(ModelTurn response, AgentTask task, int remaining)
     {
         if (_retriedSearch || !response.AllSearchesFailed || !string.IsNullOrWhiteSpace(response.Answer)
-            || !task.Tools.Contains(ToolNames.WEB) || remaining <= 1)
+            || !task.OffersBuiltInTool(ToolNames.WEB) || remaining <= 1)
         {
             return false;
         }
