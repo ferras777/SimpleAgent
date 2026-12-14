@@ -26,8 +26,7 @@ public sealed class RunResult
 
         var executions = ImmutableArray.CreateBuilder<ToolExecution>();
         var sources = new HashSet<SourceCitation>();
-        long? tokens = final.Tokens;
-        int turns = 1;
+        var usage = new RunUsage();
         foreach (var step in history)
         {
             ArgumentNullException.ThrowIfNull(step);
@@ -44,17 +43,17 @@ public sealed class RunResult
                     sources.Add(source);
                 }
             }
-            tokens += step.Origin.Tokens;
-            turns++;
+            usage.Include(step.Origin.Tokens);
         }
 
+        usage.Include(final.Tokens);
         sources.UnionWith(final.Sources);
         Answer = final.Answer;
         FinalResponse = final.Id;
-        Turns = turns;
+        Turns = usage.Turns;
         Executions = executions.ToImmutable();
         Sources = [.. sources];
-        Tokens = tokens;
+        Tokens = usage.Tokens;
     }
 
     /// <summary>Gets the final visible answer.</summary>

@@ -1,0 +1,58 @@
+using SimpleAgent.Models.Runs;
+using SimpleAgent.Models.Tools;
+using SimpleAgent.Models.Turns;
+
+namespace SimpleAgent.Logic;
+
+/// <summary>Tracks the append-only turn sequence and evidence still needed to finish one task.</summary>
+internal sealed class RunHistory
+{
+    internal ToolContinuation? Last => _steps.LastOrDefault();
+
+    internal void Append(ModelTurn response, IReadOnlyList<ToolExecution> outputs) =>
+        _steps.Add(new ToolContinuation(response, outputs));
+
+    internal bool TryRetrySearch(ModelTurn response, AgentTask task, int remaining)
+    {
+        if (_retriedSearch || !response.AllSearchesFailed || !string.IsNullOrWhiteSpace(response.Answer)
+            || !task.Tools.Contains(ToolNames.WEB) || remaining <= 1)
+        {
+            return false;
+        }
+
+        _steps.Add(ToolContinuation.RetrySearch(response));
+        _retriedSearch = true;
+        return true;
+    }
+
+    internal void Observe(TaskCheckpoint check)
+    {
+        if (check.Verified)
+        {
+            _unresolved.Remove(check.Requirement);
+        }
+        else
+        {
+            _unresolved.Add(check.Requirement);
+        }
+    }
+
+    internal RunResult Complete(ModelTurn response)
+    {
+        if (_unresolved.Count != 0)
+        {
+            throw new InvalidDataException("Unresolved task checkpoints: " + string.Join(", ", _unresolved));
+        }
+
+        if (string.IsNullOrWhiteSpace(response.Answer))
+        {
+            throw new InvalidDataException("Web search failed and the model returned no answer.");
+        }
+
+        return new RunResult(response, _steps);
+    }
+
+    private readonly List<ToolContinuation> _steps = [];
+    private readonly HashSet<string> _unresolved = new(StringComparer.OrdinalIgnoreCase);
+    private bool _retriedSearch;
+}

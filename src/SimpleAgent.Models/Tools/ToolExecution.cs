@@ -75,14 +75,7 @@ public sealed class ToolExecution
             throw new ArgumentException("Expected a ZIP member handle.", nameof(handle));
         }
 
-        string reader = file.Json is { } json ? $"JSON · {json.Arrays.Length} record array(s) · use json_list" :
-            !file.Sheets.IsEmpty ? $"sheets: {string.Join(", ", file.Sheets.Select(sheet => sheet.Name))}"
-            : file.Pdf is { } pdf ? $"{pdf.PageCount} PDF page(s)" : "text for read_file";
-        if (file.CanFindEvidence)
-        {
-            reader += " · evidence_find searches this and other opened text sources in one call";
-        }
-
+        string reader = DocumentReceipt.Describe(file);
         return new ToolExecution(call, $"{handle.Value} · {file.Name} · {reader}", null, null)
         {
             OpenedMember = file.Name
@@ -114,9 +107,7 @@ public sealed class ToolExecution
     {
         RequireTool(call, ToolNames.READ_ARCHIVED_PAGE);
         ArgumentNullException.ThrowIfNull(capture);
-        string timestamp = capture.Captured.ToString("u", CultureInfo.InvariantCulture);
-        string output = $"Captured {timestamp}\nOriginal: {capture.Original}\nSnapshot: {capture.Page.Source.Url}" +
-            $"\n{capture.Page.Text}";
+        string output = DocumentReceipt.Describe(capture);
         return new ToolExecution(call, output, null, null) { Capture = capture, DocumentSource = capture.Page.Source };
     }
 
@@ -248,13 +239,15 @@ public sealed class ToolExecution
         RequireTool(call, ToolNames.DATA_QUERY);
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(result);
-        return new ToolExecution(call, output, null, null) { Query = query, QueryResult = result };
+        return new ToolExecution(call, output, null, null) { QueryData = new(query, result) };
     }
 
     /// <summary>Gets the worksheet SQL statement and its sources.</summary>
-    public WorksheetQuery? Query { get; private init; }
+    public WorksheetQuery? Query => QueryData?.Query;
     /// <summary>Gets the observed SQL result.</summary>
-    public WorksheetQueryResult? QueryResult { get; private init; }
+    public WorksheetQueryResult? QueryResult => QueryData?.Result;
+
+    private QueryEvidence? QueryData { get; init; }
 
     /// <summary>Gets the ranked changes produced by a successful comparison.</summary>
     public TableComparison? Comparison { get; private init; }
@@ -306,7 +299,7 @@ public sealed class ToolExecution
     {
         RequireTool(call, ToolNames.ENTITY_LOOKUP);
         ArgumentNullException.ThrowIfNull(lookup);
-        return new ToolExecution(call, lookup.Output, null, null) { Entity = lookup, DocumentSource = lookup.Source };
+        return new ToolExecution(call, lookup.Output, null, null) { EntityData = new(null, lookup, null), DocumentSource = lookup.Source };
     }
 
     /// <summary>Records the grouped, cited statements returned by a two-hop Wikidata read.</summary>
@@ -316,7 +309,7 @@ public sealed class ToolExecution
     {
         RequireTool(call, ToolNames.ENTITY_PATH);
         ArgumentNullException.ThrowIfNull(path);
-        return new ToolExecution(call, path.Output, null, null) { EntityPath = path, DocumentSource = path.Sources[0] };
+        return new ToolExecution(call, path.Output, null, null) { EntityData = new(null, null, path), DocumentSource = path.Sources[0] };
     }
 
     /// <summary>Combines the name decision with the original operation, or returns clarification alone.</summary>
@@ -336,19 +329,21 @@ public sealed class ToolExecution
         string output = read is null ? resolution.Output : $"{resolution.Output}\n{read.Output}";
         return new ToolExecution(call, output, null, read?.Error)
         {
-            Resolution = resolution, Entity = read?.Entity, EntityPath = read?.EntityPath,
+            EntityData = new(resolution, read?.Entity, read?.EntityPath),
             DocumentSource = read?.DocumentSource
         };
     }
 
     /// <summary>Gets the name resolution returned before any Wikidata statements.</summary>
-    public EntityResolution? Resolution { get; private init; }
+    public EntityResolution? Resolution => EntityData?.Resolution;
 
     /// <summary>Gets the evidence collected by a two-hop Wikidata read.</summary>
-    public EntityPathResult? EntityPath { get; private init; }
+    public EntityPathResult? EntityPath => EntityData?.Path;
 
     /// <summary>Gets the evidence returned by a successful Wikidata lookup.</summary>
-    public EntityLookupResult? Entity { get; private init; }
+    public EntityLookupResult? Entity => EntityData?.Lookup;
+
+    private EntityEvidence? EntityData { get; init; }
 
     /// <summary>Records the excerpts returned by the cross-document search.</summary>
     /// <param name="call">The originating evidence_find call.</param>

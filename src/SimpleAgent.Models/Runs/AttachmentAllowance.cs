@@ -32,13 +32,13 @@ public sealed class AttachmentAllowance
     }
 
     /// <summary>Reserves a local OCR attempt before rendering or recognizing a page.</summary>
-    public bool TryReadOcr() => Interlocked.Increment(ref _ocrReads) <= MAX_OCR_READS;
+    public bool TryReadOcr() => _reads.TryReadOcr();
 
     /// <summary>Reserves one Wikidata search or relation lookup for this task.</summary>
-    public bool TryLookupEntity() => WebDocumentsEnabled && Interlocked.Increment(ref _entityLookups) <= MAX_LOOKUPS;
+    public bool TryLookupEntity() => WebDocumentsEnabled && _reads.TryLookupEntity();
 
     /// <summary>Reserves one HTML fetch before sending the request.</summary>
-    public bool TryReadPage() => WebDocumentsEnabled && Interlocked.Increment(ref _pageReads) <= MAX_PAGE_READS;
+    public bool TryReadPage() => WebDocumentsEnabled && _reads.TryReadPage();
 
     /// <summary>Reserves a single transcription attempt per selected audio file.</summary>
     public bool TryStartTranscription()
@@ -84,14 +84,9 @@ public sealed class AttachmentAllowance
     /// <summary>Maximum PDF result characters supplied across an entire task, including excerpt headers.</summary>
     public const int MAX_PDF_CHARACTERS = 4096;
     private const int MAX_WORD_CHARACTERS = 4096;
-    private const int MAX_LOOKUPS = 8;
-    private int _entityLookups;
-    private const int MAX_PAGE_READS = 3;
-    private const int MAX_OCR_READS = 2;
     private int _remainingWordCharacters = MAX_WORD_CHARACTERS;
-    private int _ocrReads;
+    private readonly ReadBudget _reads = new();
     private DocumentCatalog? _turnDocuments;
-    private int _pageReads;
     private int _remainingPdfCharacters = MAX_PDF_CHARACTERS;
     private Attachment? _currentFile;
     private readonly HashSet<Attachment?> _previewed = [];

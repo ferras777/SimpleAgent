@@ -18,8 +18,7 @@ internal sealed class EvaluationObserver : IEvaluationObserver
     public void BeginTask()
     {
         StartedTurns = 0;
-        CompletedTurns = 0;
-        _reportedTokens = 0;
+        _usage = new RunUsage();
         _calls.Clear();
     }
 
@@ -33,8 +32,7 @@ internal sealed class EvaluationObserver : IEvaluationObserver
     /// <inheritdoc/>
     public void ModelFinished(ModelTurn response)
     {
-        CompletedTurns++;
-        _reportedTokens += response.Tokens;
+        _usage.Include(response.Tokens);
         foreach (string status in response.SearchStatuses)
         {
             _calls.Add(new(StartedTurns, ToolNames.WEB, "hosted", status, null));
@@ -62,11 +60,11 @@ internal sealed class EvaluationObserver : IEvaluationObserver
         _timeline.CheckpointObserved(checkpoint, remainingTurns);
 
     public int StartedTurns { get; private set; }
-    public int CompletedTurns { get; private set; }
-    public long? Tokens => StartedTurns == CompletedTurns ? _reportedTokens : null;
+    public int CompletedTurns => _usage.Turns;
+    public long? Tokens => StartedTurns == CompletedTurns ? _usage.Tokens : null;
     public IReadOnlyList<ToolAttempt> Calls => _calls;
 
     private readonly IRunObserver _timeline;
     private readonly List<ToolAttempt> _calls = [];
-    private long? _reportedTokens;
+    private RunUsage _usage = new();
 }
