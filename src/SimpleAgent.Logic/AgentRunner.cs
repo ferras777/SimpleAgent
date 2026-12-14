@@ -1,9 +1,9 @@
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Models.Runs;
-using SimpleAgent.Models.Tools;
-using SimpleAgent.Models.Turns;
 
 namespace SimpleAgent.Logic;
 
@@ -57,73 +57,30 @@ public sealed class AgentRunner : IAgentRunner
         IUserClarification? clarification)
     {
         ArgumentNullException.ThrowIfNull(task);
-        var dispatcher = new RunToolDispatcher(_tools, externalTools, clarification);
-        var allowance = new AttachmentAllowance(task.OffersBuiltInTool(ToolNames.OPEN_DOCUMENT));
-        await using var webSession = allowance.WebDocumentsEnabled ? _tools.StartWebSession() : null;
-        var history = new RunHistory();
-        for (int turn = 1; turn <= _maxTurns; turn++)
+        token.ThrowIfCancellationRequested();
+        await using var run = new RunContext(task, _client, _observer, _tools, externalTools, clarification, _maxTurns);
+        var chat = new RunChatClient(run);
+        using var functions = new FunctionInvokingChatClient(chat)
         {
-            token.ThrowIfCancellationRequested();
-            _observer.ModelStarted(turn);
-            var availableTask = task.WithUserClarification(dispatcher.CanClarify && turn < _maxTurns);
-            var turnTask = allowance.PrepareTurn(availableTask)
-                .WithTurnBudget(_maxTurns - turn + 1, turn - 1, history.PendingChecks);
-            var response = await _client.SendAsync(turnTask, history.Last, token);
-            _observer.ModelFinished(response);
-            if (response.Calls.IsEmpty)
-            {
-                if (history.TryRecover(response, turnTask, _maxTurns - turn))
-                {
-                    continue;
-                }
-
-                var completed = history.Complete(response);
-                _logger.LogDebug("Run completed after {TurnCount} model turns", turn);
-                return completed;
-            }
-
-            if (turnTask.IsFinalTurn)
-            {
-                break;
-            }
-
-            List<ToolExecution> outputs = [];
-            var nextTask = task;
-            foreach (var call in response.Calls)
-            {
-                token.ThrowIfCancellationRequested();
-                _observer.ToolStarted(call);
-                var execution = await dispatcher.ExecuteAsync(turnTask, call, allowance, webSession, token);
-                if (execution.FileNumber is { } number)
-                {
-                    if (task.Files.Length > 1 && number > 0 && number <= task.Files.Length)
-                    {
-                        nextTask = task.SelectFile(number);
-                    }
-                    else
-                    {
-                        execution = ToolExecution.Failed(call, "Choose an attachment number offered for this message.");
-                    }
-                }
-
-                var result = allowance.Admit(execution);
-                _observer.ToolFinished(result);
-                if (result.Checkpoint is { } check)
-                {
-                    history.Observe(check);
-                    _observer.CheckpointObserved(check, _maxTurns - turn);
-                }
-
-                outputs.Add(result);
-            }
-
-            history.Append(response, outputs);
-            task = nextTask;
-        }
-
-        throw new TurnLimitExceededException(_maxTurns);
+            AdditionalTools = chat.Functions,
+            AllowConcurrentInvocation = false,
+            MaximumIterationsPerRequest = _maxTurns,
+            MaximumConsecutiveErrorsPerRequest = 0
+        };
+        var agent = new ChatClientAgent(functions, new ChatClientAgentOptions
+        {
+            Name = AGENT_NAME,
+            UseProvidedChatClientAsIs = true
+        });
+        using var instrumented = new OpenTelemetryAgent(agent, AGENT_NAME) { EnableSensitiveData = false };
+        var response = await instrumented.RunAsync(task.Question, cancellationToken: token);
+        var completed = response.Messages.LastOrDefault()?.RawRepresentation as RunResult
+            ?? throw new InvalidDataException("Expected a completed run from the agent.");
+        _logger.LogDebug("Run completed after {TurnCount} model turns", completed.Turns);
+        return completed;
     }
 
+    private const string AGENT_NAME = "SimpleAgent";
     private readonly IModelClient _client;
     private readonly ILocalTools _tools;
     private readonly IRunObserver _observer;

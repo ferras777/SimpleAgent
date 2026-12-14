@@ -7,9 +7,11 @@ namespace SimpleAgent.Logic;
 /// <summary>Tracks the append-only turn sequence and evidence still needed to finish one task.</summary>
 internal sealed class RunHistory
 {
+    internal int Count => _steps.Count;
+
     internal ToolContinuation? Last => _steps.LastOrDefault();
 
-    internal void Append(ModelTurn response, IReadOnlyList<ToolExecution> outputs) =>
+    internal void Append(ModelTurn response, IEnumerable<ToolExecution> outputs) =>
         _steps.Add(new ToolContinuation(response, outputs));
 
     internal int PendingChecks => _unresolved.Count;

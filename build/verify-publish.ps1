@@ -19,7 +19,8 @@ try {
         dotnet publish (Join-Path $root "src/$target") -c Release --no-build -o $destination
         foreach ($asset in @("$target.dll", 'tessdata/eng.traineddata', '.playwright/package/package.json',
             'SimpleAgent.Presentation.dll', 'SimpleAgent.Tools.dll', 'SimpleAgent.Documents.dll',
-            'SimpleAgent.Web.dll', 'SimpleAgent.Mcp.dll', 'SimpleAgent.Hosting.dll')) {
+            'SimpleAgent.Web.dll', 'SimpleAgent.Mcp.dll', 'SimpleAgent.Hosting.dll', 'SimpleAgent.Logic.dll',
+            'Microsoft.Agents.AI.dll', 'Microsoft.Extensions.AI.dll')) {
             if (!(Test-Path -LiteralPath (Join-Path $destination $asset) -PathType Leaf)) {
                 throw "Missing $target asset $asset"
             }

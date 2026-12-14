@@ -2,6 +2,12 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v1.0.0** moves CLI, SealBot and GAIA runs to [Microsoft Agent Framework](docs/agent-framework.md).
+Microsoft.Extensions.AI invokes tools in order. Each task has its own budget and evidence history, and
+OpenTelemetry instrumentation leaves sensitive content disabled. Existing commands and settings still apply.
+This release also includes [long GAIA scenarios](examples/long-workflows), checkpoint recovery and structured
+final answers for evaluation on the default model.
+
 **v0.50.1** [limits local build artifacts](docs/build-artifacts.md), removes temporary verification publishes and
 adds an opt-in cleanup script for solution projects.
 
