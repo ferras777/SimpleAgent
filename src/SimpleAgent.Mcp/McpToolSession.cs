@@ -12,31 +12,46 @@ using SimpleAgent.Models.Turns;
 
 namespace SimpleAgent.Mcp;
 
-/// <summary>Discovers and calls MCP tools over connections that live for one agent run.</summary>
+/// <summary>Owns MCP connections for a CLI invocation or a desktop session until replaced or disposed.</summary>
 public sealed class McpToolSession : IMcpSession
 {
-    private McpToolSession() { }
+    private McpToolSession(HttpMessageHandler handler) => _http = new HttpClient(handler);
 
     /// <summary>Opens a validated session and disposes partially established connections on failure.</summary>
     /// <param name="options">The configured server endpoints.</param>
     /// <param name="token">Cancels discovery.</param>
-    public static async Task<IMcpSession> OpenAsync(IOptions<McpOptions> options, CancellationToken token)
+    public static Task<IMcpSession> OpenAsync(IOptions<McpOptions> options, CancellationToken token) =>
+        OpenAsync(options, static () => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }, token);
+
+    internal static async Task<IMcpSession> OpenAsync(IOptions<McpOptions> options, Func<HttpMessageHandler> transport,
+        CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(options);
         var servers = options.Value.Servers!;
-        var session = new McpToolSession();
+        var session = new McpToolSession(transport());
         try
         {
             foreach (var (name, server) in servers)
             {
+                token.ThrowIfCancellationRequested();
                 await session.DiscoverAsync(name, server!, token);
             }
 
+            token.ThrowIfCancellationRequested();
             return session;
         }
-        catch
+        catch (Exception failure)
         {
-            await session.DisposeAsync();
+            try
+            {
+                await session.DisposeAsync();
+            }
+            catch (Exception cleanup)
+            {
+                failure.Data[CLEANUP_ERROR] = cleanup;
+                System.Diagnostics.Trace.TraceWarning("MCP discovery cleanup failed ({0}).", cleanup.GetType().Name);
+            }
+
             throw;
         }
     }
@@ -216,6 +231,7 @@ public sealed class McpToolSession : IMcpSession
         Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException or
         ArgumentException or JsonException or FormatException or NotSupportedException;
 
+    private const string CLEANUP_ERROR = "McpToolSession.CleanupError";
     private const string TEXT_BLOCK_SEPARATOR = "\n";
     private const int MAX_FUNCTION_NAME_LENGTH = 64;
     private const int OPERATION_TIMEOUT_SECONDS = 30;
@@ -226,5 +242,5 @@ public sealed class McpToolSession : IMcpSession
     private readonly Dictionary<string, string[]> _servers = [];
     private readonly List<ExternalToolDefinition> _definitions = [];
     private readonly Dictionary<string, ConnectedTool> _tools = new(StringComparer.Ordinal);
-    private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+    private readonly HttpClient _http;
 }

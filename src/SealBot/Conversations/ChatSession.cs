@@ -19,9 +19,15 @@ namespace SealBot;
 internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgress, IResponseDiagnostics,
     IUserClarification
 {
-    internal ChatSession(IChatFeedback feedback) => _feedback = feedback;
+    internal ChatSession(IChatFeedback feedback) : this(feedback, AgentHost.ConnectAsync) { }
 
-    public IReadOnlyDictionary<string, string[]>? Servers => _mcp?.ConnectedServers;
+    internal ChatSession(IChatFeedback feedback, Func<string, CancellationToken, Task<IMcpSession>> connect)
+    {
+        _feedback = feedback;
+        _connections = new ChatConnections(feedback, connect);
+    }
+
+    public IReadOnlyDictionary<string, string[]>? Servers => _connections.Current?.ConnectedServers;
 
     /// <inheritdoc/>
     public void ResetConversation()
@@ -32,21 +38,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     }
 
     /// <inheritdoc/>
-    public async Task ConnectAsync(string path, CancellationToken token)
-    {
-        Trace("MCP discovery", $"Opening configuration {Path.GetFileName(path)}");
-        var next = await AgentHost.ConnectAsync(path, token);
-        var previous = _mcp;
-        _mcp = next;
-        foreach (var (name, tools) in next.ConnectedServers)
-        {
-            Trace("MCP connected", $"{name} · {tools.Length} permitted tools\n{string.Join(", ", tools)}");
-        }
-        if (previous is not null)
-        {
-            await previous.DisposeAsync();
-        }
-    }
+    public Task ConnectAsync(string path, CancellationToken token) => _connections.ConnectAsync(path, token);
 
     /// <inheritdoc/>
     public async Task<string> SendAsync(string text, string[] paths, CancellationToken token)
@@ -67,12 +59,13 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
         var task = AgentTask.ForChat(text, paths.Length == 0 ? _files : files, _previous);
         Trace("Attachments", task.Files.IsEmpty ? "No files in context." :
             string.Join("\n", task.Files.Select((file, index) => $"{index + 1}. {file.Name}")));
-        if (_mcp is not null)
+        var connection = _connections.Current;
+        if (connection is not null)
         {
-            task = task.WithExternalTools(_mcp.Definitions);
+            task = task.WithExternalTools(connection.Definitions);
         }
 
-        var result = await host.Services.GetRequiredService<IAgentRunner>().RunAsync(task, token, _mcp, this);
+        var result = await host.Services.GetRequiredService<IAgentRunner>().RunAsync(task, token, connection, this);
         token.ThrowIfCancellationRequested();
         _previous = result.FinalResponse;
         _files = task.Files;
@@ -127,7 +120,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     public void ToolStarted(FunctionCall call)
     {
         _toolTimer.Restart();
-        bool external = _mcp?.Definitions.Any(tool => tool.Name == call.Name) == true;
+        bool external = _connections.Current?.Definitions.Any(tool => tool.Name == call.Name) == true;
         _feedback.Report(call.Name, Preview(call.Arguments), $"{(external ? "MCP" : "Local")} call {call.Id.Value}\n" +
             $"Arguments\n{call.Arguments}");
     }
@@ -158,10 +151,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     {
         try
         {
-            if (_mcp is not null)
-            {
-                await _mcp.DisposeAsync();
-            }
+            await _connections.DisposeAsync();
         }
         finally
         {
@@ -171,11 +161,11 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
 
     private const int MAX_PREVIEW_LENGTH = 600;
     private readonly IChatFeedback _feedback;
+    private readonly ChatConnections _connections;
     private readonly Stopwatch _modelTimer = new();
     private readonly Stopwatch _toolTimer = new();
     private ResponseId? _previous;
     private RunUsage _usage = new();
     private IReadOnlyList<Attachment> _files = [];
     private IHost? _host;
-    private IMcpSession? _mcp;
 }
