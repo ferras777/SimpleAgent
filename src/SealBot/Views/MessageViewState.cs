@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using SealBot.Answers;
 
 namespace SealBot;
@@ -17,36 +17,42 @@ internal sealed class MessageViewState
         text.SelectionChanged += (_, _) => (_start, _length) = (text.SelectionStart, text.SelectionLength);
     }
 
-    internal void Restore(RichTextBox text)
+    internal void RestoreChecklists(IEnumerable<ChecklistCard> cards)
     {
         int index = 0;
-        foreach (var block in text.Document.Blocks.OfType<BlockUIContainer>())
+        foreach (var card in cards)
         {
-            if (block.Child is ChecklistCard card)
+            if (index == _checklists.Count)
             {
-                if (index == _checklists.Count)
-                {
-                    _checklists.Add((ChecklistViewModel)card.DataContext);
-                }
-                else
-                {
-                    card.DataContext = _checklists[index];
-                }
-                index++;
+                _checklists.Add((ChecklistViewModel)card.DataContext);
             }
+            else
+            {
+                card.DataContext = _checklists[index];
+            }
+            index++;
         }
+    }
 
+    // WPF attaches the selection when the viewer template is ready.
+    internal void TrackSelection(FlowDocumentScrollViewer text) => text.Loaded += RestoreSelection;
+
+    private void RestoreSelection(object sender, RoutedEventArgs args)
+    {
+        var text = (FlowDocumentScrollViewer)sender;
+        text.Loaded -= RestoreSelection;
+        var selection = text.Selection;
         // FlowDocument positions include formatting boundaries and embedded widgets.
         var origin = text.Document.ContentStart;
         if (_length > 0 && origin.GetPositionAtOffset(_start) is { } start &&
             start.GetPositionAtOffset(_length) is { } end)
         {
-            text.Selection.Select(start, end);
+            selection.Select(start, end);
         }
-        text.SelectionChanged += (_, _) =>
+        selection.Changed += (_, _) =>
         {
-            _start = origin.GetOffsetToPosition(text.Selection.Start);
-            _length = text.Selection.Start.GetOffsetToPosition(text.Selection.End);
+            _start = origin.GetOffsetToPosition(selection.Start);
+            _length = selection.Start.GetOffsetToPosition(selection.End);
         };
     }
 

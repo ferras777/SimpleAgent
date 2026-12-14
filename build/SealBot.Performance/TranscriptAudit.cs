@@ -60,12 +60,12 @@ internal sealed class TranscriptAudit(MainWindow window, ConversationViewModel m
         }
     }
 
-    private static RichTextBox? FindAnswer(DependencyObject parent)
+    private static FlowDocumentScrollViewer? FindAnswer(DependencyObject parent)
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
         {
             var child = VisualTreeHelper.GetChild(parent, i);
-            var view = child as RichTextBox ?? FindAnswer(child);
+            var view = child as FlowDocumentScrollViewer ?? FindAnswer(child);
             if (view is not null)
             {
                 return view;

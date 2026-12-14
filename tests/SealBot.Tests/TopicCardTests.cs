@@ -27,7 +27,7 @@ public sealed class TopicCardTests
             [Источник](https://example.org)
             """;
         const string question = "На Мальте щас проходит Backyard Ultra. Найди таймлайн прошлого года";
-        var view = Assert.IsType<RichTextBox>(AnswerView.CreateForChat(answer, question, out var copy));
+        var view = Assert.IsType<FlowDocumentScrollViewer>(AnswerView.CreateForChat(answer, question, out var copy));
         var container = Assert.Single(view.Document.Blocks.OfType<BlockUIContainer>());
         var card = Assert.IsType<TimelineCard>(container.Child);
         Assert.Equal(Visibility.Visible, card.Athlete.Visibility);
@@ -45,7 +45,8 @@ public sealed class TopicCardTests
             {"sport":"Бег","title":"Backyard Ultra","result":"21 круг","summary":"Нет данных по кругам."}
             ```
             """;
-        var view = Assert.IsType<RichTextBox>(AnswerView.CreateForChat(answer, "Backyard Ultra?", out var copy));
+        var view = Assert.IsType<FlowDocumentScrollViewer>(
+            AnswerView.CreateForChat(answer, "Backyard Ultra?", out var copy));
         Assert.IsType<SportsCard>(Assert.IsType<BlockUIContainer>(view.Document.Blocks.FirstBlock).Child);
         Assert.Contains("21 круг", copy());
         Assert.Contains("Нет данных по кругам.", copy());
@@ -60,7 +61,8 @@ public sealed class TopicCardTests
              "note":"No further splits available."}
             ```
             """;
-        var view = Assert.IsType<RichTextBox>(AnswerView.CreateForChat(answer, "Backyard Ultra?", out var copy));
+        var view = Assert.IsType<FlowDocumentScrollViewer>(
+            AnswerView.CreateForChat(answer, "Backyard Ultra?", out var copy));
         var card = Assert.IsType<TimelineCard>(Assert.IsType<BlockUIContainer>(view.Document.Blocks.FirstBlock).Child);
         Assert.Equal(2, Assert.IsType<Timeline>(card.DataContext).Events.Length);
         Assert.EndsWith("No further splits available.", copy());
@@ -77,7 +79,7 @@ public sealed class TopicCardTests
             const string answer = "**Сводка**\n\n[Источник](https://example.org)";
             var card = Assert.IsType<TopicCard>(AnswerView.CreateForChat(answer, question, out var copy));
             Assert.Equal(presenter, AutomationProperties.GetName(card.Presenter));
-            var view = Assert.IsType<RichTextBox>(card.Body.Content);
+            var view = Assert.IsType<FlowDocumentScrollViewer>(card.Body.Content);
             Assert.IsType<Hyperlink>(Assert.IsType<Paragraph>(view.Document.Blocks.LastBlock).Inlines.FirstInline);
             Assert.Equal(answer, copy());
         });
@@ -93,7 +95,8 @@ public sealed class TopicCardTests
             {"location":"Таллин","period":"Сегодня","condition":"Облачно","temperature":"−2 °С"}
             ```
             """;
-        var view = Assert.IsType<RichTextBox>(AnswerView.CreateForChat(answer, "Как погода?", out var copy));
+        var view = Assert.IsType<FlowDocumentScrollViewer>(
+            AnswerView.CreateForChat(answer, "Как погода?", out var copy));
         Assert.IsType<WeatherCard>(Assert.IsType<BlockUIContainer>(view.Document.Blocks.FirstBlock).Child);
         Assert.Contains("−2 °С", copy());
     });
@@ -111,7 +114,8 @@ public sealed class TopicCardTests
     public Task PreservesExplicitFormatsAndInvalidCodeAsync(string question, string answer) =>
         AnswerViewTests.OnDesktop(() =>
         {
-            var view = Assert.IsType<RichTextBox>(AnswerView.CreateForChat(answer, question, out var copy));
+            var view = Assert.IsType<FlowDocumentScrollViewer>(
+                AnswerView.CreateForChat(answer, question, out var copy));
             Assert.IsType<Paragraph>(view.Document.Blocks.FirstBlock);
             Assert.Equal(answer, copy());
         });
