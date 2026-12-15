@@ -85,6 +85,15 @@ public sealed record WorkItem
     public long Tokens { get; init; }
     /// <summary>Gets the number of tool attempts.</summary>
     public int Tools { get; init; }
+    /// <summary>Gets per-request measurements, excluding task content and local identifiers.</summary>
+    public ImmutableArray<WorkRequest> Timeline { get; init; } = [];
+    /// <summary>Gets whether a completed response lacked mandatory usage.</summary>
+    public bool MissingUsage { get; init; }
+    /// <summary>Gets the total token cost estimate only if every attempted request can be priced.</summary>
+    [JsonIgnore]
+    public decimal? EstimatedUsd => Timeline.Length == Requests && Requests > 0
+        && Timeline.All(entry => entry.EstimatedUsd.HasValue) ? Timeline.Sum(entry => entry.EstimatedUsd) : null;
+
     /// <summary>Gets the cumulative active duration.</summary>
     public TimeSpan Elapsed { get; init; }
     /// <summary>Gets the last update in UTC.</summary>

@@ -12,9 +12,27 @@ public sealed class WorkOptions
     /// <summary>Gets the maximum active execution time across attempts.</summary>
     public int MaxMinutes { get; init; } = DEFAULT_MINUTES;
 
+    /// <summary>Gets the optional price in USD per million input tokens for this model.</summary>
+    public decimal? InputUsdPerMillion { get; init; }
+    /// <summary>Gets the optional price in USD per million output tokens for this model.</summary>
+    public decimal? OutputUsdPerMillion { get; init; }
+
+    internal decimal? Estimate(long? input, long? output, long? total)
+    {
+        if (input is not >= 0 || output is not >= 0 || total is not >= 0
+            || input > total || total - input != output)
+        {
+            return null;
+        }
+        return (input * InputUsdPerMillion + output * OutputUsdPerMillion) / MILLION;
+    }
+
     internal string Root { get; init; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SimpleAgent", "tasks");
-    internal bool IsValid => MaxRequests > 0 && MaxTokens > 0 && MaxTools > 0 && MaxMinutes is > 0 and <= DAY_MINUTES;
+    internal bool IsValid => MaxRequests > 0 && MaxTokens > 0 && MaxTools > 0 && MaxMinutes is > 0 and <= DAY_MINUTES
+        && ((InputUsdPerMillion is null && OutputUsdPerMillion is null)
+            || (InputUsdPerMillion is >= 0 and <= MILLION && OutputUsdPerMillion is >= 0 and <= MILLION));
+    private const decimal MILLION = 1_000_000m;
     private const int DEFAULT_REQUESTS = 24;
     private const int DEFAULT_TOKENS = 100_000;
     private const int DEFAULT_TOOLS = 48;

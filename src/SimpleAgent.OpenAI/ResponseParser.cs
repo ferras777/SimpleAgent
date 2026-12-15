@@ -54,7 +54,15 @@ internal sealed class ResponseParser : IResponseDeserializer
         int? tokens = response.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object &&
             usage.TryGetProperty("total_tokens", out var total) && total.ValueKind == JsonValueKind.Number &&
             total.TryGetInt32(out int count) ? count : null;
-        return new(new ResponseId(response.Required("id")), calls, string.Join("\n", parts), sources, tokens, searches);
+        static long? Count(JsonElement details, string field) =>
+            details.ValueKind == JsonValueKind.Object && details.TryGetProperty(field, out var value)
+            && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long amount) && amount >= 0
+                ? amount : null;
+        return new(new ResponseId(response.Required("id")), calls, string.Join("\n", parts), sources, tokens, searches)
+        {
+            InputTokens = Count(usage, "input_tokens"),
+            OutputTokens = Count(usage, "output_tokens")
+        };
     }
 
     private void ReadMessage(JsonElement item, List<string> parts, List<SourceCitation> sources)

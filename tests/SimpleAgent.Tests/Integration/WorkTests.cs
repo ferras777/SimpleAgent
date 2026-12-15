@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -186,7 +188,92 @@ public sealed class WorkTests : IDisposable
         Assert.Equal("First", Assert.Single(interrupted.Results));
     }
 
-    private IHost Build(ScriptedHandler handler, int requests = 24) =>
+    [Fact]
+    public async Task RecordsUsageAndContentFreeSpansAcrossPlanningAndToolsAsync()
+    {
+        using var root = new Activity("private-root").Start();
+        var phases = new System.Collections.Concurrent.ConcurrentQueue<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "SimpleAgent.Operations",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity =>
+            {
+                if (activity.TraceId == root.TraceId && activity.OperationName == "task.phase")
+                {
+                    phases.Enqueue(activity);
+                }
+            }
+        };
+        ActivitySource.AddActivityListener(listener);
+        static string Measured(string frame) => frame.Replace("\"total_tokens\":7",
+            "\"input_tokens\":5,\"output_tokens\":2,\"total_tokens\":7");
+        var handler = new ScriptedHandler(PLAN, Measured(Complete("a", Call("calc",
+            SimpleAgent.Models.Tools.ToolNames.CALCULATOR, """{"operation":"multiply","left":2,"right":3}"""))),
+            Measured(Complete("b", Message("private receipt"))), Measured(Complete("c", Message("private answer"))));
+        using var host = Build(handler, priced: true);
+        await host.StartAsync();
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        var item = await engine.StartAsync("private-name", "private goal", [], false, false, null, default);
+        Assert.Equal(4, item.Timeline.Length);
+        Assert.True(item.Timeline[0].Planning);
+        Assert.Equal(1, item.Timeline[1].Tools);
+        Assert.Equal(2, item.Timeline[^1].Step);
+        Assert.All(item.Timeline, entry => Assert.NotNull(entry.Duration));
+        Assert.Equal(0.000036m, item.EstimatedUsd);
+        var saved = host.Services.GetRequiredService<IWorkStore>().Get(item.Name);
+        Assert.Equal(item.EstimatedUsd, saved.EstimatedUsd);
+        string stats = WorkCommand.Statistics(saved);
+        Assert.DoesNotContain("private", stats);
+        using var json = JsonDocument.Parse(stats);
+        Assert.Equal(4, json.RootElement.GetProperty("timeline").GetArrayLength());
+        Assert.Equal(3, phases.Count);
+        Assert.All(phases, phase => Assert.DoesNotContain("private", string.Join(",", phase.Tags)));
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public void EstimatesRequireCompleteUsageAndPairedRates()
+    {
+        Assert.False(new WorkOptions { InputUsdPerMillion = 1 }.IsValid);
+        var options = new WorkOptions { InputUsdPerMillion = 1, OutputUsdPerMillion = 2 };
+        Assert.Null(options.Estimate(null, 2, 7));
+        Assert.Null(options.Estimate(4, 2, 7));
+        Assert.Null(new WorkOptions().Estimate(5, 2, 7));
+        Assert.Equal(0.000009m, options.Estimate(5, 2, 7));
+    }
+
+    [Fact]
+    public async Task MissingUsageStopsWithoutFabricatingATokenChargeAsync()
+    {
+        var scripted = new ScriptedHandler(PLAN, Complete("one", Message("partial"))
+            .Replace("\"total_tokens\":7", "\"missing\":true"));
+        using var host = Build(scripted, priced: true);
+        await host.StartAsync();
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            engine.StartAsync("guide", "Goal", [], false, false, null, default));
+        var item = host.Services.GetRequiredService<IWorkStore>().Get("guide");
+        Assert.True(item.MissingUsage);
+        Assert.Equal(7, item.Tokens);
+        Assert.Null(item.EstimatedUsd);
+        Assert.Null(item.Timeline[^1].Total);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => engine.ContinueAsync("guide", true, null, default));
+        Assert.Equal(2, scripted.Requests.Count);
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public async Task IncompletePricingFailsValidationBeforeLiveServicesStartAsync()
+    {
+        using var host = Composition.Build(Command.Parse(["task", "list"]), new MemoryConfigurationSource
+        {
+            InitialData = new Dictionary<string, string?> { ["SimpleAgent:Tasks:InputUsdPerMillion"] = "1" }
+        });
+        await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+    }
+
+    private IHost Build(ScriptedHandler handler, int requests = 24, bool priced = false) =>
         Composition.Build(Command.Parse(["task", "start", "job", "Goal"]), new MemoryConfigurationSource
         {
             InitialData = new Dictionary<string, string?> { ["OPENAI_API_KEY"] = "fixture" }
@@ -194,7 +281,11 @@ public sealed class WorkTests : IDisposable
         {
             services.AddSingleton<IModelConnection>(_ => new ModelConnection(handler));
             services.AddSingleton<IOptions<WorkOptions>>(Options.Create(
-                new WorkOptions { Root = _root.FullName, MaxRequests = requests }));
+                new WorkOptions
+                {
+                    Root = _root.FullName, MaxRequests = requests, InputUsdPerMillion = priced ? 1 : null,
+                    OutputUsdPerMillion = priced ? 2 : null
+                }));
         });
 
     public void Dispose() => _root.Delete(true);

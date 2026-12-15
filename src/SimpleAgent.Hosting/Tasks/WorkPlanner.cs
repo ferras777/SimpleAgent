@@ -22,10 +22,10 @@ internal static class WorkPlanner
             completed = item.Steps.Zip(item.Results, (step, result) => new { step, result })
         });
         var request = new ChatOptions { ResponseFormat = _schema, MaxOutputTokens = OUTPUT_LIMIT };
-        work.BeginRequest();
+        work.BeginRequest(planning: true);
         var reply = await client.GetResponseAsync(
             [new ChatMessage(ChatRole.System, INSTRUCTIONS), new ChatMessage(ChatRole.User, context)], request, token);
-        work.Record(reply.Usage?.TotalTokenCount, 0);
+        work.Record(reply.Usage?.TotalTokenCount, reply.Usage?.InputTokenCount, reply.Usage?.OutputTokenCount, 0, 0);
         if (reply.FinishReason is { } reason && reason != ChatFinishReason.Stop
             || reply.Messages.SelectMany(message => message.Contents).OfType<FunctionCallContent>().Any())
         {

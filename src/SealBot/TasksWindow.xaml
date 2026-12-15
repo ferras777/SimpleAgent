@@ -106,9 +106,51 @@
                                    Foreground="{DynamicResource Muted}"/>
                         <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="1" Height="5" Margin="0,14,0,10"
                                      Foreground="{DynamicResource Accent}" Background="{DynamicResource Hover}" BorderThickness="0"/>
-                        <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource Muted}" Margin="0,0,0,12"/>
+                        <DockPanel Margin="0,0,0,12">
+                            <CheckBox DockPanel.Dock="Right" Content="Timeline" IsChecked="{Binding ShowMetrics}"
+                                      Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                        </DockPanel>
                     </StackPanel>
-                    <TextBox Grid.Row="1" Text="{Binding Details, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                    <DockPanel Grid.Row="1" Visibility="{Binding ShowMetrics, Converter={StaticResource Visible}}">
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding Budget}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding Coverage}" Foreground="{DynamicResource Muted}"/>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Measurements}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Margin="0,0,4,5" Padding="12,8" CornerRadius="8"
+                                                Background="{DynamicResource Surface}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="40"/><ColumnDefinition/>
+                                                    <ColumnDefinition Width="1.6*"/><ColumnDefinition Width="1.4*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Sequence}" Foreground="{DynamicResource Accent}"
+                                                           VerticalAlignment="Center" FontWeight="SemiBold"/>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="{Binding Phase}" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Time}" Foreground="{DynamicResource Muted}"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="{Binding Tokens}"/>
+                                                    <TextBlock Text="{Binding Breakdown}" FontSize="12"
+                                                               Foreground="{DynamicResource Muted}"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="3" HorizontalAlignment="Right">
+                                                    <TextBlock Text="{Binding Price}" HorizontalAlignment="Right"/>
+                                                    <TextBlock Text="{Binding Tools}" Foreground="{DynamicResource Muted}"
+                                                               FontSize="12" HorizontalAlignment="Right"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                    <TextBox Grid.Row="1" Visibility="{Binding ShowResults, Converter={StaticResource Visible}}"
+                             Text="{Binding Details, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
                              VerticalContentAlignment="Top" Padding="16" AutomationProperties.Name="Plan and results"
                              VerticalScrollBarVisibility="Auto"/>
                     <StackPanel Grid.Row="2" Visibility="{Binding Editing, Converter={StaticResource Visible}}">

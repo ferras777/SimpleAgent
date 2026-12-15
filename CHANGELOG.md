@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.22.0** adds the [task timeline](docs/autonomous-tasks.md#usage-and-costs) in SealBot,
+content-free CLI statistics, optional token cost estimates and OpenTelemetry task measurements.
+
 **v2.21.0** keeps a task running when the SealBot task window closes, recovers interrupted
 plans on pause and adds [evidence-based replanning](docs/autonomous-tasks.md#replanning).
 

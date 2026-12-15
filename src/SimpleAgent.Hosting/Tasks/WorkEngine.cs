@@ -134,7 +134,8 @@ internal sealed class WorkEngine : IWorkEngine
             if (item.State == WorkState.Planning)
             {
                 using var planner = new PlanningChatClient(_provider, _model);
-                var steps = await WorkPlanner.PlanAsync(planner, work, deadline.Token);
+                var steps = await WorkTelemetry.MeasureAsync(item.Steps.IsEmpty ? "plan" : "replan",
+                    () => WorkPlanner.PlanAsync(planner, work, deadline.Token));
                 work.Save(work.Item with
                 {
                     Steps = steps, ReviewPlan = false, State = planOnly ? WorkState.Paused : WorkState.Running
@@ -143,7 +144,7 @@ internal sealed class WorkEngine : IWorkEngine
             while (work.Item.Active)
             {
                 deadline.Token.ThrowIfCancellationRequested();
-                var result = await StepAsync(work, files, deadline.Token);
+                var result = await WorkTelemetry.MeasureAsync("step", () => StepAsync(work, files, deadline.Token));
                 var results = work.Item.Results.Add(result);
                 var state = results.Length == work.Item.Steps.Length ? WorkState.Completed : WorkState.Running;
                 work.Save(work.Item with { Results = results, State = state }, boundary: true);
