@@ -1,7 +1,7 @@
 using System.Text.Json;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Models.Documents;
-using SimpleAgent.Models.Measurements;
+using SimpleAgent.Tools;
 using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
@@ -102,17 +102,8 @@ internal static class ToolSchemaMapper
                 "Returns up to five short quotes with file handles and line or physical page numbers. " +
                 "For a ZIP open the relevant members first. Use the identifier shared by the documents.",
                 new { query = _textField }, ["query"]),
-            ToolNames.UNIT_CONVERT => Function(name,
-                "Convert a measurement between compatible units before comparing quantities. Temperatures are " +
-                "absolute, oz is mass, US gal is liquid, and d is a fixed 24 hours. Supply canonical symbols.",
-                new { value = new { type = "number" }, from = _unitSymbol, to = _unitSymbol }, ["value", "from", "to"]),
+            ToolNames.UNIT_CONVERT or ToolNames.CALCULATOR => NativeDefinition(name),
             ToolNames.DATE_MATH => DateMathFunctionSchema.Definition(),
-            ToolNames.CALCULATOR => Function(name, "Perform one exact decimal arithmetic operation.", new
-            {
-                operation = new { type = "string", @enum = _operations.Keys },
-                left = new { type = "number" },
-                right = new { type = "number" }
-            }, ["operation", "left", "right"]),
             ToolNames.READ_FILE when task.Attachment?.Archive is not null => Function(name,
                 "Read the complete UTF-8 text of a ZIP member. For JSON record analysis, start with json_list.",
                 new { }, [],
@@ -163,9 +154,13 @@ internal static class ToolSchemaMapper
         };
     }
 
-    private static readonly object _unitSymbol = new { type = "string", @enum = UnitConversion.Symbols.ToArray() };
+    private static object NativeDefinition(string name)
+    {
+        var tool = NativeFunctions.Get(name);
+        return new { type = "function", name = tool.Name, description = tool.Description, strict = true,
+            parameters = tool.JsonSchema };
+    }
+
     private static readonly object _textField = new { type = "string" };
     private const string EXPECTED_TEXT = "expected_text";
-    private static readonly Dictionary<string, ArithmeticOperation> _operations =
-        Enum.GetValues<ArithmeticOperation>().ToDictionary(operation => operation.ToString().ToLowerInvariant());
 }
