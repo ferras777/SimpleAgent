@@ -127,6 +127,25 @@ class ComparisonTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pilot.compare(self.old, self.new, cases)
 
+    def test_structured_suite_checks_arithmetic_and_rejects_mixed_sets(self):
+        mapping = dict(zip(pilot.CASES, pilot.STRUCTURED, strict=True))
+        for row in self.rows:
+            row["Id"] = mapping[row["Id"]]
+            row["CalculatorVerified"] = True if row["Id"] in ("packing", "stipend") else None
+        for root in (self.old, self.new):
+            for original, case in mapping.items():
+                (root / original).rename(root / case)
+            self.save(root, self.rows)
+        next(row for row in self.rows if row["Id"] == "stipend")["CalculatorVerified"] = False
+        self.save(self.new, self.rows)
+        result = pilot.compare(self.old, self.new, pilot.STRUCTURED)["single"]
+        self.assertEqual(4, result["candidate"]["passed"])
+        self.assertEqual(3, result["candidate"]["passed_with_tools"])
+        self.assertEqual(["stipend"], result["regressions_with_tools"])
+        for cases in (pilot.HOLDOUT, pilot.FRESH, pilot.CASES):
+            with self.assertRaises(ValueError):
+                pilot.compare(self.old, self.new, cases)
+
     def test_rejects_changed_inputs(self):
         (self.new / "venue" / "east.txt").write_text("different", encoding="utf-8")
         with self.assertRaises(ValueError):

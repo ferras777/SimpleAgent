@@ -328,7 +328,7 @@ schedule across a simulated UTC offset change. A real unattended OS restart rema
 ## Regression coverage
 
 The [pilot regression tests](../tests/SimpleAgent.Tests/Evaluation/PilotRegressionTests.cs)
-cover three sets of four document pairs and scoring keys across all three modes. They exercise the
+cover four sets of four document pairs and scoring keys across all three modes. They exercise the
 actual file readers, attachment selection, calculator and step validation with scripted provider
 responses. They check that both source rows were retrieved from the corresponding files.
 Two additional runs replay the exact duplicated west row from the live pilot. Both checked
@@ -355,7 +355,7 @@ locations. The original cases remain the default. Keep results from different se
 dotnet run --project build/AutonomousPilot -c Release -- --check obj/fresh-check --fresh
 ```
 
-The offline tests exercise all three modes on all three sets. The checked cases also replay
+The offline tests exercise all three modes on all four sets. The checked cases also replay
 extraction, [local calculations](autonomous-tasks.md#local-arithmetic) and
 [template rendering](autonomous-tasks.md#answers-from-saved-facts). Scripted model outputs
 select the source rows and operations. These tests do not measure a model's ability to select them.
@@ -378,6 +378,22 @@ dotnet run --project build/AutonomousPilot -c Release -- --check obj/third-check
 The offline check exercises the request limits with a local transport. A paid `--live` invocation
 allows ten requests per attempt and 120 across all modes. Use `--holdout` when comparing two
 saved rounds on this set. Results from other sets cannot serve as a paired baseline.
+
+## Records with explicit headers
+
+Use `--structured` for the fourth suite. The supplier and festival questions require intersecting
+multiple eligible candidates across different column orders. The festival case uses tabs in
+one file and pipes in the other. The packing and stipend questions include competing measures,
+units and time periods. The scorer checks the exact two data rows and the actual multiplication
+or division. Each attempt uses fresh local files with the same contents in all three modes.
+
+```powershell
+dotnet run --project build/AutonomousPilot -c Release -- --check obj/structured-check --structured
+```
+
+This command uses a local transport. For a paid run, use `--live` and a new directory.
+The same shared 120-request limit applies. Compare only rounds using these same records,
+with `--structured` on the comparison command.
 
 ## Calculator verification
 

@@ -6,8 +6,9 @@ from pathlib import Path
 CASES = ("venue", "stock", "transfer", "margin")
 FRESH = ("route", "invoice", "release", "allocation")
 HOLDOUT = ("studio", "balance", "access", "registry")
+STRUCTURED = ("supplier", "packing", "festival", "stipend")
 MODES = ("single", "sequential", "parallel")
-ARITHMETIC = {"stock", "margin", "invoice", "allocation", "balance", "registry"}
+ARITHMETIC = {"stock", "margin", "invoice", "allocation", "balance", "registry", "packing", "stipend"}
 LIMIT = 10
 MODEL = "gpt-5.4-mini"
 
@@ -110,8 +111,9 @@ if __name__ == "__main__":
     cli.add_argument("baseline", type=Path)
     cli.add_argument("candidate", type=Path)
     group = cli.add_mutually_exclusive_group()
+    group.add_argument("--structured", action="store_true", help="Compare records with explicit column headers")
     group.add_argument("--holdout", action="store_true", help="Compare the third set of four cases")
     group.add_argument("--fresh", action="store_true", help="Compare the second set of four cases")
     args = cli.parse_args()
-    cases = HOLDOUT if args.holdout else FRESH if args.fresh else CASES
+    cases = STRUCTURED if args.structured else HOLDOUT if args.holdout else FRESH if args.fresh else CASES
     print(json.dumps(compare(args.baseline, args.candidate, cases), indent=2))

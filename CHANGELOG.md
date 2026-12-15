@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.65.0** adds [four structured document cases](docs/autonomous-pilot.md#records-with-explicit-headers) to the pilot.
+
 **v2.64.0** matches [named columns](docs/autonomous-tasks.md#matching-names-across-files) across different document layouts.
 
 **v2.63.0** resolves [saved calculator citations](docs/autonomous-tasks.md#calculation-citations) by exact fact or unique result.
