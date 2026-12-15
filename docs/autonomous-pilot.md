@@ -2,9 +2,54 @@
 
 [Evaluation guide](evaluation.md#autonomous-release-assessment) · [Cases and keys](../build/AutonomousPilot/Case.cs)
 
-**Keep the ordinary agent as the default. Defer v3.0.0.** On 15 December 2026 the ordinary runner
-returned the correct result and both source lines in all four cases. Each checked mode finished
-one case and accepted a duplicated source. A correct value alone would have hidden that error.
+**Keep the ordinary agent as the default. Defer v3.0.0.** The ordinary runner solved all four
+cases in both live rounds. After the fixes, the checked modes delivered three correct answers
+across eight attempts. They still failed to deliver either arithmetic result.
+
+## Follow-up on v2.39.0
+
+On 15 December 2026, we repeated the [original round](#one-live-round-on-v2330) once using
+the same files, questions, mode order, scoring code, `gpt-5.4-mini` model ID and ten-request
+allowance per attempt. These are regression cases that informed the fixes. A new held-out set
+is still needed to evaluate generalization.
+
+| Mode | Full passes on v2.33.0 | Full passes on v2.39.0 | Review stops | Errors | Requests | Reported tokens | Total time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ordinary | 4/4 | 4/4 | 0 | 0 | 13 | 43,479 | 23.566 s |
+| Checked sequential | 0/4 | 2/4 | 1 | 1 | 25 | 83,820 | 40.558 s |
+| Checked parallel | 0/4 | 1/4 | 2 | 1 | 29 | 98,641 | 37.114 s |
+
+The last five columns cover the follow-up only. All seven completed answers passed both
+the result and source checks. Completed answers with missing evidence fell from two to zero.
+No attempt asked for user input, failed to parse a plan or reached its request limit.
+All 67 requests reported usage, totaling 225,940 tokens. No attempt was rerun.
+The sequential validator rejected two drafts and attempted one repair. The parallel validator
+rejected four and attempted two repairs. Each repair counted toward the same request limit.
+
+| Case | Ordinary | Checked sequential | Checked parallel |
+| --- | --- | --- | --- |
+| Common confirmed venue | Pass (3) | Pass (6) | Review (8) |
+| Sealed boxes | Pass (4) | Error (6) | Error (7) |
+| Current docks | Pass (3) | Pass (6) | Pass (6) |
+| Remaining seats | Pass (3) | Review (7) | Review (8) |
+
+Numbers in parentheses count requests. HTTP calls overlapped on three parallel attempts.
+On remaining seats the planner chose a sequential plan despite parallel mode being enabled.
+Different completion rates and a single observation per case limit timing comparisons.
+
+### What blocked the five unfinished attempts
+
+- **Common venue.** The parallel west lookup returned only the venue name. Its claim contained
+  the full source row, which did not appear in the step answer. Validation stopped the run.
+- **Remaining seats.** Both checked modes produced a number during the east lookup before
+  the planned calculation. The drafts omitted the cited input rows from the answer and failed
+  the claim check. The number was correct, but neither draft qualified for publication.
+- **Sealed boxes.** Both checked modes encountered a tool error on the first west lookup,
+  retried an unverified checkpoint and ended with `InvalidDataException`. The logs retained
+  the exception type. They do not establish the exact failed condition.
+
+Next, separate verbatim extraction from synthesis and record which checkpoint failed without
+logging the contents of the user's documents. Keep the two-source requirement intact.
 
 ## One live round on v2.33.0
 
@@ -33,7 +78,7 @@ or repairs. HTTP calls overlapped on venue and remaining seats. The other two pa
 ended with `JsonReaderException` after the planning request, before any file read.
 The pilot did not retain the raw planning responses, so the precise parse failures remain undiagnosed.
 
-## Why the checked answers failed
+## Why the original checked answers failed
 
 Both checked venue runs named Quarry. The sequential answer added Markdown bullets, so its
 first line failed the exact format check. Both repeated `Beech | confirmed | Quarry` from
@@ -68,8 +113,22 @@ Run the regression tests locally without credentials.
 dotnet test tests/SimpleAgent.Tests -c Release --filter FullyQualifiedName~PilotRegressionTests
 ```
 
-These fixtures verify execution and scoring. A fresh live round is needed to measure model behavior
-after the fixes. Keep the original results above as the baseline.
+These fixtures verify orchestration. The [live follow-up](#follow-up-on-v2390) measures model behavior.
+
+## Compare saved rounds
+
+Run the [offline comparison](../build/compare_autonomous.py) on two pilot output directories.
+Each needs its original `results.jsonl` and all four input subdirectories. The command makes
+no model calls and prints only counts, timings, usage and case IDs for gains and regressions.
+
+```powershell
+python -I build/compare_autonomous.py obj/pilot-baseline obj/pilot-candidate
+```
+
+The comparison checks the model ID, request cap, input bytes and case/mode pairs. It requires a
+record for every attempt, including failures, and suppresses incomplete token totals. It uses
+the recorded scoring flags. Verify separately that the prompts and scoring code match across
+revisions, since the reports contain no prompt or scorer fingerprint.
 
 ## Method and reproduction
 

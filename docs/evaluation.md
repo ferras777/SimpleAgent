@@ -14,8 +14,9 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
-The [three-mode pilot on v2.33.0](autonomous-pilot.md) found two accepted answers with missing
-second-document evidence. Keep checked execution opt-in and defer v3.0.0.
+The [live comparison on v2.39.0](autonomous-pilot.md#follow-up-on-v2390) found no accepted
+answers with missing evidence. The checked modes completed only three of eight attempts.
+Keep checked execution opt-in and defer v3.0.0.
 
 The [offline task suite](autonomous-tasks.md#offline-evaluation)
 checks orchestration. [Integration tests](../tests/SimpleAgent.Tests/Integration/WorkTests.cs) also cover
@@ -33,8 +34,8 @@ A promotion decision needs complete, comparable runs. Check that the candidate p
 correct answers and improves correctness or latency without increased false acceptance. Also rehearse
 a stopped worker, a changed source, a lost approval and a time-zone change in a disposable profile.
 [Regression tests](autonomous-pilot.md#regression-coverage) exercise the four cases in all three modes.
-The first live comparison is complete. A fresh comparison after fixes and an unattended OS restart
-rehearsal remain open.
+Two live rounds on the same fixtures are complete. A comparison on fresh cases and an unattended
+OS restart rehearsal remain open.
 
 ## Compare two revisions
 
