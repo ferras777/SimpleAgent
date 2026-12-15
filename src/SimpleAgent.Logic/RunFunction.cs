@@ -5,24 +5,30 @@ using SimpleAgent.Models.Turns;
 namespace SimpleAgent.Logic;
 
 /// <summary>Bridges a named framework invocation to the validated tool dispatcher for one model turn.</summary>
-internal sealed class RunFunction : AIFunction
+internal static class RunFunction
 {
-    private RunFunction(string name, RunContext run, AgentTask turn)
-    {
-        Name = name;
-        _run = run;
-        _turn = turn;
-    }
-
-    /// <inheritdoc/>
-    public override string Name { get; }
-
     internal static void Bind(RunContext run, AgentTask turn, List<AITool> functions)
     {
         // Never register model-supplied names. Unknown calls still need an ordered error with the original ID.
         foreach (var name in turn.Tools.Append(UNLISTED).Distinct(StringComparer.Ordinal))
         {
-            var function = new RunFunction(name, run, turn);
+            async Task<FunctionResultContent> DispatchAsync(AIFunctionArguments arguments, CancellationToken token)
+            {
+                var call = Original(arguments);
+                if (Binding(turn, call) != name)
+                {
+                    throw new InvalidDataException("Mismatched framework tool binding.");
+                }
+                var execution = await run.ExecuteAsync(turn, call, token);
+                return new FunctionResultContent(call.Id.Value, execution.Output) { RawRepresentation = execution };
+            }
+
+            var function = AIFunctionFactory.Create(DispatchAsync, new AIFunctionFactoryOptions
+            {
+                Name = name,
+                ExcludeResultSchema = true,
+                MarshalResult = static (result, _, _) => ValueTask.FromResult(result)
+            });
             functions.Add(turn.ExternalTools.TryGetValue(name, out var tool) && tool.RequiresApproval
                 ? new ApprovalRequiredAIFunction(function) : function);
         }
@@ -39,22 +45,6 @@ internal sealed class RunFunction : AIFunction
         arguments.TryGetValue(CALL, out var value) && value is FunctionCall call ? call
             : throw new InvalidDataException("Missing original tool call.");
 
-    /// <inheritdoc/>
-    protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments,
-        CancellationToken cancellationToken)
-    {
-        var call = Original(arguments);
-        if (Binding(_turn, call) != Name)
-        {
-            throw new InvalidDataException("Mismatched framework tool binding.");
-        }
-
-        var execution = await _run.ExecuteAsync(_turn, call, cancellationToken);
-        return new FunctionResultContent(call.Id.Value, execution.Output) { RawRepresentation = execution };
-    }
-
     private const string CALL = "call";
     private const string UNLISTED = "__unlisted";
-    private readonly RunContext _run;
-    private readonly AgentTask _turn;
 }

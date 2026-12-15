@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Text.Json;
 using SimpleAgent.Models.Documents;
 using SimpleAgent.Models.Runs;
@@ -10,7 +11,8 @@ namespace SimpleAgent.OpenAI;
 /// <summary>Describes the TableFunctions arguments accepted by the provider.</summary>
 internal static class TableFunctionsSchema
 {
-    internal static object Definition(string name, DocumentHandle[]? handles = null) => name switch
+    internal static AIFunctionDeclaration Definition(string name, DocumentHandle[]? handles = null) =>
+        name switch
     {
         ToolNames.TABLE_LIST => ToolSchemaMapper.Function(name,
             "List worksheet bounds as an A1 range, dimensions and first-row headers. CSV has one sheet named CSV. " +

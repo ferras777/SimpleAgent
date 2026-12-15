@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Text.Json;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Models.Entities;
@@ -10,14 +11,14 @@ namespace SimpleAgent.OpenAI;
 /// <summary>Describes the EntityLookupFunction arguments accepted by the provider.</summary>
 internal static class EntityLookupFunctionSchema
 {
-    internal static object Definition() => ToolSchemaMapper.Function(ToolNames.ENTITY_LOOKUP,
+    internal static AIFunctionDeclaration Definition() => ToolSchemaMapper.Function(ToolNames.ENTITY_LOOKUP,
         "Read a Wikidata property by Q-ID or by name. Include the type and year supplied in the question. " +
         "A unique match is read in the same call. Ambiguous names return choices. Use property=search to " +
         "list candidates explicitly. Award statements include the year when recorded.",
         new { entity = new { type = "string" }, property = new { type = "string",
             @enum = EntityProperty.Names.Prepend(SEARCH).ToArray() } }, ["entity", "property"]);
 
-    internal static object PathDefinition() => ToolSchemaMapper.Function(ToolNames.ENTITY_PATH,
+    internal static AIFunctionDeclaration PathDefinition() => ToolSchemaMapper.Function(ToolNames.ENTITY_PATH,
         "Read a property of the entities connected to a starting item, with citations and statement years. " +
         "For a comparison of someone and their relative, use a single path from the named person and set " +
         "include_root=true. The tool discovers all matching relatives within its branch limit.",

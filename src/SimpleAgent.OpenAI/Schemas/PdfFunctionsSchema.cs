@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Text.Json;
 using SimpleAgent.Models.Documents;
 using SimpleAgent.Models.Tools;
@@ -8,7 +9,8 @@ namespace SimpleAgent.OpenAI;
 /// <summary>Describes the PdfFunctions arguments accepted by the provider.</summary>
 internal static class PdfFunctionsSchema
 {
-    internal static object Definition(string name, int? pageCount, DocumentHandle[]? handles = null) => name switch
+    internal static AIFunctionDeclaration Definition(string name, int? pageCount,
+        DocumentHandle[]? handles = null) => name switch
     {
         ToolNames.PDF_SEARCH => ToolSchemaMapper.Function(name,
             "Search the PDF for a literal phrase and return short matches with page numbers.",

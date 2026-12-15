@@ -2,6 +2,14 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.0.0** routes research and planning through the shared `IChatClient` pipeline. Research functions now use factory bindings and declaration-only model tools. The OpenAI client keeps a dedicated lossless event decoder.
+
+**Provider migration.** Custom research clients must implement `GetResponseAsync` and supply a
+continuation ID. The research adapter now observes middleware changes to assistant messages and
+tool calls. The default provider uses the SDK's protocol overload internally to retain SSE details.
+The CLI still uses the same commands and the existing OpenAI configuration. See the
+[walkthrough](docs/agent-framework.md#follow-a-tool-through-the-20-pipeline).
+
 **v1.9.0** adds Microsoft HTTP resilience for public reads and an outage circuit breaker for the shared model connection. Provider POSTs are never automatically replayed.
 
 **v1.8.0** adds `plan --session NAME` to serialize local Microsoft Agent Framework sessions. Research pointers remain separate.

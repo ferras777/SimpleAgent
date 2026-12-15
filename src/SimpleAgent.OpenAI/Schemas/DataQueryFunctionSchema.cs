@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Text.Json;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Models.Documents;
@@ -11,7 +12,7 @@ namespace SimpleAgent.OpenAI;
 /// <summary>Describes the DataQueryFunction arguments accepted by the provider.</summary>
 internal static class DataQueryFunctionSchema
 {
-    internal static object Definition(DocumentHandle[] handles, DocumentCatalog? catalog)
+    internal static AIFunctionDeclaration Definition(DocumentHandle[] handles, DocumentCatalog? catalog)
     {
         var attached = handles.Where(handle => handle.IsAttachment)
             .Select(handle => $"{handle.Value} = {catalog!.ResolveFile(handle).Name}").ToArray();

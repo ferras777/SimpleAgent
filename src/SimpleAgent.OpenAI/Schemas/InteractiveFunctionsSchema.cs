@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Text.Json;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Models.Documents;
@@ -9,7 +10,7 @@ namespace SimpleAgent.OpenAI;
 /// <summary>Describes the InteractiveFunctions arguments accepted by the provider.</summary>
 internal static class InteractiveFunctionsSchema
 {
-    internal static object Definition()
+    internal static AIFunctionDeclaration Definition()
     {
         var label = new { type = "string" };
         var item = new

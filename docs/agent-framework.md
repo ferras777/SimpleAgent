@@ -213,7 +213,7 @@ sequenceDiagram
     A-->>H: AgentResponse
 ```
 
-| Responsibility | Hand-written loop | SimpleAgent 1.2 |
+| Responsibility | Hand-written loop | SimpleAgent 2.0 |
 | --- | --- | --- |
 | Follow-up requests | `for` and `foreach` in `AgentRunner` | `FunctionInvokingChatClient` invokes functions in sequence and submits the results. |
 | Session state | History and local variables in the loop | Each task gets its own `AgentSession` and [RunContext](../src/SimpleAgent.Logic/RunContext.cs). |
@@ -221,7 +221,7 @@ sequenceDiagram
 | Function calls | `FunctionCall` and a list of `ToolExecution` objects | [RunFunction](../src/SimpleAgent.Logic/RunFunction.cs) binds an `AIFunction` to the original call and returns `FunctionResultContent`. |
 | Continuation | The runner passes `ToolContinuation` explicitly. | [RunChatClient](../src/SimpleAgent.Logic/RunChatClient.cs) checks `ConversationId` and `call_id` before building a `ToolContinuation`. |
 | Tool permissions | The dispatcher checks each call. | `ApprovalRequiredAIFunction` pauses risky MCP calls. The [dispatcher](../src/SimpleAgent.Logic/RunToolDispatcher.cs) also checks the turn's permissions and the connected MCP definition. |
-| Provider protocol | HTTP, SSE, function schemas and citations | The shared OpenAI `IChatClient` owns the SDK pipeline. [ResponsesClient](../src/SimpleAgent.OpenAI/ResponsesClient.cs) uses its protocol overload for raw search statuses, missing usage fields and citations. |
+| Provider protocol | HTTP, SSE, function schemas and citations | [ResponsesClient](../src/SimpleAgent.OpenAI/ResponsesClient.cs) calls the shared `IChatClient`. The [OpenAI adapter](../src/SimpleAgent.OpenAI/ResearchChatClient.cs) preserves raw search statuses, missing usage fields and citations. |
 | Observability | `IRunObserver` events and JSONL recordings | `OpenTelemetryAgent` adds tracing under the `SimpleAgent` source with message content collection disabled. |
 
 ### How the harness handles recovery
@@ -322,9 +322,29 @@ test them with scripted responses. A hand-written loop is useful when learning t
 when the application needs to control every transition.
 
 SimpleAgent pays for this flexibility with an extra message conversion step and dependencies on
-Microsoft packages. To support another provider protocol, implement `IModelClient` and verify the
+Microsoft packages. To try a different stateful provider, register its `IChatClient` and verify the
 features you need, such as search, attachments and continuation by response ID. Measure answer
 accuracy and token usage separately to find out whether the migration affects either one.
+
+### Follow a tool through the 2.0 pipeline
+
+1. [NativeFunctions](../src/SimpleAgent.Tools/Calculation/NativeFunctions.cs) creates the arithmetic
+   and conversion functions with `AIFunctionFactory.Create`. Their C# parameters supply the schema.
+   The schema transformer adds allowed operations and unit symbols. File tools still compute constraints
+   such as valid handles from the current task.
+2. The model receives `AIFunctionDeclaration` objects. These describe the tools without granting the
+   provider permission to execute a local delegate. A response carries `FunctionCallContent`.
+3. Harness dispatches the selected name through the approval and
+   [invocation middleware](../src/SimpleAgent.Logic/Middleware/ToolInvocationMiddleware.cs).
+   The binding keeps the original call ID and raw argument string for validation. A malformed call
+   can produce a correlated error and let the next model turn correct it.
+4. The next provider request carries `FunctionResultContent` with that ID and the conversation ID.
+   The [provider substitution test](../tests/SimpleAgent.Tests/OpenAI/ResearchProviderTests.cs) runs this
+   entire flow with a two-turn chat client that has no OpenAI SDK service.
+
+The research adapter requires a continuation ID for each response. A provider with local-only
+history needs its own history implementation. Test hosted search statuses, image input, citations
+and structured answer support individually before switching a live deployment.
 
 ## Verify the behavior without an API key
 

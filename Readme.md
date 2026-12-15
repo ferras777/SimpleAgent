@@ -4,6 +4,12 @@ Use **SealBot**, the Windows desktop chat, or run the same .NET 10 agent from th
 
 The CLI, GAIA evaluator and SealBot run on **Microsoft Agent Framework** using `HarnessAgent`. [Compare the hand-written loop, ChatClientAgent and HarnessAgent](docs/agent-framework.md) · [Release history](CHANGELOG.md)
 
+In **2.0** research and planning use a shared `IChatClient` pipeline. See the
+[provider substitution test](tests/SimpleAgent.Tests/OpenAI/ResearchProviderTests.cs) and
+[architecture guide](docs/architecture.md) for the extension points.
+Try [planning](#plan-a-task), [named sessions](#named-sessions),
+[local diagnostics](#local-diagnostics) or [evaluation reports](#inspect-a-gaia-evaluation-report).
+
 ![SealBot with one MCP server connected plots monthly order counts from the attached orders.csv file.](docs/sealbot-csv-chart.png)
 
 Attach [orders.csv](examples/data-query/orders.csv) and ask “Plot monthly order counts from January to July 2024 as a line chart.” The **MCP · 1** indicator shows that [ResearchMcp](#run-the-stdio-example) is connected. The chart uses the attached CSV and works without MCP too.

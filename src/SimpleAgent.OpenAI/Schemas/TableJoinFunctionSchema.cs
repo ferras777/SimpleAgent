@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Text.Json;
 using SimpleAgent.Models.Documents;
 using SimpleAgent.Models.Runs;
@@ -10,7 +11,7 @@ namespace SimpleAgent.OpenAI;
 /// <summary>Describes the TableJoinFunction arguments accepted by the provider.</summary>
 internal static class TableJoinFunctionSchema
 {
-    internal static object Definition(DocumentHandle[] handles)
+    internal static AIFunctionDeclaration Definition(DocumentHandle[] handles)
     {
         var text = new { type = "string" };
         var optionalText = new { type = new[] { "string", "null" } };

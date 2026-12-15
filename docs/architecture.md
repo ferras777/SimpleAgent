@@ -15,9 +15,12 @@ flowchart TD
     Loop --> Chat[RunChatClient]
     Chat --> Context[RunContext]
     Context --> Model[IModelClient]
-    Model --> Provider[OpenAI transport and SSE]
-    Provider --> Prompts[Versioned instructions]
-    Loop --> Function[RunFunction]
+    Model --> Prompts[ResearchContextProvider]
+    Model --> Provider[Shared IChatClient]
+    CLI --> Planner[PlanRunner and HarnessAgent]
+    Planner --> Provider
+    Provider --> SDK[OpenAI SDK and research SSE decoder]
+    Loop --> Function[ToolInvocationMiddleware and AIFunctionFactory]
     Function --> Context
     Context --> Dispatch[Run tool dispatcher]
     Dispatch --> Local[ILocalTools]

@@ -1,5 +1,5 @@
+using Microsoft.Extensions.AI;
 using System.Text.Json;
-using SimpleAgent.Abstractions;
 using SimpleAgent.Models.Documents;
 using SimpleAgent.Tools;
 using SimpleAgent.Models.Runs;
@@ -8,24 +8,38 @@ using SimpleAgent.Models.Turns;
 
 namespace SimpleAgent.OpenAI;
 
-/// <summary>Builds the provider's JSON schema for each permitted operation.</summary>
+/// <summary>Describes the tools available to the model without exposing executable functions.</summary>
 internal static class ToolSchemaMapper
 {
-    internal static IEnumerable<object> Definitions(AgentTask task, IEnumerable<string> advertised) =>
-        advertised.Select(name => task.ExternalTools.TryGetValue(name, out var tool)
-            ? ExternalDefinition(tool)
-            : BuiltInDefinition(task, name));
-
-    private static object ExternalDefinition(ExternalToolDefinition tool) => new
+    internal static IList<AITool> Declarations(AgentTask task, IEnumerable<string> advertised)
     {
-        type = "function",
-        name = tool.Name,
-        description = tool.Description,
-        parameters = JsonSerializer.Deserialize<JsonElement>(tool.InputSchema),
-        strict = false
-    };
+        var tools = new List<AITool>();
+        foreach (var name in advertised)
+        {
+            if (task.ExternalTools.TryGetValue(name, out var external))
+            {
+                tools.Add(AIFunctionFactory.CreateDeclaration(name, external.Description,
+                    JsonSerializer.Deserialize<JsonElement>(external.InputSchema)));
+            }
+            else if (name == ToolNames.WEB)
+            {
+                tools.Add(new HostedWebSearchTool());
+            }
+            else if (name is ToolNames.CALCULATOR or ToolNames.UNIT_CONVERT)
+            {
+                // Expose the schema only. Execution must still pass through the harness middleware.
+                var native = NativeFunctions.Get(name);
+                tools.Add(AIFunctionFactory.CreateDeclaration(name, native.Description, native.JsonSchema));
+            }
+            else
+            {
+                tools.Add(BuiltInDefinition(task, name));
+            }
+        }
+        return tools;
+    }
 
-    private static object BuiltInDefinition(AgentTask task, string name) =>
+    private static AIFunctionDeclaration BuiltInDefinition(AgentTask task, string name) =>
         name switch
         {
             ToolNames.SELECT_ATTACHMENT => Function(name,
@@ -96,13 +110,11 @@ internal static class ToolSchemaMapper
                 "Save the final Markdown report after gathering evidence. Include the calculation, date and source " +
                 "when relevant. Call this before answering. The user has already selected the destination.",
                 new { markdown = new { type = "string" } }, ["markdown"]),
-            ToolNames.WEB => new { type = ToolNames.WEB },
             ToolNames.EVIDENCE_FIND => Function(name,
                 "Search all currently opened TXT, Markdown and text PDF documents for one literal phrase or ID. " +
                 "Returns up to five short quotes with file handles and line or physical page numbers. " +
                 "For a ZIP open the relevant members first. Use the identifier shared by the documents.",
                 new { query = _textField }, ["query"]),
-            ToolNames.UNIT_CONVERT or ToolNames.CALCULATOR => NativeDefinition(name),
             ToolNames.DATE_MATH => DateMathFunctionSchema.Definition(),
             ToolNames.READ_FILE when task.Attachment?.Archive is not null => Function(name,
                 "Read the complete UTF-8 text of a ZIP member. For JSON record analysis, start with json_list.",
@@ -120,8 +132,8 @@ internal static class ToolSchemaMapper
     private static bool SupportsTextCheck(string name) =>
         name is ToolNames.READ_FILE or ToolNames.PDF_READ_PAGE or ToolNames.READ_WEB_PAGE;
 
-    internal static object Function(string name, string description, object properties, string[] required,
-        DocumentHandle[]? handles = null)
+    internal static AIFunctionDeclaration Function(string name, string description, object properties,
+        string[] required, DocumentHandle[]? handles = null)
     {
         bool textCheck = SupportsTextCheck(name);
         if (handles is not null || textCheck)
@@ -144,21 +156,11 @@ internal static class ToolSchemaMapper
             properties = fields;
         }
 
-        return new
+        var schema = JsonSerializer.SerializeToElement(new
         {
-            type = "function",
-            name,
-            description,
-            strict = true,
-            parameters = new { type = "object", properties, required, additionalProperties = false }
-        };
-    }
-
-    private static object NativeDefinition(string name)
-    {
-        var tool = NativeFunctions.Get(name);
-        return new { type = "function", name = tool.Name, description = tool.Description, strict = true,
-            parameters = tool.JsonSchema };
+            type = "object", properties, required, additionalProperties = false
+        });
+        return AIFunctionFactory.CreateDeclaration(name, description, schema);
     }
 
     private static readonly object _textField = new { type = "string" };
