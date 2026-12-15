@@ -14,6 +14,28 @@ namespace SimpleAgent.Tests;
 [Trait("Category", "OpenAI")]
 public sealed class ChatEndpointTests
 {
+    [Fact]
+    public async Task TeamRequiresStrictChatSchemaAndRetainsDraftOnMalformedDecisionAsync()
+    {
+        const string endpoint = "http://localhost:11434/v1/";
+        var settings = Options.Create(new OpenAiOptions { Model = "fixture", ChatEndpoint = new(endpoint) });
+        var handler = new ChatTransport(endpoint, "local");
+        using var http = new HttpClient(handler);
+        var command = Command.Parse(["ask", "--team", "Add"]);
+        using var host = Composition.Build(command, Configuration(endpoint, null),
+            services => services.AddSingleton(sp => ResponsesClient.CreateProvider(http, settings,
+                sp.GetRequiredService<IResponseProgress>())));
+        await host.StartAsync();
+        var runner = host.Services.GetRequiredService<IAgentRunner>();
+        var result = await runner.RunAsync(new AgentTask("Add", false, null), default);
+        await host.StopAsync();
+        Assert.Equal("Five", result.Answer);
+        Assert.Equal(3, result.Turns);
+        var format = handler.Requests[2].GetProperty("response_format").GetProperty("json_schema");
+        Assert.Equal("review_decision", format.GetProperty("name").GetString());
+        Assert.True(format.GetProperty("strict").GetBoolean());
+    }
+
     [Theory]
     [InlineData("http://localhost:11434/v1/", null)]
     [InlineData("https://example.openai.azure.com/openai/v1/", "dedicated")]

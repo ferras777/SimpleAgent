@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using SimpleAgent.Models.Runs;
 
 namespace SimpleAgent.Models.Turns;
 
@@ -66,6 +67,22 @@ public sealed class ModelTurn
 
         Tokens = tokens;
     }
+
+    /// <summary>Maps a checked review to the actual answer displayed to the user.</summary>
+    /// <param name="id">Independent provider response.</param>
+    /// <param name="draft">Original answer retained unless a correction passed validation.</param>
+    /// <param name="decision">Validated review outcome.</param>
+    /// <param name="tokens">Reported usage for this review.</param>
+    public static ModelTurn FromReview(ResponseId id, string draft, ReviewDecision decision, int? tokens)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        string answer = decision.Verdict == ReviewVerdict.Correct
+            ? decision.Correction ?? throw new ArgumentException("Missing correction.", nameof(decision)) : draft;
+        return new ModelTurn(id, [], answer, [], tokens) { Review = decision };
+    }
+
+    /// <summary>Gets the structured decision for a review turn.</summary>
+    public ReviewDecision? Review { get; private init; }
 
     /// <summary>Gets the response identifier.</summary>
     public ResponseId Id { get; }

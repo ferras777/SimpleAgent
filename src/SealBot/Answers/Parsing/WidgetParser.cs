@@ -26,34 +26,20 @@ internal static class WidgetParser
             {
                 tag = SportsTag(content);
             }
-            return tag switch
-            {
-                "weather" when Read<Weather>(content) is { IsValid: true } data => (tag, data),
-                "sports" when Read<SportsBrief>(content) is { IsValid: true } data => (tag, data),
-                "games" when Read<GameGuide>(content) is { IsValid: true } data => (tag, data),
-                "news" when Read<NewsDigest>(content) is { IsValid: true } data => (tag, data),
-                "newyear" when Read<HolidayGreeting>(content) is { IsValid: true } data => (tag, data),
-                "christmas" when Read<HolidayGreeting>(content) is { IsValid: true } data => (tag, data),
-                "list" when Read<ReferenceList>(content) is { IsValid: true } data => (tag, data),
-                "address" when Read<PlaceDirectory>(content) is { IsValid: true } data => (tag, data),
-                "hours" when Read<OpeningHours>(content) is { IsValid: true } data => (tag, data),
-                "recipe" when Read<Recipe>(content) is { IsValid: true } data => (tag, data),
-                "steps" when Read<Procedure>(content) is { IsValid: true } data => (tag, data),
-                "result" when Read<Calculation>(content) is { IsValid: true } data => (tag, data),
-                "bars" when Read<Comparison>(content) is { IsValid: true } data => (tag, data),
-                "unsolved" when Read<Unsolved>(content) is { IsValid: true } data => (tag, data),
-                "timeline" when Read<Timeline>(content) is { IsValid: true } data => (tag, data),
-                "checklist" when Read<Checklist>(content) is { IsValid: true } data => (tag, data),
-                "clocks" when Read<Clocks>(content) is { IsValid: true } data => (tag, data),
-                "trend" when Read<Trend>(content) is { IsValid: true } data => (tag, data),
-                "tradeoffs" when Read<Tradeoffs>(content) is { IsValid: true } data => (tag, data),
-                _ => null
-            };
+            return tag is not null && _contracts.TryGetValue(tag, out var parse) && parse(content) is { } data
+                ? (tag, data) : null;
         }
         catch (JsonException)
         {
             return null;
         }
+    }
+
+    internal static bool IsWidget(string? kind, DesktopTopic topic)
+    {
+        string? tag = kind?.Trim().ToLowerInvariant();
+        return tag is not null && _contracts.ContainsKey(tag)
+            || topic != DesktopTopic.Default && tag is null or "" or "json";
     }
 
     private static string SportsTag(string content)
@@ -70,6 +56,28 @@ internal static class WidgetParser
 
     private static T? Read<T>(string content) => JsonSerializer.Deserialize<T>(content, _json);
 
+    private static readonly Dictionary<string, Func<string, IWidgetData?>> _contracts = new(StringComparer.Ordinal)
+    {
+        ["weather"] = text => Read<Weather>(text) is { IsValid: true } data ? data : null,
+        ["sports"] = text => Read<SportsBrief>(text) is { IsValid: true } data ? data : null,
+        ["games"] = text => Read<GameGuide>(text) is { IsValid: true } data ? data : null,
+        ["news"] = text => Read<NewsDigest>(text) is { IsValid: true } data ? data : null,
+        ["newyear"] = text => Read<HolidayGreeting>(text) is { IsValid: true } data ? data : null,
+        ["christmas"] = text => Read<HolidayGreeting>(text) is { IsValid: true } data ? data : null,
+        ["list"] = text => Read<ReferenceList>(text) is { IsValid: true } data ? data : null,
+        ["address"] = text => Read<PlaceDirectory>(text) is { IsValid: true } data ? data : null,
+        ["hours"] = text => Read<OpeningHours>(text) is { IsValid: true } data ? data : null,
+        ["recipe"] = text => Read<Recipe>(text) is { IsValid: true } data ? data : null,
+        ["steps"] = text => Read<Procedure>(text) is { IsValid: true } data ? data : null,
+        ["result"] = text => Read<Calculation>(text) is { IsValid: true } data ? data : null,
+        ["bars"] = text => Read<Comparison>(text) is { IsValid: true } data ? data : null,
+        ["unsolved"] = text => Read<Unsolved>(text) is { IsValid: true } data ? data : null,
+        ["timeline"] = text => Read<Timeline>(text) is { IsValid: true } data ? data : null,
+        ["checklist"] = text => Read<Checklist>(text) is { IsValid: true } data ? data : null,
+        ["clocks"] = text => Read<Clocks>(text) is { IsValid: true } data ? data : null,
+        ["trend"] = text => Read<Trend>(text) is { IsValid: true } data ? data : null,
+        ["tradeoffs"] = text => Read<Tradeoffs>(text) is { IsValid: true } data ? data : null
+    };
     private static readonly JsonSerializerOptions _json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase, MaxDepth = 5, AllowDuplicateProperties = false,

@@ -21,6 +21,27 @@ namespace SealBot.Answers;
 /// <summary>Renders assistant Markdown as a selectable document using only native, known WPF elements.</summary>
 internal static class AnswerView
 {
+    internal static bool ValidateReview(string question, string answer)
+    {
+        var topic = DesktopTopics.Detect(question);
+        try
+        {
+            foreach (var fence in Markdown.Parse(answer, _pipeline).OfType<FencedCodeBlock>())
+            {
+                if (WidgetParser.IsWidget(fence.Info, topic) && (fence.ClosingFencedCharCount == 0
+                    || WidgetParser.Parse(fence.Info, fence.Lines.ToString(), topic) is null))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+        {
+            return false;
+        }
+    }
+
     internal static FlowDocumentScrollViewer Create(string answer) => Create(answer, out _);
 
     internal static FlowDocumentScrollViewer Create(string answer, out Func<string> copyText) =>

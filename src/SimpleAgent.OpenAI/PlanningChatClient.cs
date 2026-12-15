@@ -24,6 +24,11 @@ public sealed class PlanningChatClient : DelegatingChatClient
         ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
         var request = options?.Clone() ?? new ChatOptions();
+        if (request.ResponseFormat is ChatResponseFormatJson)
+        {
+            request.AdditionalProperties ??= [];
+            request.AdditionalProperties[STRICT_SCHEMA] = true;
+        }
         // Keep history local so compacted items cannot reappear through a server continuation.
 #pragma warning disable OPENAI001
         if (_responses)
@@ -65,6 +70,7 @@ public sealed class PlanningChatClient : DelegatingChatClient
         // The host owns the shared provider.
     }
 
+    private const string STRICT_SCHEMA = "strict";
     private readonly bool _responses;
     private readonly TimeSpan _timeout;
 }

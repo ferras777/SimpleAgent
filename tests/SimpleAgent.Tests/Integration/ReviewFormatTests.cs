@@ -1,0 +1,65 @@
+using SimpleAgent.Hosting;
+using SimpleAgent.Models.Runs;
+using Xunit;
+
+namespace SimpleAgent.Tests;
+
+[Trait("Category", "Integration")]
+public sealed class ReviewFormatTests
+{
+    [Theory]
+    [InlineData("approve", ReviewVerdict.Approve)]
+    [InlineData("uncertain", ReviewVerdict.Uncertain)]
+    [InlineData("correct", ReviewVerdict.Invalid)]
+    [InlineData("approve!", ReviewVerdict.Invalid)]
+    public void NullCorrectionRequiresAnExplicitNonEditingVerdict(string value, ReviewVerdict expected)
+    {
+        string json = $$"""{"verdict":"{{value}}","correction":null,"reason":"Check","evidence":[]}""";
+        Assert.Equal(expected, Parse(json).Verdict);
+    }
+
+    [Theory]
+    [InlineData("42")]
+    [InlineData("{}")]
+    [InlineData("""{"verdict":"approve","reason":"OK","evidence":[]}""")]
+    [InlineData("""{"verdict":"approve","reason":"OK","correction":"42","evidence":[]}""")]
+    [InlineData("""{"verdict":"correct","reason":"OK","correction":"42","evidence":[]}""")]
+    [InlineData("""{"verdict":"approve","reason":"OK","correction":null,"evidence":[],"other":true}""")]
+    [InlineData("""{"verdict":"approve","reason":"OK","reason":"OK","correction":null,"evidence":[]}""")]
+    [InlineData("""{"verdict":"approve","reason":"OK","correction":null,"evidence":[null]}""")]
+    [InlineData("""{"verdict":"approve","reason":" ","correction":null,"evidence":[]}""")]
+    public void InvalidDecisionsCannotEditTheDraft(string json)
+    {
+        var result = Parse(json);
+        Assert.Equal(ReviewVerdict.Invalid, result.Verdict);
+        Assert.Null(result.Correction);
+    }
+
+    [Theory]
+    [InlineData(0, "42", ReviewVerdict.Invalid)]
+    [InlineData(2, "42", ReviewVerdict.Invalid)]
+    [InlineData(1, " ", ReviewVerdict.Invalid)]
+    [InlineData(1, "49", ReviewVerdict.Invalid)]
+    [InlineData(1, "Count = 42", ReviewVerdict.Correct)]
+    public void ChecksEveryCitationAgainstItsVisiblePassage(int id, string quote, ReviewVerdict expected)
+    {
+        var result = Parse($$"""
+            {"verdict":"correct","correction":"42","reason":"Count","evidence":[{"id":{{id}},"quote":"{{quote}}"}]}
+            """);
+        Assert.Equal(expected, result.Verdict);
+    }
+
+    [Fact]
+    public void RejectsInvalidDesktopCards()
+    {
+        var format = new ReviewFormat((question, answer) => false);
+        var decision = format.Read("""
+            {"verdict":"correct","correction":"bad","reason":"Count","evidence":[{"id":1,"quote":"42"}]}
+            """, new Dictionary<int, string> { [1] = "42" }, AgentTask.ForChat("Count", [], null));
+        Assert.Equal(ReviewVerdict.Invalid, decision.Verdict);
+    }
+
+    private static ReviewDecision Parse(string json) =>
+        new ReviewFormat().Read(json, new Dictionary<int, string> { [1] = "Count = 42" },
+            new AgentTask("Count", false, null));
+}

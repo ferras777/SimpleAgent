@@ -8,6 +8,16 @@ namespace SealBot.Tests;
 
 public sealed class WidgetPromptTests
 {
+    [Theory]
+    [InlineData("Plain text", true)]
+    [InlineData("```csharp\nvar x = 1;\n```", true)]
+    [InlineData("```checklist\n{\"title\":\"Tasks\",\"items\":[\"A\"]}\n```", true)]
+    [InlineData("```checklist\n{\"title\":\"Tasks\",\"items\":[]}\n```", false)]
+    [InlineData("```trend\n{\"title\":\"Orders\",\"items\":[{\"label\":\"May\"}]}\n```", false)]
+    [InlineData("```bars\n{}", false)]
+    public void ReviewedWidgetsUseTheRendererContracts(string text, bool valid) =>
+        Assert.Equal(valid, AnswerView.ValidateReview("Summarize", text));
+
     [Fact]
     public void BlockLengthAppliesToTheWholeJsonIncludingWhitespace()
     {

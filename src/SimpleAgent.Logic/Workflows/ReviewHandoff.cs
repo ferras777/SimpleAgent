@@ -8,7 +8,9 @@ namespace SimpleAgent.Logic;
 /// <summary>Builds a bounded, escaped view of successful research for a separate reviewer.</summary>
 internal static class ReviewHandoff
 {
-    internal static string Create(string question, RunResult draft)
+    internal static string Create(string question, RunResult draft) => Create(question, draft, []);
+
+    internal static string Create(string question, RunResult draft, Dictionary<int, string> visible)
     {
         var data = new StringBuilder();
         data.AppendLine($"<question>{SecurityElement.Escape(question)}</question>");
@@ -19,9 +21,10 @@ internal static class ReviewHandoff
         }
 
         var query = new EvidenceQuery(question);
-        var ranked = draft.Executions.Reverse().Where(item => item.Error is null)
-            .DistinctBy(item => (item.Call.Name, item.Call.Arguments, item.Output))
-            .Select(item => (Item: item, Match: query.Locate(item.Output)))
+        var ranked = draft.Executions.Select((item, index) => (Item: item, Id: index + 1)).Reverse()
+            .Where(x => x.Item.Error is null)
+            .DistinctBy(x => (x.Item.Call.Name, x.Item.Call.Arguments, x.Item.Output))
+            .Select(x => (x.Item, x.Id, Match: query.Locate(x.Item.Output)))
             .OrderByDescending(entry => entry.Match.Score).ToArray();
         int sourceLimit = ranked.Length == 0 ? LIMIT : data.Length + (LIMIT - data.Length) / SOURCE_DIVISOR;
         foreach (var source in draft.Sources)
@@ -35,9 +38,9 @@ internal static class ReviewHandoff
 
         // A single large result should remain whole when its smaller neighbors also fit.
         long total = data.Length;
-        foreach (var (item, _) in ranked)
+        foreach (var (item, id, _) in ranked)
         {
-            total += Prefix(item).Length + _suffix.Length;
+            total += Prefix(item, id).Length + _suffix.Length;
             if (total + item.Output.Length > LIMIT)
             {
                 total = LIMIT + 1;
@@ -46,30 +49,32 @@ internal static class ReviewHandoff
             total += SecurityElement.Escape(item.Output).Length;
         }
         int remaining = ranked.Length;
-        foreach (var (item, match) in ranked)
+        foreach (var (item, id, match) in ranked)
         {
-            string prefix = Prefix(item);
+            string prefix = Prefix(item, id);
             int share = (LIMIT - data.Length) / (total <= LIMIT ? 1 : Math.Min(remaining--, PRIORITY_RESULTS));
             int room = share - prefix.Length - _suffix.Length;
             if (room < 0)
             {
                 continue;
             }
-            string? output = Excerpt(item.Output, match.Start, room);
+            string? output = Excerpt(item.Output, match.Start, room, out var shown);
             if (output is not null)
             {
+                visible.Add(id, shown);
                 data.Append(prefix).Append(output).Append(_suffix);
             }
         }
         return data.ToString();
     }
 
-    private static string Prefix(ToolExecution item) =>
-        $"<evidence tool=\"{SecurityElement.Escape(item.Call.Name)}\">" +
+    private static string Prefix(ToolExecution item, int id) =>
+        $"<evidence id=\"{id}\" tool=\"{SecurityElement.Escape(item.Call.Name)}\">" +
         $"<arguments>{SecurityElement.Escape(item.Call.Arguments)}</arguments><output>";
 
-    private static string? Excerpt(string text, int focus, int room)
+    private static string? Excerpt(string text, int focus, int room, out string shown)
     {
+        shown = text;
         if (text.Length <= room && SecurityElement.Escape(text) is { } full && full.Length <= room)
         {
             return full;
@@ -96,6 +101,7 @@ internal static class ReviewHandoff
                 + (end < text.Length ? OMISSION : "");
             if (passage.Length <= room)
             {
+                shown = text[start..end];
                 return passage;
             }
             length /= REDUCTION_FACTOR;
