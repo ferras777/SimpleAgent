@@ -8,6 +8,19 @@ namespace SimpleAgent.Tests;
 public sealed class ReviewFormatTests
 {
     [Theory]
+    [InlineData(ReviewVerdict.Approve, 0, "Draft approved")]
+    [InlineData(ReviewVerdict.Correct, 1, "Answer corrected · 1 quoted passage")]
+    [InlineData(ReviewVerdict.Correct, 2, "Answer corrected · 2 quoted passages")]
+    [InlineData(ReviewVerdict.Uncertain, 0, "More evidence needed")]
+    [InlineData(ReviewVerdict.Invalid, 0, "Invalid review ignored")]
+    public void SummaryDistinguishesApprovalAndCorrection(ReviewVerdict verdict, int count, string expected)
+    {
+        var decision = new ReviewDecision(verdict, verdict == ReviewVerdict.Correct ? "42" : null, "Private",
+            [.. Enumerable.Repeat(new ReviewEvidence(1, "Private"), count)]);
+        Assert.Equal(expected, ReviewSummary.Describe(decision));
+    }
+
+    [Theory]
     [InlineData("approve", ReviewVerdict.Approve)]
     [InlineData("uncertain", ReviewVerdict.Uncertain)]
     [InlineData("correct", ReviewVerdict.Invalid)]

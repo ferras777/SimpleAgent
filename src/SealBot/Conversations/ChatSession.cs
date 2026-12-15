@@ -154,8 +154,8 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
         _usage.Include(response.Tokens);
         if (response.Review is { } review)
         {
-            _feedback.Report("Review", $"{review.Verdict} · {review.Evidence.Length} passages",
-                $"{review.Verdict} · {review.Reason}");
+            string outcome = ReviewSummary.Describe(review);
+            _feedback.Report("Review", outcome, $"{outcome} · {review.Reason}");
         }
         string summary = response.Calls.IsEmpty ? "Complete" : $"Tool calls: {response.Calls.Length}";
         _feedback.Report("Model response", summary, $"{response.Id.Value} · {_modelTimer.Elapsed.TotalMilliseconds:N0} ms\n" +

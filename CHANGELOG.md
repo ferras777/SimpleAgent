@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.16.1** clarifies when the reviewer approved or corrected a draft in SealBot and the CLI.
+
 **v2.16.0** adds [one bounded recheck](docs/team-review.md#evidence-repair), carries the displayed
 answer into SealBot follow-ups and [scores worker drafts separately](docs/evaluation.md#review-outcomes).
 
