@@ -33,6 +33,7 @@ public sealed class AgentRunner : IAgentRunner
         _client = client;
         _tools = tools;
         _observer = observer;
+        _useWorkflow = options.Value.UseWorkflow;
         _maxTurns = options.Value.MaxTurns;
         _maxTokens = options.Value.MaxTokens;
         _maxExternalTools = options.Value.MaxExternalTools;
@@ -82,13 +83,24 @@ public sealed class AgentRunner : IAgentRunner
         token.ThrowIfCancellationRequested();
         await using var run = new RunContext(task, _client, _observer, _tools, externalTools, clarification,
             _maxTurns, _maxTokens, _maxExternalTools, _policies, _journal);
+        if (_useWorkflow)
+        {
+            return await ResearchWorkflow.ExecuteAsync(task, run, _maxTurns,
+                cancellation => RunHarnessAsync(run, clarification, cancellation), token);
+        }
+        return await RunHarnessAsync(run, clarification, token);
+    }
+
+    private async Task<RunResult> RunHarnessAsync(RunContext run, IUserClarification? clarification,
+        CancellationToken token)
+    {
         var chat = new RunChatClient(run);
         var agent = CreateHarness(chat, _maxTurns);
         using var telemetry = agent.GetService<OpenTelemetryAgent>();
         using var pipeline = agent.GetService<IChatClient>()
             ?? throw new InvalidOperationException("The agent harness requires a chat client.");
         var session = await agent.CreateSessionAsync(token);
-        var response = await agent.RunAsync(task.Question, session, cancellationToken: token);
+        var response = await agent.RunAsync(run.Question, session, cancellationToken: token);
         while (response.Messages.SelectMany(message => message.Contents)
             .OfType<ToolApprovalRequestContent>().ToArray() is { Length: > 0 } requests)
         {
@@ -159,6 +171,7 @@ public sealed class AgentRunner : IAgentRunner
     private readonly IModelClient _client;
     private readonly ILocalTools _tools;
     private readonly IRunObserver _observer;
+    private readonly bool _useWorkflow;
     private readonly int _maxTurns;
     private readonly long? _maxTokens;
     private readonly AgentPolicies _policies;
