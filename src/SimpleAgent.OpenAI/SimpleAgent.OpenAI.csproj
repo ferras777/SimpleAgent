@@ -3,6 +3,7 @@
     <ProjectReference Include="../SimpleAgent.Presentation/SimpleAgent.Presentation.csproj" />
     <ProjectReference Include="../SimpleAgent.Tools/SimpleAgent.Tools.csproj" />
     <PackageReference Include="NAudio.Core" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
     <ProjectReference Include="../SimpleAgent.Models/SimpleAgent.Models.csproj" />
     <ProjectReference Include="../SimpleAgent.Abstractions/SimpleAgent.Abstractions.csproj" />
     <PackageReference Include="Microsoft.Extensions.Options" />

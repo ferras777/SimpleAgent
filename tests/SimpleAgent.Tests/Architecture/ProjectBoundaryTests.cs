@@ -82,7 +82,7 @@ public sealed class ProjectBoundaryTests
             "Microsoft.Extensions.Options", "Microsoft.Extensions.Logging.Abstractions"],
         ["SimpleAgent.Mcp"] = ["ModelContextProtocol.Core", "Microsoft.Extensions.Options"],
         ["SimpleAgent.Models"] = [],
-        ["SimpleAgent.OpenAI"] = ["NAudio.Core", "Microsoft.Extensions.Options"],
+        ["SimpleAgent.OpenAI"] = ["NAudio.Core", "Microsoft.Extensions.Options", "Microsoft.Extensions.AI.OpenAI"],
         ["SimpleAgent.Presentation"] = [],
         ["SimpleAgent.Tools"] = [],
         ["SimpleAgent.Web"] = ["Microsoft.Playwright", "AngleSharp"],
