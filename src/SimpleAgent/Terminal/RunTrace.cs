@@ -31,6 +31,7 @@ internal sealed class RunTrace : IRunTrace
         _mode = command.Demo ? TraceMode.Demo : TraceMode.Live;
         _recording = command.Recording is { } output ? new TraceRecording(output) : null;
         Emit(TraceKind.Start, modelLabel, command.Question);
+        Detail(TraceComparison.PROMPTS, ResponsesClient.PromptRevision);
         if (task.Attachment?.Audio is { } audio)
         {
             Detail("Attachment", $"{task.Attachment.Name} · {audio.Duration.TotalSeconds:0.###} s · voice note");
@@ -95,7 +96,7 @@ internal sealed class RunTrace : IRunTrace
     /// <inheritdoc/>
     public void ModelStarted(int turn)
     {
-        Stage($"Model turn {turn}", turn == 1 ? "submit task" : "continue task");
+        Stage($"{TraceComparison.MODEL_PREFIX}{turn}", turn == 1 ? "submit task" : "continue task");
         _status?.Status(Escape(_waiting));
         _stage.Restart();
     }

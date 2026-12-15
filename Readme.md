@@ -30,6 +30,8 @@ Install the .NET 10 SDK and run either command from the repository root. Set `OP
 
 ## Local diagnostics
 
+[Start Aspire Dashboard and compare two recordings](docs/developer-experience.md) with the bundled offline demo.
+
 The CLI and SealBot export traces and metrics only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 Start a [standalone Aspire Dashboard](https://learn.microsoft.com/en-us/dotnet/aspire/fundamentals/dashboard/standalone)
 with its OTLP gRPC port mapped to localhost port 4317. Then launch the application from that shell.

@@ -11,6 +11,7 @@ namespace SimpleAgent.Hosting;
 /// <param name="Plain">Whether to disable terminal animation and color.</param>
 internal sealed record Command(string Question, bool Demo, string? File, bool Web, bool Plain)
 {
+    internal (string Before, string After)? Comparison { get; init; }
     internal string? ReplayPath { get; init; }
     internal string? McpConfigPath { get; init; }
     internal OutputFile? Recording { get; init; }
@@ -34,6 +35,16 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
             {
                 MemoryProfile = profile, Memory = MemoryCommand.Parse(operation)
             };
+        }
+        if (args is ["compare", ..])
+        {
+            if (args is not [_, var before, var after] || string.IsNullOrWhiteSpace(before)
+                || string.IsNullOrWhiteSpace(after) || before.StartsWith("--", StringComparison.Ordinal)
+                || after.StartsWith("--", StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Use compare before.jsonl after.jsonl.");
+            }
+            return new Command(string.Empty, false, null, false, true) { Comparison = (before, after) };
         }
         if (args is ["replay", .. var replayArgs])
         {
@@ -80,7 +91,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
 
         if (args.Length == 0 || args[0] is not ("demo" or "ask"))
         {
-            throw new ArgumentException("Choose 'demo', 'ask', 'plan', 'replay' or 'eval gaia'. See --help.");
+            throw new ArgumentException("Choose 'demo', 'ask', 'plan', 'replay', 'compare' or 'eval gaia'. See --help.");
         }
 
         bool demo = args[0] == "demo";
@@ -140,7 +151,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
                     mcpConfigPath = args[++i];
                     ArgumentException.ThrowIfNullOrWhiteSpace(mcpConfigPath);
                     break;
-                case "--record" when !demo && recording is null && i + 1 < args.Length
+                case "--record" when recording is null && i + 1 < args.Length
                     && !args[i + 1].StartsWith("--", StringComparison.Ordinal):
                     recording = new OutputFile(args[++i], ".jsonl");
                     break;

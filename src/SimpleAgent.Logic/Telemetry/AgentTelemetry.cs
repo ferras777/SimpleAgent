@@ -6,9 +6,12 @@ namespace SimpleAgent.Logic;
 /// <summary>Measures agent work without recording prompts, identifiers, arguments or exception text.</summary>
 internal static class AgentTelemetry
 {
-    internal static async Task<T> MeasureAsync<T>(string operation, Func<Task<T>> work)
+    internal static async Task<T> MeasureAsync<T>(string operation, Func<Task<T>> work,
+        int? turn = null, string? tool = null)
     {
         using var span = _source.StartActivity(operation);
+        span?.SetTag("agent.turn", turn);
+        span?.SetTag("agent.tool", tool);
         long start = Stopwatch.GetTimestamp();
         string outcome = "error";
         try
@@ -29,6 +32,7 @@ internal static class AgentTelemetry
         }
         finally
         {
+            span?.SetTag("agent.outcome", outcome);
             _duration.Record(Stopwatch.GetElapsedTime(start).TotalSeconds,
                 new KeyValuePair<string, object?>("operation", operation),
                 new KeyValuePair<string, object?>("outcome", outcome));

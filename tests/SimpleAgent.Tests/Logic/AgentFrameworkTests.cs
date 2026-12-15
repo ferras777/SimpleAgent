@@ -91,7 +91,10 @@ public sealed class AgentFrameworkTests
 
         Assert.Contains(spans, span => span.GetTagItem("gen_ai.operation.name") as string == "invoke_agent");
         Assert.Single(spans, span => span.OperationName == "research.run");
-        Assert.Single(spans, span => span.OperationName == "tool.invoke");
+        var tool = Assert.Single(spans, span => span.OperationName == "tool.invoke");
+        Assert.Equal(ToolNames.READ_FILE, tool.GetTagItem("agent.tool"));
+        Assert.Equal("completed", tool.GetTagItem("agent.outcome"));
+        Assert.Contains(spans, s => s.OperationName == "model.request" && s.GetTagItem("agent.turn") is 2);
         Assert.Equal(2, spans.Count(span => span.OperationName == "model.request"));
         foreach (var span in spans)
         {

@@ -117,7 +117,7 @@ public sealed class ToolTraceTests
 
     private static IEnumerable<(string Label, string Text)> Details(IEnumerable<TraceEntry> entries) =>
         entries.Where(entry => entry.Kind == TraceKind.Detail &&
-            entry.Label is not ("Available tools" or "Arguments" or "Returned"))
+            entry.Label is not (TraceComparison.PROMPTS or "Available tools" or "Arguments" or "Returned"))
             .Select(entry => (entry.Label, entry.Text));
 
     private static async Task<IReadOnlyList<TraceEntry>> RecordAndReplayAsync(params ToolExecution[] results)

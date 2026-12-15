@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.8.0** adds [local diagnostics](docs/developer-experience.md) with Aspire Dashboard, prompt template
+fingerprints, offline demo recordings and `compare` for two recorded runs.
+
 **v2.7.0** adds [evidence workflows](docs/workflows.md) for CLI research and evaluation.
 Microsoft Agent Framework Workflows routes unsupported drafts through one bounded repair pass.
 

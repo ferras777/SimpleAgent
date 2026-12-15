@@ -55,12 +55,51 @@ public sealed class TraceRecordingTests
         }
     }
 
+    [Fact]
+    public async Task CompareRunsOfflineAndWithholdsTraceContentAsync()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            string left = Path.Combine(directory.FullName, "a.jsonl");
+            string right = Path.Combine(directory.FullName, "b.jsonl");
+            var settings = new MemoryConfigurationSource();
+            int code = await Program.RunAsync(["demo", "--record", left, "--plain"],
+                command => Composition.Build(command, settings));
+            Assert.Equal(0, code);
+            var recording = new TraceRecording(new OutputFile(right, ".jsonl"));
+            recording.Append(new TraceEntry(TraceKind.Start, 0, "private-model", "private-question"));
+            recording.Append(new TraceEntry(TraceKind.Stage, 0, "Checkpoint", "private-evidence"));
+            recording.Append(new TraceEntry(TraceKind.Answer, 0, "", "private-answer"));
+            recording.Append(new TraceEntry(TraceKind.Completed, 0, "", "private-summary"));
+            var result = TraceComparison.Compare(left, right);
+            Assert.DoesNotContain("private", result);
+            Assert.Contains("Tool calls  1 -> 0 (-1)", result);
+            Assert.Contains("Prompts     unknown", result);
+            Assert.Contains("Answer      changed", result);
+            Assert.Contains("Prompts     same", TraceComparison.Compare(left, left));
+            Assert.Equal(0, await Program.RunAsync(["compare", left, right], command =>
+            {
+                var host = Composition.Build(command, settings);
+                Assert.Null(host.Services.GetService<IModelClient>());
+                return host;
+            }));
+            File.AppendAllText(right, "corrupt");
+            Assert.ThrowsAny<System.Text.Json.JsonException>(() => TraceComparison.Compare(left, right));
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
     [Theory]
     [InlineData("replay")]
     [InlineData("replay", "--plain")]
     [InlineData("replay", "a", "b")]
     [InlineData("replay", "a", "--record", "copy.jsonl")]
-    [InlineData("demo", "--record", "demo.jsonl")]
+    [InlineData("compare", "a")]
+    [InlineData("compare", "a", "--plain")]
     [InlineData("ask", "test", "--record", "log.md")]
     public void InvalidRecordingOptionsAreRejected(params string[] args) =>
         Assert.Throws<ArgumentException>(() => Command.Parse(args));

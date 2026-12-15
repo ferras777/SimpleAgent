@@ -43,7 +43,7 @@ internal static class Composition
             AgentHost.RegisterMemory(builder);
             return builder.Build();
         }
-        if (command.ReplayPath is not null)
+        if (command.ReplayPath is not null || command.Comparison.HasValue)
         {
             builder.Services.AddSingleton<ITracePlayback, TraceDisplay>();
             return builder.Build();

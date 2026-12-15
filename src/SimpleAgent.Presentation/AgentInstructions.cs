@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
@@ -144,12 +146,30 @@ public static class AgentInstructions
     private static string Read(string name)
     {
         using var stream = typeof(AgentInstructions).Assembly.GetManifestResourceStream(
-            $"SimpleAgent.Presentation.Prompts.v1.{name}.txt") ??
+            $"{RESOURCE_PREFIX}{name}.txt") ??
             throw new InvalidOperationException($"Missing prompt {name}.");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd().ReplaceLineEndings("\n").TrimEnd(LINE_FEED);
     }
 
+    private static string Fingerprint()
+    {
+        var names = typeof(AgentInstructions).Assembly.GetManifestResourceNames()
+            .Where(name => name.StartsWith(RESOURCE_PREFIX, StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (string name in names)
+        {
+            string key = Path.GetFileNameWithoutExtension(name[RESOURCE_PREFIX.Length..]);
+            hash.AppendData(Encoding.UTF8.GetBytes($"{name}\0{Read(key)}\0"));
+        }
+        return Convert.ToHexStringLower(hash.GetHashAndReset())[..REVISION_LENGTH];
+    }
+
+    /// <summary>Identifies the complete set of embedded research prompt templates across platforms.</summary>
+    public static string Revision { get; } = Fingerprint();
+    private const string RESOURCE_PREFIX = "SimpleAgent.Presentation.Prompts.v1.";
+    private const int REVISION_LENGTH = 16;
     private const char LINE_FEED = '\n';
     private const string TERMINAL_LANGUAGE = "Answer the user's task concisely in English ";
     private const string CHAT_LANGUAGE = "Answer concisely in the user's language ";

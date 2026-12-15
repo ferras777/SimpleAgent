@@ -11,6 +11,7 @@ internal static class ResearchWorkflow
     internal static async Task<RunResult> ExecuteAsync(AgentTask task, RunContext run, int maxTurns,
         Func<CancellationToken, Task<RunResult>> gather, CancellationToken token)
     {
+        var activity = System.Diagnostics.Activity.Current;
         bool repaired = false;
         RunResult? draft = null;
         ExceptionDispatchInfo? failure = null;
@@ -39,6 +40,7 @@ internal static class ResearchWorkflow
         };
         Func<string, string> repair = _ =>
         {
+            activity?.SetTag("agent.workflow.repaired", true);
             repaired = true;
             run.RepairEvidence();
             return plan(START);
@@ -69,7 +71,9 @@ internal static class ResearchWorkflow
             {
                 throw new InvalidOperationException("The research workflow failed.", error.Exception);
             }
-            if (completed.OutgoingEvents.OfType<WorkflowOutputEvent>().SingleOrDefault()?.Data is not ACCEPT)
+            var verdict = completed.OutgoingEvents.OfType<WorkflowOutputEvent>().SingleOrDefault()?.Data as string;
+            activity?.SetTag("agent.workflow.verdict", verdict);
+            if (verdict is not ACCEPT)
             {
                 throw new InvalidDataException("The workflow could not establish evidence for the answer.");
             }
