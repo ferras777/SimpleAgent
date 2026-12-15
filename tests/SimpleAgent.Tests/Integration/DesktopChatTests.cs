@@ -10,6 +10,25 @@ namespace SimpleAgent.Tests;
 [Trait("Category", "Integration")]
 public sealed class DesktopChatTests
 {
+    [Fact]
+    public async Task ReviewedAnswerPrecedesTheNextUserQuestionWithoutChangingTheWorkerIdAsync()
+    {
+        var transport = new ScriptedHandler(Complete("chat", Message("Answer")));
+        using var session = new Session(transport);
+        var task = AgentTask.ForChat("Why?", [], new("worker")).WithPreviousReview("Corrected count 42");
+        await session.Runner.RunAsync(task, default);
+        var request = Assert.Single(transport.Requests);
+        Assert.Equal("worker", request.GetProperty("previous_response_id").GetString());
+        var input = request.GetProperty("input");
+        Assert.Equal("assistant", input[0].GetProperty("role").GetString());
+        Assert.Contains("Corrected count 42", input[0].GetProperty("content").GetString());
+        Assert.Equal("Why?", input[1].GetProperty("content").GetString());
+        Assert.DoesNotContain("Corrected count 42", request.GetProperty("instructions").GetString());
+        Assert.Null(task.Resume(new("another")).PreviousReviewedAnswer);
+        Assert.Throws<InvalidOperationException>(() =>
+            AgentTask.ForChat("New chat", [], null).WithPreviousReview("stale"));
+    }
+
     [Theory]
     [InlineData("Во что поиграть?", "games")]
     [InlineData("Recommend a board game", "games")]

@@ -55,6 +55,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     private void ClearContext()
     {
         _previous = null;
+        _previousReview = null;
         _files = [];
         _usage = new RunUsage();
     }
@@ -84,6 +85,10 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
 
         var store = host.Services.GetRequiredService<IConversationStore>();
         var task = AgentTask.ForChat(text, paths.Length == 0 ? _files : files, _previous ?? store.Load());
+        if (_previousReview is not null)
+        {
+            task = task.WithPreviousReview(_previousReview);
+        }
         Trace("Attachments", task.Files.IsEmpty ? "No files in context." :
             string.Join("\n", task.Files.Select((file, index) => $"{index + 1}. {file.Name}")));
         var connection = _connections.Current;
@@ -99,11 +104,12 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
         var result = await host.Services.GetRequiredService<IAgentRunner>()
             .RunAsync(task.WithMode(Mode), token, connection, this);
         token.ThrowIfCancellationRequested();
-        if (result.ResearchResponse != result.FinalResponse)
-        {
-            Detail("Review", "Follow-ups continue from the research draft.");
-        }
         store.Save(result.ResearchResponse);
+        _previousReview = result.Answer != result.ResearchAnswer ? result.Answer : null;
+        if (_previousReview is not null)
+        {
+            Detail("Review", "The next question will include the displayed answer.");
+        }
         _previous = result.ResearchResponse;
         _files = task.Files;
         foreach (var source in result.Sources)
@@ -146,6 +152,11 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     public void ModelFinished(ModelTurn response)
     {
         _usage.Include(response.Tokens);
+        if (response.Review is { } review)
+        {
+            _feedback.Report("Review", $"{review.Verdict} · {review.Evidence.Length} passages",
+                $"{review.Verdict} · {review.Reason}");
+        }
         string summary = response.Calls.IsEmpty ? "Complete" : $"Tool calls: {response.Calls.Length}";
         _feedback.Report("Model response", summary, $"{response.Id.Value} · {_modelTimer.Elapsed.TotalMilliseconds:N0} ms\n" +
             $"{summary} · {response.Sources.Length} citations\n" +
@@ -212,6 +223,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     private readonly Stopwatch _modelTimer = new();
     private readonly Stopwatch _toolTimer = new();
     private ResponseId? _previous;
+    private string? _previousReview;
     private RunUsage _usage = new();
     private IReadOnlyList<Attachment> _files = [];
     private IHost? _host;

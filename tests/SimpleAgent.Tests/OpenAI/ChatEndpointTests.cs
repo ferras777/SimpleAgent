@@ -30,6 +30,7 @@ public sealed class ChatEndpointTests
         var result = await runner.RunAsync(new AgentTask("Add", false, null), default);
         await host.StopAsync();
         Assert.Equal("Five", result.Answer);
+        Assert.Equal(ReviewVerdict.Invalid, Assert.Single(result.Reviews).Verdict);
         Assert.Equal(3, result.Turns);
         var format = handler.Requests[2].GetProperty("response_format").GetProperty("json_schema");
         Assert.Equal("review_decision", format.GetProperty("name").GetString());
@@ -63,7 +64,11 @@ public sealed class ChatEndpointTests
             Assert.Equal("sum", messages[^2].GetProperty("tool_calls")[0].GetProperty("id").GetString());
             Assert.Equal("sum", messages[^1].GetProperty("tool_call_id").GetString());
             Assert.Contains("5", messages[^1].GetProperty("content").ToString());
-            await runner.RunAsync(AgentTask.ForChat("Follow up", [], result.FinalResponse), default);
+            await runner.RunAsync(AgentTask.ForChat("Follow up", [], result.FinalResponse)
+                .WithPreviousReview("Revised calculation"), default);
+            var history = handler.Requests[2].GetProperty("messages").EnumerateArray().ToArray();
+            Assert.Contains(history, message => message.GetProperty("role").GetString() == "assistant"
+                && message.GetRawText().Contains("Revised calculation", StringComparison.Ordinal));
             Assert.Contains("First question", handler.Requests[2].GetRawText());
             await runner.RunAsync(new AgentTask("Independent", false, null), default);
             Assert.DoesNotContain("First question", handler.Requests[3].GetRawText());

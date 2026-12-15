@@ -105,8 +105,14 @@ internal sealed class RunTrace : IRunTrace
     }
 
     /// <inheritdoc/>
-    public void ModelFinished(ModelTurn response) =>
+    public void ModelFinished(ModelTurn response)
+    {
         Detail("Received", $"{response.Id.Value} · {_stage.Elapsed.TotalMilliseconds:N0} ms");
+        if (response.Review is { } review)
+        {
+            Detail("Review", $"{review.Verdict} · {review.Evidence.Length} passages");
+        }
+    }
 
     /// <inheritdoc/>
     public void ToolStarted(FunctionCall call)

@@ -51,7 +51,7 @@ internal sealed class EvaluationObserver : IEvaluationObserver
     public void ModelFinished(ModelTurn response)
     {
         _usage.Include(response.Tokens);
-        if (_sources is not null)
+        if (_sources is not null && response.Review is null)
         {
             var urls = response.Sources.Select(citation => citation.Url).ToHashSet(StringComparer.Ordinal);
             SourcesMatch = _sources.Length == 0 ? urls.Count == 0 : _sources.All(urls.Contains);

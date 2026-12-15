@@ -12,9 +12,11 @@ internal sealed class TokenBudget(long? limit)
         }
     }
 
+    internal bool HasCapacity => _remaining is null or > 0;
+
     internal void RequireCapacity()
     {
-        if (_remaining <= 0)
+        if (!HasCapacity)
         {
             throw new InvalidOperationException("The task token budget was exhausted.");
         }

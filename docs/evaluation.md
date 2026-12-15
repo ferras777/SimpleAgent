@@ -1,6 +1,6 @@
 # Measuring agent quality
 
-[README](../Readme.md) · [Offline limits](../build/evaluation-baseline.json) · [Manual workflow](../.github/workflows/live-evaluation.yml)
+[README](../Readme.md) Â· [Offline limits](../build/evaluation-baseline.json) Â· [Manual workflow](../.github/workflows/live-evaluation.yml)
 
 Each push to main runs six scripted cases through the real harness. The tests inspect actual numeric and
 document outputs. The PowerShell check requires every case exactly once and validates expected attempts,
@@ -67,3 +67,20 @@ answers. Token counts are a usage proxy. They do not measure billed cost.
 Without failures it is null. Recovery does not prove that the answer is correct. The official scorer
 compares answers to references. Citation matching checks URLs only and cannot establish factual entailment.
 Use strict tool labels only where an exact solution path matters.
+
+## Review outcomes
+
+For completed Team runs the local JSONL report includes a `review` object. Keep these reports private.
+They may contain sensitive text from intermediate answers. The report omits the reviewer's reasons and
+quoted passages. The submission still contains just the task ID and final answer.
+
+| Stage | Answer | Official score on labeled tasks |
+| --- | --- | --- |
+| First worker draft | `review.draft_answer` | `review.draft_correct` |
+| Latest worker draft, including any repair | `review.worker_answer` | `review.worker_correct` |
+| Published result | `model_answer` | `correct` |
+
+`review.decisions` lists each verdict and its number of verified quotes. `review.changed` compares
+the published answer with the original draft. A false-to-true score change indicates a recovered answer.
+A true-to-false change indicates a regression. The local scorer processes the three predictions
+together without extra model calls. Only the published result counts toward the batch score.

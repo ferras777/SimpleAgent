@@ -32,9 +32,10 @@ in SealBot or omit `--auto` in the CLI to keep a task on one agent.
 
 CLI Auto accepts standalone research without MCP, report export, clarification, session, memory or
 checkpoint options. In SealBot, Team needs at least two turns and no connected MCP server.
-A reviewer gets the current question, draft and selected evidence. It has no chat history. Subsequent
-messages resume the worker response ID, so a correction made only by the reviewer needs to be included
-in the next question if relevant.
+A reviewer gets the current question, draft and selected evidence. It has no chat history.
+[SealBot](sealbot.md) continues from the worker response ID and adds the displayed answer as assistant
+context if it differs from the worker's latest answer. An uncertain review can request
+[one evidence repair](team-review.md#evidence-repair) within the existing task budget.
 
 Inspect **Research mode** in Activity or the CLI trace. Evaluation JSONL records `research_mode`.
 The `research.run` span exposes `agent.mode`. The mode decision does not consume any model requests.

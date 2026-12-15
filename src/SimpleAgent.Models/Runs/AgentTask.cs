@@ -72,6 +72,23 @@ public sealed class AgentTask
         return ChatTask(question, snapshots, snapshots.FirstOrDefault(), previous);
     }
 
+    /// <summary>Attaches the answer shown in chat when it differed from the worker conversation.</summary>
+    /// <param name="answer">The reviewed answer visible to the user on the previous turn.</param>
+    public AgentTask WithPreviousReview(string answer)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(answer);
+        if (!IsChat || PreviousResponse is null)
+        {
+            throw new InvalidOperationException("A previous review requires a chat continuation.");
+        }
+        var copy = (AgentTask)MemberwiseClone();
+        copy.PreviousReviewedAnswer = answer;
+        return copy;
+    }
+
+    /// <summary>Gets the displayed correction associated with the previous response ID.</summary>
+    public string? PreviousReviewedAnswer { get; private set; }
+
     /// <summary>Copies the task with explicit guidance while retaining all existing tool permissions.</summary>
     /// <param name="instructions">The selected skill instructions.</param>
     public AgentTask WithSkill(string instructions)
@@ -93,6 +110,7 @@ public sealed class AgentTask
         ArgumentOutOfRangeException.ThrowIfGreaterThan(number, Files.Length);
         var selected = ChatTask(Question, Files, Files[number - 1], PreviousResponse);
         selected.Mode = Mode;
+        selected.PreviousReviewedAnswer = PreviousReviewedAnswer;
         selected.SkillInstructions = SkillInstructions;
         return selected.WithExternalBindings(ExternalTools);
     }
@@ -121,6 +139,7 @@ public sealed class AgentTask
         ArgumentNullException.ThrowIfNull(previous);
         var task = (AgentTask)MemberwiseClone();
         task.PreviousResponse = previous;
+        task.PreviousReviewedAnswer = null;
         return task;
     }
     /// <summary>Gets whether this task is a conversational desktop message.</summary>

@@ -6,6 +6,7 @@ using Microsoft.Extensions.AI.Evaluation;
 using Microsoft.Extensions.AI.Evaluation.Reporting;
 using Microsoft.Extensions.AI.Evaluation.Reporting.Storage;
 using System.Security.Cryptography;
+using SimpleAgent.Models.Runs;
 using SimpleAgent.Storage;
 using SimpleAgent.Terminal;
 
@@ -32,20 +33,35 @@ internal sealed class GaiaReport : IDisposable
 
     internal async Task WriteResultAsync(string id, string answer, string? failure,
         ScoredAnswer? pair, Func<ScoredAnswer[], CancellationToken, Task<bool[]>> score,
-        CancellationToken token, DatasetRow row)
+        CancellationToken token, DatasetRow row, RunResult? run = null)
     {
         _elapsed.Stop();
         string status = failure is null ? "completed" : "failed";
         bool? correct = null;
+        bool? draftCorrect = null;
+        bool? workerCorrect = null;
         if (pair is not null)
         {
             try
             {
-                correct = (await score([pair], token)).Single();
+                if (run?.DraftAnswer is { } draft)
+                {
+                    var scores = await score([pair, new ScoredAnswer(draft.Trim(), pair.Expected),
+                        new ScoredAnswer(run.ResearchAnswer.Trim(), pair.Expected)], token);
+                    if (scores is not [var final, var initial, var worker])
+                    {
+                        throw new InvalidDataException("Expected scores for final, draft and latest worker.");
+                    }
+                    (correct, draftCorrect, workerCorrect) = (final, initial, worker);
+                }
+                else
+                {
+                    correct = (await score([pair], token)).Single();
+                }
             }
             catch (Exception ex)
             {
-                Write(id, answer, status, failure, null, ex.Message);
+                Write(id, answer, status, failure, null, ex.Message, run: run);
                 throw;
             }
 
@@ -67,7 +83,8 @@ internal sealed class GaiaReport : IDisposable
                 Array.Empty<ChatMessage>(), response, result, chatDetails: null, tags: [status]);
             await _store.WriteResultsAsync([record], token);
         }
-        Write(id, answer, status, failure, correct, metrics: result.Metrics.ToDictionary(
+        Write(id, answer, status, failure, correct, run: run, draftCorrect: draftCorrect,
+            workerCorrect: workerCorrect, metrics: result.Metrics.ToDictionary(
             pair => pair.Key, pair => pair.Value switch
             {
                 BooleanMetric flag => (object?)flag.Value,
@@ -77,12 +94,20 @@ internal sealed class GaiaReport : IDisposable
     }
 
     internal void Write(string id, string? answer, string status, string? error, bool? correct,
-        string? scoringError = null, Dictionary<string, object?>? metrics = null)
+        string? scoringError = null, Dictionary<string, object?>? metrics = null,
+        RunResult? run = null, bool? draftCorrect = null, bool? workerCorrect = null)
     {
         var calls = _observer.Calls;
         int errors = calls.Count(tool => tool.Status is "failed" or "incomplete");
         var entry = new { task_id = id, model_answer = answer, status, correct, error, scoring_error = scoringError,
             research_mode = _observer.SelectedMode?.ToString(),
+            review = run?.DraftAnswer is null ? null : new
+            {
+                draft_answer = run.DraftAnswer, draft_correct = draftCorrect,
+                worker_answer = run.ResearchAnswer, worker_correct = workerCorrect,
+                changed = run.Answer != run.DraftAnswer,
+                decisions = run.Reviews.Select(d => new { verdict = d.Verdict.ToString(), quotes = d.Evidence.Length })
+            },
             started_turns = _observer.StartedTurns, model_turns = _observer.CompletedTurns,
             elapsed_ms = _elapsed.ElapsedMilliseconds,
             response_tokens = _observer.Tokens, tool_errors = errors, tools = calls, metrics };

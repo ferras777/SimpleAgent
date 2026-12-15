@@ -116,7 +116,10 @@ public sealed class AgentRunner : IAgentRunner
             ? await ResearchWorkflow.ExecuteAsync(task, run, _maxTurns,
                 cancellation => RunHarnessAsync(run, clarification, cancellation), token)
             : await RunHarnessAsync(run, clarification, token);
-        var completed = review ? await run.ReviewAsync(_reviewer!, draft, token) : draft;
+        var completed = review
+            ? await ReviewWorkflow.ExecuteAsync(task, run, _reviewer!, draft,
+                cancellation => RunHarnessAsync(run, clarification, cancellation), token)
+            : draft;
         _logger.LogDebug("Run completed after {TurnCount} model turns", completed.Turns);
         return completed;
     }

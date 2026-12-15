@@ -92,14 +92,17 @@ internal static class ResearchWorkflow
         {
             return true;
         }
-        return draft.Executions.Any(item => item.Error is null && !string.IsNullOrWhiteSpace(item.Output)
+        return draft.Executions.Any(item => IsEvidence(task, item, document));
+    }
+
+    internal static bool IsEvidence(AgentTask task, ToolExecution item, bool document) =>
+        item.Error is null && !string.IsNullOrWhiteSpace(item.Output)
             && item.Call.Name is not (ToolNames.WRITE_REPORT or ToolNames.ASK_USER or ToolNames.SELECT_ATTACHMENT)
             && (!document || !task.ExternalTools.ContainsKey(item.Call.Name) && item.Call.Name is
                 ToolNames.READ_FILE or ToolNames.ARCHIVE_OPEN or ToolNames.TRANSCRIBE_AUDIO or ToolNames.OCR_READ
                 or ToolNames.INSPECT_IMAGE or ToolNames.DOCX_FIND or ToolNames.PDF_SEARCH or ToolNames.PDF_READ_PAGE
                 or ToolNames.JSON_LIST or ToolNames.TABLE_READ or ToolNames.TABLE_QUERY or ToolNames.TABLE_COMPARE
-                or ToolNames.TABLE_JOIN or ToolNames.DATA_QUERY or ToolNames.EVIDENCE_FIND));
-    }
+                or ToolNames.TABLE_JOIN or ToolNames.DATA_QUERY or ToolNames.EVIDENCE_FIND);
 
     private const int REPAIR_TURNS = 2;
     private const string START = "start";

@@ -1,8 +1,8 @@
 # Experimental specialist review
 
 The CLI and [SealBot](sealbot.md) keep Single as the default. Use `--team` to ask a second agent to check a draft.
-Both agents use the same configured model. This sends an additional request to the provider, including a
-selection of evidence. A review is an independent session with the same model and can repeat its mistakes.
+Both agents use the same configured model. Each review sends a separate request with a selection
+of evidence. The reviewer starts a fresh session and can repeat the worker's mistakes.
 
 ```powershell
 $env:SimpleAgent__MaxTurns = '4'
@@ -56,6 +56,24 @@ Each visible tool output has a one-based ID in the execution list. For example, 
 - SealBot checks recognized widget fences against its existing typed rendering contracts.
 - Duplicate keys, unexpected fields, invalid references and malformed decisions retain the draft.
   Unsupported schemas, incomplete transport responses and attempted reviewer tool calls still fail the run.
+
+## Evidence repair
+
+An `uncertain` decision can trigger [one more research pass](../src/SimpleAgent.Logic/Workflows/ReviewWorkflow.cs).
+The initial draft, both reviews and the repair share the original turn, token and tool limits. After
+the first review, at least three turns must remain for a lookup, a revised draft and a second review.
+For example, a two-turn draft needs a total budget of at least six turns to allow repair.
+
+The worker resumes its own draft. The host asks it to check the evidence again without passing
+the reviewer's free-form reasoning as instructions. Report writes, clarification and external tools
+are unavailable during repair. A second review requires new evidence and remaining token capacity.
+For file questions, the new result must come from a document tool. Identical successful tool receipts
+and repeated source URLs do not count as new evidence.
+
+A changed draft needs a verified quote even if the second verdict is `approve`. If the second
+decision is invalid or uncertain, or the worker finds no new evidence, the initial answer stands.
+A transport failure or interrupted worker turn still fails the task. The [evaluation report](evaluation.md#review-outcomes)
+compares all three answers. SealBot shows verdicts in Activity and adds the reason in Trace.
 
 ## Pilot results
 
