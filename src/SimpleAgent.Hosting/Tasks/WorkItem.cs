@@ -75,6 +75,10 @@ public sealed record WorkItem
     public string? Skill { get; init; }
     /// <summary>Gets relevant notes explicitly copied into the task on creation.</summary>
     public ImmutableArray<string> Notes { get; init; } = [];
+    /// <summary>Gets the fingerprint of explicitly enabled MCP settings, without their credentials.</summary>
+    public string? ConnectorId { get; init; }
+    /// <summary>Gets a single pending operation for an active executor.</summary>
+    public WorkApproval? Approval { get; init; }
     /// <summary>Gets whether planning must stop for review before executing a worker.</summary>
     public bool ReviewPlan { get; init; }
     /// <summary>Gets whether each step requires matched evidence and a complete response.</summary>

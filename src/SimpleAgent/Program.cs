@@ -158,6 +158,8 @@ internal static class Program
           task pause|resume|retry|cancel NAME     Control a saved task
           task start NAME [--skill DIR] [--knowledge FILE] [--profile NAME] GOAL
           task start NAME --validate GOAL        Require evidence and allow bounded repair
+          task start NAME --mcp GOAL             Connect task-specific MCP tools
+          task approve|deny NAME ID              Decide a pending tool invocation from another terminal
           task answer NAME TEXT                  Save a clarification offline and pause
           task evidence NAME                     Inspect step sources and claims as JSON
           task stats NAME                        Print content-free JSON usage and timing data
