@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.37.0** adds [bounded recovery](docs/autonomous-tasks.md#plan-recovery) for malformed checked plans.
+
 **v2.36.0** checks [document coverage](docs/autonomous-tasks.md#document-coverage) for bound steps and final answers.
 
 **v2.35.0** binds individual plan steps to [selected documents](docs/autonomous-tasks.md#step-documents).
