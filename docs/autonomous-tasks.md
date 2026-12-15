@@ -115,3 +115,24 @@ MCP connections, report writer, chat history, memory profile or interactive appr
 a separate user action. A provider may receive the goal, filenames, document evidence and prior
 results. The unencrypted database under `%LOCALAPPDATA%\SimpleAgent\tasks\tasks-v1.sqlite` contains
 goals, paths, digests, plans and responses. Treat it as sensitive and trusted local data.
+
+## Step evidence
+
+Use `task evidence NAME` offline to read the JSON records for completed steps. The engine saves
+up to twelve successful observations or citations per step, with at most 1,024 characters per field.
+Each source has a task-local ID such as `S1.1`. The detail contains the executed equation or arguments.
+Treat this output and the SQLite file as sensitive. They may include original document text.
+Only selected filenames are added by the host. Multi-document operations may list the input set.
+
+The worker provides a Markdown answer, claims, assumptions, conflicts and open questions together.
+For example, a calculator result of 6 can accompany this entry in the saved claims array.
+
+```json
+{"Claim":"Total 6","Quote":"6","SourceId":"S1.1"}
+```
+
+The host resolves a claim only if the quote matches one successful observation for the named tool
+or a specific previous source. Calculations require a complete result match. Citation titles alone
+do not qualify. A match establishes provenance, not logical entailment. Unmatched claims keep a null ID.
+The next step and replanner receive the recorded findings as untrusted context. Legacy steps remain
+readable without backfilled evidence. Plain text answers have `Structured=false`.

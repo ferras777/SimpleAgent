@@ -145,9 +145,12 @@ internal sealed class WorkEngine : IWorkEngine
             {
                 deadline.Token.ThrowIfCancellationRequested();
                 var result = await WorkTelemetry.MeasureAsync("step", () => StepAsync(work, files, deadline.Token));
-                var results = work.Item.Results.Add(result);
+                var results = work.Item.Results.Add(result.Answer);
                 var state = results.Length == work.Item.Steps.Length ? WorkState.Completed : WorkState.Running;
-                work.Save(work.Item with { Results = results, State = state }, boundary: true);
+                work.Save(work.Item with
+                {
+                    Results = results, Evidence = work.Item.Evidence.Add(result.Evidence), State = state
+                }, boundary: true);
             }
             return work.Item;
         }
@@ -167,7 +170,8 @@ internal sealed class WorkEngine : IWorkEngine
         }
     }
 
-    private async Task<string> StepAsync(WorkExecution work, List<Attachment> files, CancellationToken token)
+    private async Task<(string Answer, WorkEvidence Evidence)> StepAsync(WorkExecution work,
+        List<Attachment> files, CancellationToken token)
     {
         var item = work.Item;
         int requests = item.Limits.MaxRequests - item.Requests;
@@ -196,9 +200,9 @@ internal sealed class WorkEngine : IWorkEngine
         {
             goal = item.Goal, current = item.Steps[item.Results.Length],
             final = item.Results.Length + 1 == item.Steps.Length,
-            evidence = item.Steps.Zip(item.Results, (step, result) => new { step, result })
+            evidence = item.History()
         });
-        string question = INSTRUCTIONS + context;
+        string question = INSTRUCTIONS + WorkEvidence.FORMAT + "\n" + context;
         var task = files.Count == 0 ? new AgentTask(question, item.Web, null) : AgentTask.ForChat(question, files, null);
         if (tools == 0)
         {
@@ -210,7 +214,7 @@ internal sealed class WorkEngine : IWorkEngine
         {
             throw new InvalidDataException("The step result exceeded the saved answer limit.");
         }
-        return result.Answer;
+        return WorkEvidence.Collect(item, result);
     }
 
     private string Provider => _model.Value.ChatEndpoint?.AbsoluteUri ?? "responses";

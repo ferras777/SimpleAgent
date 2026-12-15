@@ -75,6 +75,15 @@ public sealed record WorkItem
     public ImmutableArray<string> Steps { get; init; } = [];
     /// <summary>Gets the committed step results.</summary>
     public ImmutableArray<string> Results { get; init; } = [];
+    /// <summary>Gets the measured evidence for steps created with structured task support.</summary>
+    public ImmutableArray<WorkEvidence> Evidence { get; init; } = [];
+
+    internal object History() => Steps.Zip(Results, (step, result) => new { step, result })
+        .Select((entry, index) => new
+        {
+            entry.step, entry.result, findings = Evidence.FirstOrDefault(evidence => evidence.Step == index + 1)
+        });
+
     /// <summary>Gets the current lifecycle state.</summary>
     public WorkState State { get; init; }
     /// <summary>Gets a short failure category when applicable.</summary>
