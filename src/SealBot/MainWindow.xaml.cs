@@ -25,7 +25,8 @@ internal partial class MainWindow : Window
         UpdateThemeButton();
         StateChanged += (_, _) => UpdateWindowButtons();
         RefreshInput();
-        Loaded += (_, _) => Composer.Focus();
+        Loaded += RestoreProvider;
+        SizeChanged += (_, _) => ArrangeHeader();
     }
 
     private void UseExample(object sender, RoutedEventArgs e)
@@ -47,6 +48,7 @@ internal partial class MainWindow : Window
             return;
         }
 
+        _codex.Dispose();
         _chat.ResetConversation();
         _log = null;
         _logGroups.Clear();
@@ -63,6 +65,129 @@ internal partial class MainWindow : Window
         Composer.Focus();
     }
 
+    private async void RestoreProvider(object sender, RoutedEventArgs e)
+    {
+        Loaded -= RestoreProvider;
+        string? saved = null;
+        try
+        {
+            if (File.Exists(_providerFile))
+            {
+                saved = File.ReadAllText(_providerFile).Trim();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // При недоступном профиле используем автоматический выбор.
+        }
+
+        _subscription = saved == "chatgpt";
+        using var check = new CancellationTokenSource(TimeSpan.FromSeconds(CHECK_SECONDS));
+        _operation = check;
+        RefreshInput();
+        StatusLabel.Text = "Checking ChatGPT sign-in…";
+        try
+        {
+            var account = await _codex.CheckAccountAsync(check.Token);
+            if (saved is null && account is not null)
+            {
+                _subscription = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            _accountError = ex is OperationCanceledException ? "Account check cancelled" : ex.Message;
+            _codex.Dispose();
+        }
+        finally
+        {
+            _operation = null;
+            RefreshInput();
+            if (_closing)
+            {
+                Close();
+            }
+            else
+            {
+                Composer.Focus();
+            }
+        }
+    }
+
+    private void UpdateProvider()
+    {
+        bool signedIn = _codex.Account is not null;
+        string plan = _codex.Plan is { Length: > 0 } value && value != "unknown"
+            ? " " + char.ToUpperInvariant(value[0]) + value[1..] : "";
+        string title = "ChatGPT" + plan;
+        ProviderLabel.Text = _subscription ? title : "OpenAI API";
+        Indicator.Fill = _subscription && signedIn || !_subscription && _apiVerified
+            ? Brushes.MediumSeaGreen : (Brush)FindResource("Muted");
+        ChatChoice.Content = (_subscription ? "✓   " : "     ") + title;
+        ApiChoice.Content = (!_subscription ? "✓   " : "     ") + "OpenAI API";
+        AccountLabel.Text = _codex.Account ?? "ChatGPT";
+        PlanLabel.Text = signedIn ? title : _accountError ?? "Not signed in";
+        Login.Content = signedIn ? "Sign out of ChatGPT" : "Sign in with ChatGPT";
+        Provider.ToolTip = _subscription ? PlanLabel.Text : _apiVerified ? "API connected" : "API not verified";
+        McpButton.Visibility = Visible(!_subscription);
+        Attach.Visibility = Visible(!_subscription);
+        UpdateSubscriptionBar();
+    }
+
+    private void OpenProviders(object sender, RoutedEventArgs e) => ProviderMenu.IsOpen = true;
+
+    private void SwitchProvider(object sender, RoutedEventArgs e)
+    {
+        ProviderMenu.IsOpen = false;
+        if ((sender == ChatChoice) == _subscription || _operation is not null)
+        {
+            return;
+        }
+
+        if ((_hasMessages || _paths.Count > 0) && MessageBox.Show(this,
+            "Switching providers clears this conversation and attachments. Continue?", "New chat",
+            MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        string draft = Composer.Text;
+        _subscription = !_subscription;
+        StartNewChat(sender, e);
+        Composer.Text = draft;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_providerFile)!);
+            File.WriteAllText(_providerFile, _subscription ? "chatgpt" : "api");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "Could not save your provider preference.", "SealBot");
+        }
+    }
+
+    private async void AccountClick(object sender, RoutedEventArgs e)
+    {
+        ProviderMenu.IsOpen = false;
+        if (_codex.Account is null)
+        {
+            SwitchProvider(ChatChoice, e);
+            if (_subscription)
+            {
+                _accountError = null;
+                await RunOperationAsync(async token => { await _codex.LoginAsync(token); });
+            }
+        }
+        else if (MessageBox.Show(this, "Sign out of ChatGPT in both SealBot and SimpleAgent CLI?",
+            "Sign out", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+        {
+            await RunOperationAsync(token => _codex.LogoutAsync(token));
+            if (_subscription && _codex.Account is null)
+            {
+                StartNewChat(sender, e);
+            }
+        }
+    }
     private void SwitchTheme(object sender, RoutedEventArgs e)
     {
         ((App)Application.Current).ToggleTheme();
@@ -131,6 +256,11 @@ internal partial class MainWindow : Window
             return;
         }
 
+        if (!_subscription)
+        {
+            _apiVerified = false;
+        }
+
         string[] paths = [.. _paths];
         string names = string.Join(" · ", paths.Select(Path.GetFileName));
         AddMessage("You", names.Length == 0 ? text : text + "\n\n📎 " + names, MessageKind.User);
@@ -139,7 +269,18 @@ internal partial class MainWindow : Window
         ShowFiles();
         await RunOperationAsync(async token =>
         {
-            var answer = await Task.Run(() => _chat.SendAsync(text, paths, token), token);
+            var answer = _subscription ? await SendSubscriptionAsync(text, token)
+                : await Task.Run(() => _chat.SendAsync(text, paths, token), token);
+            if (!_subscription)
+            {
+                _apiVerified = true;
+            }
+
+            if (_subscription)
+            {
+                RefreshSubscription();
+            }
+
             AddMessage("SealBot", answer, MessageKind.Answer, text);
         });
     }
@@ -169,7 +310,21 @@ internal partial class MainWindow : Window
         RefreshInput();
         try
         {
-            await action(cancel.Token);
+            try
+            {
+                await action(cancel.Token);
+            }
+            catch
+            {
+                if (_subscription)
+                {
+                    _codex.Dispose();
+
+                    AddMessage("SealBot", "ChatGPT disconnected. The next message starts a new conversation.");
+                }
+
+                throw;
+            }
             AddDetail("Execution completed", null, "Operation finished.");
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
@@ -212,7 +367,11 @@ internal partial class MainWindow : Window
         bool stopping = _operation?.IsCancellationRequested == true;
         bool waiting = _reply is not null && !stopping;
         Composer.IsReadOnly = busy && !waiting;
-        Attach.IsEnabled = !busy;
+        Provider.IsEnabled = !busy;
+        UpdateProvider();
+        Login.IsEnabled = !busy;
+        McpButton.IsEnabled = !_subscription;
+        Attach.IsEnabled = !busy && !_subscription;
         Files.IsEnabled = !busy;
         LoadMcp.IsEnabled = !busy;
         Send.Visibility = Visible(!busy || waiting);
@@ -480,6 +639,8 @@ internal partial class MainWindow : Window
             return;
         }
 
+        _codex.Dispose();
+        _metadata?.Cancel();
         _disposing = true;
         IsEnabled = false;
         try
@@ -526,6 +687,14 @@ internal partial class MainWindow : Window
     private TaskCompletionSource<string>? _reply;
     private CancellationTokenSource? _operation;
     private bool _connecting;
+    private readonly SimpleAgent.CodexChat _codex = new();
+    private const int FULL_HEADER_WIDTH = 860;
+    private const int CHECK_SECONDS = 10;
+    private static readonly string _providerFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SealBot", "provider.txt");
+    private bool _apiVerified;
+    private string? _accountError;
+    private bool _subscription;
     private bool _closing;
     private bool _disposing;
     private bool _disposed;

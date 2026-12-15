@@ -12,12 +12,37 @@ The forecast uses sample weather data. For a [file analysis demo in the earlier 
 
 ## Run the desktop app or CLI
 
-Install the .NET 10 SDK and run either command from the repository root. Set `OPENAI_API_KEY` for live questions in either interface. [API key setup](#ask-a-live-question)
+Install the .NET 10 SDK and run either command from the repository root. Set `OPENAI_API_KEY` for API mode or sign in with ChatGPT for text chat. [API key setup](#ask-a-live-question)
 
 | Interface | Command | What opens |
 | --- | --- | --- |
 | **SealBot UI** (Windows) | `dotnet run --project src/SealBot` | A WPF chat with file attachments, MCP connections and a live view of each step. |
 | **SimpleAgent CLI** | `dotnet run --project src/SimpleAgent -- demo` | An offline terminal demo. Use `ask "your question"` in place of `demo` for a live run. |
+
+## ChatGPT subscription (text only)
+
+Install [Codex CLI](https://developers.openai.com/codex/cli/) and confirm that
+`codex --version` works from your PATH (tested with the native Windows CLI 0.177.4).
+Use a ChatGPT account with Codex access. Usage counts against your Codex allowance.
+
+- In SealBot, open the provider menu beside the logo and select **Sign in with ChatGPT**.
+  Complete sign-in in your browser. Sending the first message also starts sign-in.
+  Switching providers starts a new conversation. SealBot remembers the selection. On first launch,
+  it prefers an existing ChatGPT login and otherwise uses API mode. A green dot indicates a signed-in
+  ChatGPT account or a successful API response. In ChatGPT mode, choose a model beside the
+  provider and select a supported reasoning effort beside it. SealBot remembers the last model and
+  the effort for each model in local application data under SealBot/models.json. If a selection becomes
+  unavailable, SealBot uses the server default. The Codex badge shows percentages remaining
+  per window. Hover for reset times in local time or click to refresh. It also updates after answers.
+  A dash means usage data is unavailable. Signing out affects both SealBot and the CLI.
+- In the CLI, run `dotnet run --project src/SimpleAgent -- chatgpt` for a conversation
+  (one line per turn, `/exit` to quit), or append a quoted question for a single answer.
+
+Codex manages sign-in in a dedicated profile under the local application data directory
+(`SimpleAgent/Codex`). The two interfaces share that login. Each conversation uses a temporary
+thread and starts with the Codex default model. Stopping a turn resets the thread. This mode does not
+forward SimpleAgent attachments, tools or MCP connections and never falls back to API billing.
+For the full agent, use **OpenAI API** or the existing CLI `ask` command.
 
 ## SealBot desktop chat
 
