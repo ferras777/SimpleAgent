@@ -108,12 +108,123 @@
                                    Foreground="{DynamicResource Muted}"/>
                         <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="1" Height="5" Margin="0,14,0,10"
                                      Foreground="{DynamicResource Accent}" Background="{DynamicResource Hover}" BorderThickness="0"/>
-                        <DockPanel Margin="0,0,0,12">
-                            <CheckBox DockPanel.Dock="Right" Content="Timeline" IsChecked="{Binding ShowMetrics}"
-                                      Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
-                        </DockPanel>
+                        <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                        <ListBox ItemsSource="{Binding Sections}" SelectedItem="{Binding Section, Mode=TwoWay}"
+                                 HorizontalAlignment="Left" AutomationProperties.Name="Research sections"
+                                 Margin="0,12,0,14" Background="{DynamicResource Surface}" BorderThickness="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" Padding="3">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+                                    <Setter Property="FontSize" Value="13"/>
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border Padding="10,6" CornerRadius="5"
+                                                        Background="{TemplateBinding Background}">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource Hover}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                            <Setter Property="Background" Value="{DynamicResource Tint}"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                        </ListBox>
                     </StackPanel>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                                  Visibility="{Binding ShowOverview, Converter={StaticResource Visible}}">
+                        <StackPanel>
+                            <Border CornerRadius="9" Padding="16" Background="{DynamicResource Surface}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding CurrentLabel}" Foreground="{DynamicResource Accent}"/>
+                                    <TextBlock Margin="0,5,0,10" Text="{Binding NextStep}" FontSize="18"
+                                               FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="{Binding Checks}" FontWeight="SemiBold" Margin="0,16,0,6"/>
+                            <TextBlock Text="{Binding Budget}" TextWrapping="Wrap"/>
+                            <TextBlock Text="Latest result" Margin="0,16,0,6" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding Latest}" TextWrapping="Wrap" LineHeight="21"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <DockPanel Grid.Row="1" Visibility="{Binding ShowEvidence, Converter={StaticResource Visible}}">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Right" Command="{Binding ClearFocus}" Content="All sources"
+                                    Visibility="{Binding Focused, Converter={StaticResource Visible}}"/>
+                            <TextBlock Text="{Binding EvidenceHint}" VerticalAlignment="Center" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource Muted}"/>
+                        </DockPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Observations}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource Surface}" CornerRadius="9"
+                                                Padding="15" Margin="0,0,5,9">
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <TextBlock Text="{Binding Id}" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource Accent}" Margin="0,0,10,0"/>
+                                                    <TextBlock Text="{Binding Tool}" Foreground="{DynamicResource Muted}"/>
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding Origin}" TextWrapping="Wrap"
+                                                           FontWeight="SemiBold" Margin="0,5,0,6"/>
+                                                <TextBlock Text="{Binding Excerpt}" TextWrapping="Wrap" LineHeight="21"/>
+                                                <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                                           Foreground="{DynamicResource Muted}" FontSize="12"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                                  Visibility="{Binding ShowClaims, Converter={StaticResource Visible}}">
+                        <StackPanel>
+                            <TextBox Text="{Binding Report, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                                     AutomationProperties.Name="Report"
+                                     Visibility="{Binding ShowReport, Converter={StaticResource Visible}}"/>
+                            <TextBlock Text="{Binding Notes}" TextWrapping="Wrap"
+                                       Visibility="{Binding ShowNotes, Converter={StaticResource Visible}}"/>
+                            <TextBlock Text="{Binding ClaimsLabel}" Margin="0,10,0,8" FontWeight="SemiBold"/>
+                            <ItemsControl ItemsSource="{Binding Claims}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource Surface}" CornerRadius="9"
+                                                Padding="14" Margin="0,0,5,8">
+                                            <DockPanel>
+                                                <Button Content="{Binding Link}" CommandParameter="{Binding SourceId}"
+                                                        IsEnabled="{Binding Linked}" DockPanel.Dock="Right"
+                                                        Command="{Binding DataContext.InspectSource, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        Foreground="{DynamicResource Accent}" Background="{DynamicResource Tint}"
+                                                        Margin="14,0,0,0" VerticalAlignment="Center"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Claim}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Quote}" TextWrapping="Wrap" Margin="0,5,0,0"
+                                                               Foreground="{DynamicResource Muted}"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
                     <DockPanel Grid.Row="1" Visibility="{Binding ShowMetrics, Converter={StaticResource Visible}}">
                         <TextBlock DockPanel.Dock="Top" Text="{Binding Budget}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         <TextBlock DockPanel.Dock="Top" Text="{Binding Coverage}" Foreground="{DynamicResource Muted}"/>
