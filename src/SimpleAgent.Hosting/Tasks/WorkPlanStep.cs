@@ -161,7 +161,7 @@ internal sealed record WorkPlanStep
     private const string ANSWER = "answer";
     private static readonly JsonSerializerOptions _options = new()
     {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase, AllowDuplicateProperties = false
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase, AllowDuplicateProperties = false, AllowTrailingCommas = true
     };
     private static readonly string[] _operations =
         [.. Enum.GetNames<ArithmeticOperation>().Select(name => name.ToLowerInvariant())];

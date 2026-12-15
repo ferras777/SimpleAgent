@@ -406,7 +406,11 @@ remain readable. A structurally valid plan can still choose the wrong operation 
 ## Plan recovery
 
 The planner requests a strict JSON object. The host checks the full response, including the step
-count, file bindings and dependency markers. It also accepts a single JSON Markdown block.
+count, file bindings and dependency markers. A leading byte order mark, a single plain or
+JSON Markdown fence and trailing commas can be handled locally. The parser never searches
+through surrounding prose for an executable plan. It rejects comments, concatenated objects
+and truncated output. For `plan_json` failures the timeline can include the zero-based line
+and UTF-8 byte offset within that line after trimming and removing the outer fence.
 A checked task can spend one additional planning request on malformed JSON-shaped plans within
 its existing task budget. The planner receives the original input and format instructions.
 The correction includes a rule code without the rejected text. Inspect `timeline[].plan_issue`

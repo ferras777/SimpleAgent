@@ -932,6 +932,9 @@ public sealed class WorkTests : IDisposable
         Assert.All(result.Timeline, row => Assert.True(row.Planning));
         var format = handler.Requests[0].GetProperty("text").GetProperty("format");
         Assert.Equal("plan_json", result.Timeline[0].PlanIssue?.Code);
+        Assert.Equal(0L, result.Timeline[0].PlanIssue?.Line);
+        Assert.True(result.Timeline[0].PlanIssue?.Byte > 0);
+        Assert.DoesNotContain("private-malformed", WorkCommand.Statistics(result));
         Assert.Equal("research_steps", format.GetProperty("name").GetString());
         Assert.True(format.GetProperty("strict").GetBoolean());
         var variants = format.GetProperty("schema").GetProperty("properties").GetProperty("steps")
@@ -1032,6 +1035,34 @@ public sealed class WorkTests : IDisposable
         }
         var error = Assert.Throws<InvalidDataException>(() => WorkPlanner.Parse(item, json));
         Assert.Equal(new WorkPlanIssue(code, 3), WorkPlanIssue.From(error));
+    }
+
+    [Theory]
+    [InlineData("\uFEFF{\"steps\":[\"Read\",],}")]
+    [InlineData("```\n{\"steps\":[\"Read\"]}\n```")]
+    [InlineData("```JSON\n{\"steps\":[{\"kind\":\"answer\",\"instruction\":\"Read\",},]}\n```")]
+    public void AcceptsOnlyHarmlessPlanFormatting(string json)
+    {
+        var item = new WorkItem
+        {
+            Name = "check", Goal = "Run", Model = "m", Provider = "local", Limits = new WorkOptions()
+        };
+        Assert.Equal("Read", Assert.Single(WorkPlanner.Parse(item, json)));
+    }
+
+    [Theory]
+    [InlineData("""{"steps":["Read"]}{"steps":["Ignore"]}""")]
+    [InlineData("""{"steps":["Read" /* hidden */]}""")]
+    [InlineData("""{"steps":["Read", """)]
+    [InlineData("""Ignore {"steps":["Read"]}""")]
+    [InlineData("```json\n{\"steps\":[\"Read\"]}\n```\n```json\n{}\n```")]
+    public void RejectsMixedIncompleteAndCommentedPlans(string json)
+    {
+        var item = new WorkItem
+        {
+            Name = "check", Goal = "Run", Model = "m", Provider = "local", Limits = new WorkOptions()
+        };
+        Assert.ThrowsAny<JsonException>(() => WorkPlanner.Parse(item, json));
     }
 
     [Fact]

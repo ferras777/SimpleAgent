@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.57.0** handles [JSON plan formatting](docs/autonomous-tasks.md#plan-recovery) locally and reports parser positions.
+
 **v2.56.0** checks [measure labels](docs/autonomous-tasks.md#measure-labels) before evaluating a formula.
 
 **v2.55.0** supports [explicit text attachment handles](docs/tool-reference.md) in batched reads.
