@@ -311,6 +311,55 @@ public sealed class PilotRegressionTests : IDisposable
         }], assertion));
     }
 
+    [Theory]
+    [InlineData("F1.2", "F2.2", true)]
+    [InlineData("west.txt", "east.txt", true)]
+    [InlineData("read_file", "read_file", true)]
+    [InlineData("F1.1", "F2.2", false)]
+    [InlineData("F1.2", "west.txt", false)]
+    [InlineData("S1.2", "S2.2", false)]
+    public async Task ResolvesSupplierClaimsFromCommittedRowsAsync(string west, string east, bool valid)
+    {
+        var sample = PilotCase.Structured.Single(entry => entry.Id == "supplier");
+        string[] paths = [Path.Combine(_directory.FullName, "west.txt"), Path.Combine(_directory.FullName, "east.txt")];
+        await File.WriteAllTextAsync(paths[0], sample.West);
+        await File.WriteAllTextAsync(paths[1], sample.East);
+        var handler = new ScriptedHandler
+        {
+            Respond = request => Reply(sample, "sequential", request, facts: true, supplier: (west, east))
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var job = await host.Services.GetRequiredService<IWorkEngine>().CreateAsync(sample.Id, sample.Goal,
+            new WorkSetup { Files = paths, Validate = true }, null, default);
+        Assert.Equal(valid ? WorkState.Completed : WorkState.NeedsReview, job.State);
+        Assert.Equal(valid ? 6 : 7, job.Requests);
+        if (valid)
+        {
+            Assert.Equal(["S1.1", "S2.1"], job.Evidence[^1].Claims.Select(c => c.SourceId));
+            Assert.True(sample.Correct(job.Results[^1]));
+        }
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public void RejectsAmbiguousAndPartialDocumentFacts()
+    {
+        const string row = "Mist | Indigo | passed | current";
+        static WorkEvidence Read(int step, string file) => new()
+        {
+            Step = step, Sources = [new($"S{step}.1", "read_file", file, row, "", true)],
+            Facts = [new($"F{step}.1", $"S{step}.1", row)]
+        };
+        var first = Read(1, "west.txt");
+        var second = Read(2, "east.txt");
+        var claim = new WorkAssertion("Indigo", "read_file", row);
+        Assert.Null(WorkEvidence.SavedDocument([first, second], claim));
+        Assert.Equal("S2.1", WorkEvidence.SavedDocument([first, second], claim with { Source = "F2.1" }));
+        Assert.Null(WorkEvidence.SavedDocument([first], claim with { Quote = "Indigo" }));
+        Assert.Null(WorkEvidence.SavedDocument([first with { Sources = [] }], claim));
+    }
+
     private static string? Operation(PilotCase sample) => sample.Id switch
     {
         "stock" or "registry" => "add",
@@ -321,7 +370,8 @@ public sealed class PilotRegressionTests : IDisposable
     };
 
     private static string Reply(PilotCase sample, string mode, JsonElement request, bool duplicate = false,
-        bool facts = false, bool literal = false, string? invoiceOperand = null, string? calculationSource = null)
+        bool facts = false, bool literal = false, string? invoiceOperand = null, string? calculationSource = null,
+        (string West, string East)? supplier = null)
     {
         if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
         {
@@ -371,10 +421,21 @@ public sealed class PilotRegressionTests : IDisposable
         {
             string line = previous == "west.txt" ? sample.WestLine : sample.EastLine;
             Assert.Contains(line, request.GetProperty("input")[0].GetProperty("output").GetString());
+            if (supplier.HasValue)
+            {
+                string other = previous == "west.txt"
+                    ? "Dew | Opal | passed | current" : "express | active | Coral | Wood";
+                return Complete("row", Message(JsonSerializer.Serialize(new { facts = new[] { other, line } })));
+            }
             string[] rows = invoiceOperand is null ? [line]
                 : (previous == "west.txt" ? sample.West : sample.East).Split('\n');
             return facts ? Complete("row", Message(JsonSerializer.Serialize(new { facts = rows })))
                 : Submit(line, [(line, "read_file", line)], false);
+        }
+        if (supplier is { } refs)
+        {
+            return Submit($"Result: Indigo\n{sample.WestLine}\n{sample.EastLine}",
+                [("Indigo", refs.West, sample.WestLine), ("Indigo", refs.East, sample.EastLine)], true);
         }
         if (invoiceOperand is not null || calculationSource is not null)
         {

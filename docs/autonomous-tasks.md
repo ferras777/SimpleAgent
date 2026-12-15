@@ -362,6 +362,14 @@ the template. The host still checks every required file and the result of a calc
 immediately before synthesis. A template cannot establish the truth of surrounding prose.
 Tasks needing other formats or user decisions can use the regular claims envelope.
 
+### Document citations in final claims
+
+The `source` field of a final claim may point to a saved fact, for example `F1.2`. Quote the
+whole saved passage exactly. The host resolves it to the observation that produced the fact,
+which might be `S1.1` when a single read supplied several rows. A filename or reader tool name
+can also identify a unique saved passage. Ambiguous matches, invented IDs and mismatched
+quotes remain unresolved. The host still checks document coverage and entity identity.
+
 ## Decisions from multiple sources
 
 For a nonnumeric conclusion followed by exact supporting rows, the final step can return
@@ -554,10 +562,16 @@ dotnet run --project build/AutonomousPilot -c Release -- --check-restart obj/res
 
 A child process dispatches a one-time schedule and exits during its second model request.
 A fresh host must find one interrupted run, keep the first result and the original reservation,
-and leave the consumed trigger inactive. The test explicitly resumes the interrupted copy.
-It verifies that only one more request runs and that the template remains paused. The interrupted
-request remains in the timeline with unknown token usage. This exercises process recovery.
-Automatic startup after an operating system reboot depends on the deployment scheduler.
+and leave the consumed trigger inactive. A second, lower priority schedule must run exactly once.
+The test then explicitly resumes the interrupted copy. Only its final step may run. Both templates
+remain paused and the interrupted request stays in the timeline with unknown token usage.
+
+The [guest reboot workflow](../.github/workflows/reboot.yml) runs the same check across two Linux
+boots in QEMU. The guest has no network adapter. Its startup script mounts a temporary task disk
+and starts the recovery check automatically after reboot. The check requires a different kernel
+boot ID and the original SQLite database. This covers a clean guest reboot following worker loss.
+It does not test sudden power loss or install a startup entry on the user's machine. Production
+startup still depends on the deployment scheduler.
 
 ## Agent dashboard
 

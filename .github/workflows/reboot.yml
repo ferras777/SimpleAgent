@@ -1,0 +1,32 @@
+name: Offline guest reboot
+
+on:
+  push:
+    branches: [main, feature/guest-reboot-rehearsal]
+    paths:
+      - .github/workflows/reboot.yml
+      - build/reboot/**
+      - build/AutonomousPilot/Restart*.cs
+      - src/SimpleAgent.Hosting/Tasks/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reboot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - name: Install kernel and guest tooling
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 busybox-static cpio kmod zstd linux-image-virtual
+      - name: Rehearse queue recovery across a guest reboot
+        run: bash build/reboot/run.sh
