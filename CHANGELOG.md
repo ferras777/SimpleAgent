@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.61.0** checks [names across cited rows](docs/autonomous-tasks.md#matching-names-across-files) before accepting decisions.
+
 **v2.60.0** preserves [planner message boundaries](docs/autonomous-tasks.md#plan-recovery) and records block counts.
 
 **v2.59.0** reports the [independent live round](docs/autonomous-pilot.md#independent-cases-on-v2580) on v2.58.0.

@@ -230,6 +230,33 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StopAsync();
     }
 
+    [Theory]
+    [InlineData("sequential", "Palm", "Vine | booth certified | Lake")]
+    [InlineData("parallel", "Heath", "Vine | booth certified | Lake")]
+    [InlineData("parallel", "Palm", "Bud | booth certified | Heath")]
+    public async Task ReviewsAnUnsupportedStudioSelectionAsync(string mode, string name, string east)
+    {
+        var sample = PilotCase.Holdout.Single(entry => entry.Id == "studio");
+        var wrong = sample with { Expected = name, EastLine = east };
+        string[] paths = [Path.Combine(_directory.FullName, "west.txt"), Path.Combine(_directory.FullName, "east.txt")];
+        await File.WriteAllTextAsync(paths[0], sample.West);
+        await File.WriteAllTextAsync(paths[1], sample.East);
+        var handler = new ScriptedHandler { Respond = request => Reply(wrong, mode, request, facts: true) };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.Equal(WorkState.NeedsReview, job.State);
+        Assert.Equal(WorkValidation.ENTITY_MISMATCH, job.Error);
+        Assert.Equal(1, job.Repairs);
+        Assert.Equal(2, job.Rejections);
+        Assert.Equal(7, job.Requests);
+        Assert.Equal(2, job.Results.Length);
+        Assert.Throws<InvalidOperationException>(() => job.Export(Path.Combine(_directory.FullName, "bad.md")));
+        await host.StopAsync();
+    }
+
     private static string? Operation(PilotCase sample) => sample.Id switch
     {
         "stock" or "registry" => "add",
