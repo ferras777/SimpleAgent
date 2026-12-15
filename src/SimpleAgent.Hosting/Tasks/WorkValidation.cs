@@ -72,6 +72,13 @@ internal static class WorkValidation
         {
             return "Unreported numerical statement";
         }
+        foreach (string name in WorkDocuments.Required(item, item.Results.Length))
+        {
+            if (!evidence.Claims.Any(claim => sources[claim.SourceId!].Covers(name)))
+            {
+                return $"Missing evidence from {name}";
+            }
+        }
         if (item.Results.Length + 1 == item.Steps.Length && !item.Files.IsEmpty
             && !evidence.Claims.Any(claim => sources[claim.SourceId!].Document))
         {

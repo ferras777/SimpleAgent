@@ -54,8 +54,14 @@ public sealed record WorkEvidence
                 ? string.Join(", ", query.Sources.Select(source => source.Origin))
                 : run.DocumentSource?.Url ?? run.Origin ?? run.TableSummary
                     ?? (document && files.Length > 0 ? string.Join(", ", files) : tool);
+            IEnumerable<string?> documents = run.Query is { } sql
+                ? sql.Sources.Select(entry => entry.Origin.Split(SOURCE_SEPARATOR).ElementAtOrDefault(1))
+                : [run.DocumentName];
             entries.Add(new(NextId(), tool, Clip(origin), Clip(run.Output),
-                Clip(run.Calculation?.Equation ?? run.TableSummary ?? run.Call.Arguments), document && files.Length > 0));
+                Clip(run.Calculation?.Equation ?? run.TableSummary ?? run.Call.Arguments), document && files.Length > 0)
+            {
+                Documents = [.. files.Where(file => documents.Contains(file, StringComparer.OrdinalIgnoreCase))]
+            });
         }
         foreach (var source in result.Sources.Take(MAX_SOURCES - entries.Count))
         {
@@ -127,6 +133,7 @@ public sealed record WorkEvidence
     private const char JSON_OBJECT = '{';
     private const string JSON_START = "```json";
     private const string JSON_END = "```";
+    private const char SOURCE_SEPARATOR = '/';
     private const int MAX_ENTRIES = 16;
     private const int MAX_SOURCES = 12;
     private const int MAX_EXCERPT = 1024;

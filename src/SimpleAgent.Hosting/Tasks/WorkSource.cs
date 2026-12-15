@@ -8,4 +8,12 @@ namespace SimpleAgent.Hosting;
 /// <param name="Detail">Executed equation or bounded arguments for inspection.</param>
 /// <param name="Document">Whether the operation read a selected document.</param>
 public sealed record WorkSource(string Id, string Tool, string Origin, string Excerpt, string Detail,
-    bool Document = false);
+    bool Document = false)
+{
+    /// <summary>Gets exact input names reported by the reader, independent of display labels.</summary>
+    public System.Collections.Immutable.ImmutableArray<string>? Documents { get; init; }
+
+    internal bool Covers(string name) => Document && (Documents is null
+        ? string.Equals(Origin, name, StringComparison.OrdinalIgnoreCase)
+        : Documents.Value.Contains(name, StringComparer.OrdinalIgnoreCase));
+}
