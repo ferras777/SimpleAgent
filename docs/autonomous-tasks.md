@@ -287,3 +287,33 @@ of the remaining tool budget. Requests share a synchronized counter. In-flight r
 the reported token budget. Completed branches are checkpointed independently, then processed in plan
 order. Editing, replanning or answering a blocking question may invalidate pending work.
 MCP-enabled tasks stay sequential. Ordinary tasks remain sequential unless explicitly enabled.
+
+## Schedule worker
+
+The CLI hosts a separate .NET BackgroundService that can run with SealBot closed. Create a paused
+plan with `--plan-only`, inspect every step and then explicitly schedule it. Starting the worker can
+make paid calls. These example commands assume the published CLI is on PATH.
+
+```powershell
+SimpleAgent task show sales
+SimpleAgent task schedule sales 2027-01-04T08:00Z weekly 5
+SimpleAgent task schedules
+SimpleAgent task worker
+```
+
+Use a UTC minute, `once`, `daily` or `weekly`, and priority 0–9 (highest first). Scheduling an
+existing name replaces its future trigger. The worker polls every 15 seconds and logs notifications to
+its console. Stop with Ctrl+C. To run after reboot, configure your OS scheduler to start the published
+executable with arguments `task worker` as the same user with the same environment. No system service
+or startup entry is installed automatically. A missed series produces one catch-up run. The next
+occurrence keeps the UTC cadence. Local wall time can change with daylight saving.
+
+The schedule freezes the pending plan, approved inputs, profile excerpts, skill and permissions.
+Each run creates a separate task with fresh counters. An interrupted run stays available for manual
+review and resume. A pending question or approval still needs the user. Use `task unschedule sales`
+to stop future runs. Editing or cancelling the template or a copy does not remove a trigger.
+
+Before dispatch, SQLite reserves the entire per-run request limit against the worker's UTC day and
+month of dispatch. Unused requests return at settlement. A crash retains the reservation. The
+settings are `SimpleAgent__Tasks__DailyRequests` (100) and `SimpleAgent__Tasks__MonthlyRequests`
+(1000). They exclude manual starts and resumes, and do not limit provider fees in dollars.

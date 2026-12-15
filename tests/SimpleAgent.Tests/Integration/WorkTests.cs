@@ -338,6 +338,56 @@ public sealed class WorkTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => parent.BeginRequest());
     }
 
+    [Fact]
+    public void ReservesPriorityJobsAtomicallyAndSkipsMissedIntervals()
+    {
+        var limits = new WorkOptions { Root = _root.FullName, MaxRequests = 5, DailyRequests = 5, MonthlyRequests = 10 };
+        IWorkStore store = new WorkStore(Options.Create(limits));
+        var now = new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero);
+        foreach (var name in new[] { "slow", "urgent" })
+        {
+            store.Create(new WorkItem
+            {
+                Name = name, Goal = "Run", Model = "m", Provider = "local", Limits = limits,
+                State = WorkState.Paused, Steps = ["Read"]
+            });
+            store.Schedule(new WorkSchedule(name, now.AddDays(-15), name == "urgent" ? "weekly" : "once",
+                name == "urgent" ? 9 : 0));
+        }
+        var first = store.Take(now)!;
+        Assert.Equal("urgent", first.ScheduledBy);
+        Assert.Equal(now.AddDays(6), store.Schedules().Single(row => row.Name == "urgent").Due);
+        IWorkStore reopened = new WorkStore(Options.Create(limits));
+        Assert.Null(reopened.Take(now));
+        Assert.Equal("slow", reopened.Take(now.AddDays(1))!.ScheduledBy);
+        Assert.Null(reopened.Take(now.AddDays(7)));
+        Assert.NotNull(reopened.Take(now.AddMonths(1)));
+        reopened.Unschedule("urgent");
+        Assert.Empty(store.Schedules());
+    }
+
+    [Fact]
+    public async Task WorkerDispatchesAFrozenPlanIndependentlyOfChatAsync()
+    {
+        var handler = new ScriptedHandler(PLAN, Complete("one", Message("First")), Complete("two", Message("Done")));
+        using var host = Build(handler);
+        await host.StartAsync();
+        var store = host.Services.GetRequiredService<IWorkStore>();
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        await engine.StartAsync("morning", "Report", [], false, true, null, default);
+        store.Schedule(new WorkSchedule("morning", DateTimeOffset.UtcNow.AddMinutes(-1), "once", 1));
+        store.Edit("morning", ["Changed"]);
+        using var worker = ActivatorUtilities.CreateInstance<ScheduleWorker>(host.Services, TimeProvider.System);
+        Assert.True(await worker.DispatchAsync(default));
+        Assert.False(await worker.DispatchAsync(default));
+        var copy = store.List().Single(entry => entry.ScheduledBy == "morning");
+        Assert.Equal(WorkState.Completed, copy.State);
+        Assert.Equal(2, copy.Requests);
+        Assert.Equal("Done", copy.Results[^1]);
+        Assert.Equal(WorkState.Paused, store.Get("morning").State);
+        await host.StopAsync();
+    }
+
     private static string Calculate() => Complete("calc", Call("calc", SimpleAgent.Models.Tools.ToolNames.CALCULATOR,
         """{"operation":"multiply","left":2,"right":3}"""));
 
