@@ -38,6 +38,12 @@ internal static class Composition
             ColorSystem = plain ? ColorSystemSupport.NoColors : ColorSystemSupport.Detect
         }));
         builder.Services.PostConfigure<MemoryOptions>(settings => settings.MemoryProfile = command.MemoryProfile);
+        if (command.Work is { Live: false })
+        {
+            AgentHost.RegisterTasks(builder);
+            configure?.Invoke(builder.Services);
+            return builder.Build();
+        }
         if (command.Memory is not null)
         {
             AgentHost.RegisterMemory(builder);
@@ -62,7 +68,10 @@ internal static class Composition
         });
         builder.Services.PostConfigure<RunOptions>(settings =>
         {
-            settings.UseWorkflow = command.Workflow;
+            if (command.Work is null)
+            {
+                settings.UseWorkflow = command.Workflow;
+            }
             if (command.SkillDirectory is { } directory)
             {
                 settings.SelectSkill(directory);

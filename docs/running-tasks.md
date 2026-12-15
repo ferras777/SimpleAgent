@@ -7,6 +7,8 @@
 - [Named sessions](#named-sessions)
 - [Export and replay an ECB trip budget](#export-and-replay-an-ecb-trip-budget)
 
+For a plan that executes and saves each result, see [Autonomous tasks](autonomous-tasks.md).
+
 ## Plan a task
 
 ```powershell

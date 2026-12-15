@@ -19,6 +19,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
     internal GaiaOptions? Evaluation { get; init; }
     internal bool Clarify { get; init; }
     internal string? MemoryProfile { get; init; }
+    internal WorkCommand? Work { get; init; }
     internal MemoryCommand? Memory { get; init; }
     internal string? Checkpoint { get; init; }
     internal bool Resume { get; init; }
@@ -32,6 +33,11 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
 
     internal static Command Parse(string[] args)
     {
+        if (args is ["task", .. var taskArgs])
+        {
+            var work = WorkCommand.Parse(taskArgs);
+            return new Command(string.Empty, false, null, work.Live, true) { Work = work };
+        }
         if (args is ["memory", var profile, .. var operation])
         {
             return new Command(string.Empty, false, null, false, true)
