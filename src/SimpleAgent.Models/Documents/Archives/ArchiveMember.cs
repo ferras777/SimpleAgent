@@ -35,6 +35,8 @@ public sealed class ArchiveMember
     /// <summary>Gets whether the agent can open this file as text, a PDF or a spreadsheet.</summary>
     public bool CanOpen => Extension is ".txt" or ".md" or ".json" or ".pdf" or ".csv" or ".xlsx";
 
+    /// <summary>Maximum length of a complete text, CSV or JSON read included in an archive open result.</summary>
+    public const int MAX_INLINE_CHARACTERS = 512;
     /// <summary>The archive directory separator.</summary>
     public const char SEPARATOR = '/';
     private const char BACKSLASH = '\\';

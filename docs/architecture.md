@@ -1,0 +1,206 @@
+# Running the agent from two applications
+
+The [CLI](../src/SimpleAgent/Program.cs) owns the terminal and command syntax. [SealBot](../src/SealBot/Conversations/ChatSession.cs) owns a conversation. Both use [AgentHost](../src/SimpleAgent.Hosting/Hosting/Composition.cs) to bind settings, register the shared model connection and select adapters. The desktop executable has no reference to the CLI.
+
+```mermaid
+flowchart TD
+    CLI[CLI or GAIA] --> Host[Shared host]
+    WPF[SealBot] --> Host
+    Host --> Runner[Agent runner]
+    Runner --> Harness[HarnessAgent and AgentSession]
+    Harness --> Agent[OpenTelemetryAgent and ChatClientAgent]
+    Harness --> Recovery[Loop evaluator]
+    Recovery -->|Resume after a typed retry| Agent
+    Agent --> Loop[FunctionInvokingChatClient]
+    Loop --> Chat[RunChatClient]
+    Chat --> Context[RunContext]
+    Context --> Model[IModelClient]
+    Model --> Prompts[ResearchContextProvider]
+    Model --> Provider[Shared IChatClient]
+    CLI --> Planner[PlanRunner and HarnessAgent]
+    Planner --> Provider
+    Provider --> SDK[OpenAI SDK and research SSE decoder]
+    Loop --> Function[ToolInvocationMiddleware and AIFunctionFactory]
+    Function --> Context
+    Context --> Dispatch[Run tool dispatcher]
+    Dispatch --> Local[ILocalTools]
+    Local --> Documents[Document formats and OCR]
+    Local --> Web[Pages and downloads]
+    Web --> Decoder[IDownloadDecoder]
+    Decoder --> Documents
+    Dispatch --> External[MCP session]
+    Dispatch --> Clarification[User clarification]
+    Context --> Observer[Progress observer]
+```
+
+Arrows show runtime calls. [ProjectBoundaryTests](../tests/SimpleAgent.Tests/Architecture/ProjectBoundaryTests.cs) and [DesktopBoundaryTests](../tests/SealBot.Tests/DesktopBoundaryTests.cs) check the build dependencies.
+
+## Tool results and terminal output
+
+[ToolExecution](../src/SimpleAgent.Models/Tools/ToolExecution.cs) pairs the original call with the full model
+response. [DocumentReceipt](../src/SimpleAgent.Models/Tools/DocumentReceipt.cs) builds that response together
+with the final URL, archived snapshot or ZIP member name. A failed checkpoint discards the original evidence.
+
+[ToolTrace](../src/SimpleAgent/Terminal/ToolTrace.cs) orders the details shown in the CLI. Keep formatting
+for document reads and table results in [DocumentTrace](../src/SimpleAgent/Terminal/DocumentTrace.cs) and
+[TableTrace](../src/SimpleAgent/Terminal/TableTrace.cs). Ordinary previews use up to 180 characters plus an
+ellipsis. Query rows and matched quotes retain their full text. A clarification shows only an acknowledgement.
+[RunTrace](../src/SimpleAgent/Terminal/RunTrace.cs) sends the same timestamped, sanitized event to the display
+and the JSONL recording. Replay renders the stored events without calling the tools.
+
+## Run and conversation lifetimes
+
+1. A CLI invocation builds one host. Replay exits through the recording reader without registering model services. An evaluation shares its request ceiling across the batch.
+2. SealBot creates its host on first use. A new conversation clears the previous response ID and attachments. A successful MCP reconnection replaces the previous session. Closing the window disposes the connection and host. With [named sessions](running-tasks.md#named-sessions), the CLI and desktop use a shared [checkpoint store](../src/SimpleAgent.Hosting/Sessions/ConversationStore.cs) for the last completed response ID.
+3. [AgentRunner](../src/SimpleAgent.Logic/AgentRunner.cs) creates a HarnessAgent and an AgentSession per task. [RunContext](../src/SimpleAgent.Logic/RunContext.cs) owns the limits, document catalog, history and optional browser session. For [team review](team-review.md), the runner reserves a turn and starts a separate tool-free ChatClientAgent after research. Multiple calls in one response use the same snapshot. The next turn sees newly opened files.
+4. [RunHistory](../src/SimpleAgent.Logic/RunHistory.cs) allows one recovery for an empty failed search and one for a premature answer with pending checks. Each requires space for both a retry and a final turn. Unresolved checkpoints prevent completion. Transport failures preserve the HTTP status and do not trigger automatic resubmission.
+5. [RunUsage](../src/SimpleAgent.Models/Runs/RunUsage.cs) totals completed model turns. An unreported count makes the total unknown. The evaluation observer also checks for requests without a completed response.
+
+### Tool dispatch
+
+The shared model connection uses [a circuit breaker](../src/SimpleAgent.Hosting/Hosting/ModelCircuitHandler.cs)
+for transient outages. It does not repeat provider calls. The [public read policy](../src/SimpleAgent.Web/ReadResilience.cs)
+allows one retry for selected rejection statuses within the existing deadline. This policy is separate
+from application-level search recovery and checkpoint repair.
+
+The [framework walkthrough](agent-framework.md) compares the original and current implementations.
+HarnessAgent builds a single FunctionInvokingChatClient for tool calls. The outer loop evaluator resumes the same
+session with no new user input only when the adapter returns a recovery continuation. Its experimental API
+is isolated in `AgentRunner.ConfigureRecovery`. Every model request consumes the same task budget.
+[RunChatClient](../src/SimpleAgent.Logic/RunChatClient.cs)
+uses the provider response ID as the framework conversation ID so only new results return to the adapter.
+[RunFunction](../src/SimpleAgent.Logic/RunFunction.cs) binds the current tool names and preserves typed
+executions in the returned messages. Keep these bindings local to the task. The OpenAI adapter still
+builds the provider's strict tool schemas and streams progress directly to the host.
+
+In [Chat Completions mode](providers.md), the adapter retains the conversation in process.
+A weak table associates each opaque continuation object with its messages. Other tasks cannot select
+that history by guessing or reusing the text of the ID. The SDK receives the messages and current
+tool declarations without a server continuation.
+
+The optional [research journal](durable-execution.md) intercepts completed provider turns and tool
+receipts in the run context. The harness rebuilds the same order, IDs, approvals and budget accounting
+on resume. The CLI owns storage. [User-managed notes](memory.md) remain separate from task checkpoints.
+[Tool policies](policies.md) narrow the per-turn declarations and dispatch permissions before model input.
+
+The [research context provider](../src/SimpleAgent.OpenAI/Context/ResearchContextProvider.cs)
+composes instructions and trusted developer messages for each provider request. This lets evidence,
+available tools and recovery state change inside a single Harness run. The explicit invocation context
+constructor is experimental in 1.28. Direct model tests use the same composition without a session.
+
+The CLI [planner](../src/SimpleAgent.Logic/Planning/PlanRunner.cs) uses a separate HarnessAgent
+with the built-in todo and mode providers. Its [chat client](../src/SimpleAgent.OpenAI/PlanningChatClient.cs)
+disables stored output. This keeps history under the control of the harness's context window strategy.
+It shares the host's provider, timeout and request budget settings. It never binds research functions.
+For explicitly named plans, [PlanningSessionStore](../src/SimpleAgent.Hosting/Sessions/PlanningSessionStore.cs)
+calls the agent's own session serializer and deserializer. A failed run leaves the previous JSON file intact.
+
+[RunToolDispatcher](../src/SimpleAgent.Logic/RunToolDispatcher.cs) checks each function against the
+names offered at the start of the turn. Hosted search runs at the provider. A clarification channel
+can be used once per run. External names keep their external schema and executor even when a newly
+selected file enables a local reader with the same name. The connected session must offer the requested
+name. A disabled function or a missing executor produces a tool error with the original call ID, so
+the remaining calls in the batch can still run. The final turn is reserved for an answer.
+
+## SealBot desktop state
+
+[App](../src/SealBot/App.xaml.cs) supplies the Windows dialogs, palette and UI synchronization context.
+[MainWindow](../src/SealBot/MainWindow.xaml) binds input, files, MCP servers, status and commands to
+[ConversationViewModel](../src/SealBot/ViewModels/ConversationViewModel.cs). Window chrome, focus, selection,
+scrolling and the final close event stay in the view. Enter invokes the same command as the send button.
+Shift + Enter inserts a line break.
+
+The session reports progress and questions through [IChatFeedback](../src/SealBot/Conversations/IChatFeedback.cs).
+A pending clarification temporarily enables the editor while keeping file changes and new runs disabled.
+Stop cancels the active run. Closing waits for it to finish before disposing of the session exactly once.
+A new chat clears the transcript and draft while keeping connected servers.
+
+[TranscriptViewModel](../src/SealBot/ViewModels/TranscriptViewModel.cs) groups steps between messages.
+Answer, Activity and Trace change which steps are visible.
+[TranscriptView](../src/SealBot/Views/TranscriptView.xaml) owns the scroll viewer and delegates pixel scrolling
+to a recycling panel. The transcript retains all entries while the panel creates views near the viewport.
+[TranscriptPanel](../src/SealBot/Views/TranscriptPanel.cs) targets the end during an append if the reader
+is already following a scrollable transcript. During history navigation it can defer recycling up to 12
+previously displayed rows per measure pass, within eight viewport heights of the last layout. Larger jumps
+and automatic following use normal recycling. Only automatic following preloads a fifth of a page on
+each side of the viewport. The scroll host handles changes to existing rows and the viewport.
+[MessageViewState](../src/SealBot/Views/MessageViewState.cs) keeps selection offsets and checklist view models
+under weak keys using message identity. It holds no controls or documents. Identical replies remain independent.
+[AnswerView](../src/SealBot/Answers/AnswerView.cs) builds a selectable FlowDocument for the WPF document viewer.
+It records the source spans of embedded cards while rendering. Copy uses those spans in reverse order so
+earlier positions remain valid. The viewer forwards wheel input to the transcript and restores the text
+selection once the template is loaded. A minimal viewer template in TranscriptView keeps the document
+inside the transcript scroll host. The document inherits the viewer font through an explicit binding.
+[Scrolling tests](../tests/SealBot.Tests/TranscriptVirtualizationTests.cs) exercise the real panel on an STA thread.
+[Command tests](../tests/SealBot.Tests/ChatCommandTests.cs) use a scripted session and fake dialogs.
+[Binding tests](../tests/SealBot.Tests/BindingTests.cs) check the command names in the window and dependencies
+between the window, view models and session.
+
+## Session cleanup
+
+[ChatConnections](../src/SealBot/Conversations/ChatConnections.cs) keeps the active MCP session until
+discovery succeeds. A cancelled handover closes the candidate. After a successful switch, failure to
+close the previous session appears as an activity warning. The new server list remains active.
+If [MCP discovery](../src/SimpleAgent.Mcp/McpToolSession.cs) and cleanup both fail, the original
+exception is rethrown with the secondary error in its `Data["McpToolSession.CleanupError"]` entry.
+
+[Browser shutdown](../src/SimpleAgent.Web/Interactive/InteractiveWebSession.cs) tries each page before
+closing Chromium, Playwright and the session gate. Each page cancels pending requests and closes its
+context even if a cancellation callback fails. Multiple shutdown failures are collected in close order.
+
+## Extending one boundary
+
+[AgentInstructions](../src/SimpleAgent.Presentation/AgentInstructions.cs) composes the prompt for each turn.
+The host supplies a clock. A chat request reads it once for both the local date and the meaning of “last year”.
+[ResponsesRequestBuilder](../src/SimpleAgent.OpenAI/ResponsesRequestBuilder.cs) chooses whether to offer search
+and maps the resulting text to provider roles. Search guidance and document reader guidance are independent.
+[PromptContractTests](../tests/SimpleAgent.Tests/OpenAI/PromptContractTests.cs) inspect the serialized requests.
+
+Use [WidgetTextLimits](../src/SimpleAgent.Models/Presentation/WidgetTextLimits.cs) for the block size and string
+lengths shared with the desktop parser. [WidgetPromptTests](../tests/SealBot.Tests/WidgetPromptTests.cs) check
+the rendered instructions and exercise the parser at each limit and one character beyond it.
+
+- **New local operation** — declare availability in [ToolAvailability](../src/SimpleAgent.Models/Runs/ToolAvailability.cs), describe the provider schema in [Schemas](../src/SimpleAgent.OpenAI/Schemas), and register a handler in [Tools](../src/SimpleAgent.Tools). The public OpenAI Toolbox delegates to the same dispatcher for compatibility. Keep provider field names inside the protocol and argument adapters.
+- **New attachment** — implement [IAttachmentFormat](../src/SimpleAgent.Documents/IAttachmentFormat.cs) and set its priority before the UTF-8 fallback. A decoder error ends selection. Explicitly decide whether archives and public downloads may contain that format. Local PDF OCR stays disabled for remote files and ZIP members.
+- **New desktop card** — add a typed payload under [Data](../src/SealBot/Answers/Data), validate it in [WidgetParser](../src/SealBot/Answers/Parsing/WidgetParser.cs), and build the control in [AnswerWidget](../src/SealBot/Answers/AnswerWidget.cs). Unknown or malformed blocks stay readable as code. The public topic types retain their original namespace. Prompt text lives in [Prompts/v1](../src/SimpleAgent.Presentation/Prompts/v1).
+- **New evaluation scenario** — use a scripted stream or typed client and fixed expectations. Keep live requests out of CI. The CLI smoke check uses an unlabelled row with a missing attachment to verify Python input and reporting without contacting the provider.
+
+The [architecture review of v0.46.15](architecture-review.md) records the findings, reproduction steps and proposed changes in Russian.
+
+## Measuring SealBot
+
+The [performance probe](../build/SealBot.Performance) is a development executable. Each sample needs its own
+process to measure first use and memory without a test host or previous chat. It references SealBot to reuse the
+actual window and transcript bindings. Neither application references the probe. CI builds it with the solution.
+Run the [offline measurements](sealbot-performance.md) on an idle Windows desktop for comparable timings.
+The [virtualization comparison](transcript-virtualization.md) includes a repeat run of the v0.48.0 baseline.
+The [append comparison](transcript-append-performance.md) records the v0.49.0 and v0.49.1 runs.
+The [Markdown rendering comparison](markdown-rendering-performance.md) covers v0.49.1 and v0.49.2.
+The probe now assigns its window before the dispatcher starts and checks for a single light-themed window.
+Apply the same startup fix to older baselines so that WPF does not also open the normal chat window.
+
+The [topic detection comparison](topic-detection-performance.md) isolates the first call in v0.49.2 and v0.49.3
+and measures its effect on the first turn in the chat window.
+The [scroll comparison](transcript-scroll-performance.md) measures first and repeat visits to mixed answers
+in histories of 100, 500 and 1000 turns using the `scroll` scenario.
+
+The [performance checks](performance-regression.md) run on Windows after publication checks. Earlier
+comparisons cover [Trace](trace-performance.md), [chat resets](session-memory-lifecycle.md) and
+[startup](startup-performance.md).
+
+[Build output cleanup](build-artifacts.md) covers temporary publishes, measurement history and manual
+removal of solution build outputs.
+
+## Verification on Windows
+
+Run the following commands at the repository root with .NET 10, Python 3 and PowerShell 7.
+
+```powershell
+dotnet build SimpleAgent.slnx -c Release
+pwsh -File build/verify-rules.ps1
+pwsh -File src/SimpleAgent/bin/Release/net10.0/playwright.ps1 install chromium --only-shell
+dotnet test SimpleAgent.slnx -c Release --no-build --settings tests/coverage.runsettings --results-directory obj/coverage
+pwsh -File build/verify-publish.ps1
+```
+
+[Offline verification](../.github/workflows/verify.yml) runs these checks on Windows. The browser tests use local fixtures. Coverage reports are separate for the two test hosts.

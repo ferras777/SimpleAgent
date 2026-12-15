@@ -35,11 +35,4 @@ internal static class ListComparisonTools
             leftValues.Where(value => !rightValues.Contains(value)).Order(comparison).ToArray(),
             rightValues.Where(value => !leftValues.Contains(value)).Order(comparison).ToArray());
     }
-
-    /// <summary>Reports each distinct value in exactly one comparison group.</summary>
-    /// <param name="Shared">Values found in both inputs, using the spelling from the first list.</param>
-    /// <param name="OnlyLeft">Values found only in the first list.</param>
-    /// <param name="OnlyRight">Values found only in the second list.</param>
-    public sealed record ListComparison(IReadOnlyList<string> Shared, IReadOnlyList<string> OnlyLeft,
-        IReadOnlyList<string> OnlyRight);
 }

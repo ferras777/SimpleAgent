@@ -1,10 +1,10 @@
 using System.Globalization;
 using SimpleAgent.Models.Documents;
 using SimpleAgent.Models.Entities;
-using SimpleAgent.Models.Tables;
-using SimpleAgent.Models.Time;
 using SimpleAgent.Models.Measurements;
 using SimpleAgent.Models.Runs;
+using SimpleAgent.Models.Tables;
+using SimpleAgent.Models.Time;
 using SimpleAgent.Models.Turns;
 
 namespace SimpleAgent.Models.Tools;
@@ -12,19 +12,21 @@ namespace SimpleAgent.Models.Tools;
 /// <summary>Correlates a completed local tool invocation with its output or recoverable failure.</summary>
 public sealed class ToolExecution
 {
-    private ToolExecution(FunctionCall call, string output, Calculation? calculation, string? error)
+    private ToolExecution(FunctionCall call, string output, string? error = null)
     {
         ArgumentNullException.ThrowIfNull(call);
         ArgumentNullException.ThrowIfNull(output);
         Call = call;
         Output = output;
-        Calculation = calculation;
         Error = error;
     }
 
+    private ToolExecution(FunctionCall call, DocumentReceipt receipt) : this(call, receipt.Output) =>
+        _document = receipt;
+
     /// <summary>Records the handle and origin of a locally parsed download.</summary>
     /// <param name="call">The originating open_document call.</param>
-    /// <param name="handle">The task-local handle for subsequent reads.</param>
+    /// <param name="handle">The canonical web document identifier, such as web1.</param>
     /// <param name="document">The opened document and final address.</param>
     public static ToolExecution FromDocument(FunctionCall call, string handle, WebDocument document)
         => FromWebDocument(call, DocumentHandle.Parse(handle), document);
@@ -38,34 +40,34 @@ public sealed class ToolExecution
         RequireTool(call, ToolNames.OPEN_DOCUMENT);
         ArgumentNullException.ThrowIfNull(handle);
         ArgumentNullException.ThrowIfNull(document);
-        if (handle == DocumentHandle.Local || handle.IsArchiveMember)
+        if (!handle.IsWebDocument)
         {
             throw new ArgumentException("Expected a web document handle.", nameof(handle));
         }
 
-        var file = document.File;
-        string details = file.Pdf is { } pdf ? $"{pdf.PageCount} PDF page(s)" : $"{file.Sheets.Length} sheet(s)";
-        string receipt = $"{handle.Value} · {file.Name} · {details} · {document.Source.AbsoluteUri}";
-        return new ToolExecution(call, receipt, null, null)
-        {
-            DocumentSource = new SourceCitation(file.Name, document.Source.AbsoluteUri)
-        };
+        return new(call, DocumentReceipt.Download(handle, document));
     }
 
     /// <summary>Records the bounded directory listing returned by the ZIP reader.</summary>
     /// <param name="call">The originating archive list call.</param>
     /// <param name="listing">The visible entry names, sizes and availability.</param>
-    public static ToolExecution FromArchiveList(FunctionCall call, string listing)
-    {
-        RequireTool(call, ToolNames.ARCHIVE_LIST);
-        return new ToolExecution(call, listing, null, null);
-    }
+    public static ToolExecution FromArchiveList(FunctionCall call, string listing) =>
+        TextResult(call, ToolNames.ARCHIVE_LIST, listing);
 
     /// <summary>Records a successfully opened ZIP member and its reader handle.</summary>
     /// <param name="call">The originating archive open call.</param>
     /// <param name="handle">The member identifier available on the following turn.</param>
     /// <param name="file">The attachment decoded from the member.</param>
     public static ToolExecution FromArchiveMember(FunctionCall call, DocumentHandle handle, Attachment file)
+        => FromArchiveMember(call, handle, file, false);
+
+    /// <summary>Returns a member receipt with an optional bounded read of the selected file.</summary>
+    /// <param name="call">The originating archive open call.</param>
+    /// <param name="handle">The member identifier available on the following turn.</param>
+    /// <param name="file">The attachment decoded from the member.</param>
+    /// <param name="inspect">Whether the caller requested the contents of a small text, CSV or JSON file.</param>
+    public static ToolExecution FromArchiveMember(FunctionCall call, DocumentHandle handle, Attachment file,
+        bool inspect)
     {
         RequireTool(call, ToolNames.ARCHIVE_OPEN);
         ArgumentNullException.ThrowIfNull(handle);
@@ -75,22 +77,11 @@ public sealed class ToolExecution
             throw new ArgumentException("Expected a ZIP member handle.", nameof(handle));
         }
 
-        string reader = file.Json is { } json ? $"JSON · {json.Arrays.Length} record array(s) · use json_list" :
-            !file.Sheets.IsEmpty ? $"sheets: {string.Join(", ", file.Sheets.Select(sheet => sheet.Name))}"
-            : file.Pdf is { } pdf ? $"{pdf.PageCount} PDF page(s)" : "text for read_file";
-        if (file.CanFindEvidence)
-        {
-            reader += " · evidence_find searches this and other opened text sources in one call";
-        }
-
-        return new ToolExecution(call, $"{handle.Value} · {file.Name} · {reader}", null, null)
-        {
-            OpenedMember = file.Name
-        };
+        return new(call, DocumentReceipt.Member(handle, file, inspect));
     }
 
     /// <summary>Gets the actual archive path opened by a successful call.</summary>
-    public string? OpenedMember { get; private init; }
+    public string? OpenedMember => _document?.OpenedMember;
 
     /// <summary>Records the page excerpt and its observed source.</summary>
     /// <param name="call">The originating page read.</param>
@@ -104,7 +95,7 @@ public sealed class ToolExecution
         }
 
         ArgumentNullException.ThrowIfNull(page);
-        return new ToolExecution(call, page.Text, null, null) { DocumentSource = page.Source };
+        return new(call, DocumentReceipt.Page(page));
     }
 
     /// <summary>Returns a dated passage and citation to the exact replay used for the lookup.</summary>
@@ -114,17 +105,14 @@ public sealed class ToolExecution
     {
         RequireTool(call, ToolNames.READ_ARCHIVED_PAGE);
         ArgumentNullException.ThrowIfNull(capture);
-        string timestamp = capture.Captured.ToString("u", CultureInfo.InvariantCulture);
-        string output = $"Captured {timestamp}\nOriginal: {capture.Original}\nSnapshot: {capture.Page.Source.Url}" +
-            $"\n{capture.Page.Text}";
-        return new ToolExecution(call, output, null, null) { Capture = capture, DocumentSource = capture.Page.Source };
+        return new(call, DocumentReceipt.Snapshot(capture));
     }
 
     /// <summary>Gets the verified historical snapshot used for an archived page read.</summary>
-    public ArchivedPage? Capture { get; private init; }
+    public ArchivedPage? Capture => _document?.Capture;
 
     /// <summary>Gets the verified source address of a document opened in this run.</summary>
-    public SourceCitation? DocumentSource { get; private init; }
+    public SourceCitation? DocumentSource => _document?.Source ?? EntityData?.Source;
 
     /// <summary>Records the receipt from publishing a Markdown report.</summary>
     /// <param name="call">The originating export call.</param>
@@ -133,7 +121,7 @@ public sealed class ToolExecution
     {
         RequireTool(call, ToolNames.WRITE_REPORT);
         ArgumentException.ThrowIfNullOrWhiteSpace(receipt);
-        return new(call, receipt, null, null);
+        return new(call, receipt);
     }
 
     /// <summary>Correlates a bounded transcript with the audio function that requested it.</summary>
@@ -147,7 +135,7 @@ public sealed class ToolExecution
             throw new InvalidDataException("The transcription service returned empty or oversized text.");
         }
 
-        return new(call, text, null, null);
+        return new(call, text);
     }
 
     /// <summary>Records the labeled excerpt from a local OCR call.</summary>
@@ -157,19 +145,19 @@ public sealed class ToolExecution
     {
         RequireTool(call, ToolNames.OCR_READ);
         ArgumentException.ThrowIfNullOrWhiteSpace(excerpt);
-        return new(call, excerpt, null, null);
+        return new(call, excerpt);
     }
 
     /// <summary>Records the output of a tool connected for the current run.</summary>
     /// <param name="call">The originating function call.</param>
     /// <param name="output">The tool result to pass back to the model.</param>
-    public static ToolExecution FromExternalTool(FunctionCall call, string output) => new(call, output, null, null);
+    public static ToolExecution FromExternalTool(FunctionCall call, string output) => new(call, output);
 
     /// <summary>Records the local file requested for the following model turn.</summary>
     /// <param name="call">The attachment selection call.</param>
     /// <param name="number">The one-based file number.</param>
     public static ToolExecution FromFileSelection(FunctionCall call, int number) =>
-        new(call, $"File {number} selected for the next turn.", null, null) { FileNumber = number };
+        new(call, $"File {number} selected for the next turn.") { FileNumber = number };
 
     /// <summary>Gets the requested attachment number.</summary>
     public int? FileNumber { get; private init; }
@@ -181,17 +169,14 @@ public sealed class ToolExecution
     {
         RequireTool(call, ToolNames.ASK_USER);
         ArgumentException.ThrowIfNullOrWhiteSpace(reply);
-        return new(call, reply, null, null);
+        return new(call, reply);
     }
 
     /// <summary>Records the full text returned by the document reader.</summary>
     /// <param name="call">The originating function call.</param>
     /// <param name="text">The tool's full text result, including empty documents.</param>
-    public static ToolExecution FromText(FunctionCall call, string text)
-    {
-        RequireTool(call, ToolNames.READ_FILE);
-        return new(call, text, null, null);
-    }
+    public static ToolExecution FromText(FunctionCall call, string text) =>
+        TextResult(call, ToolNames.READ_FILE, text);
 
     /// <summary>Records structured table output and a short trace of the operation that produced it.</summary>
     /// <param name="call">The table function that ran.</param>
@@ -201,12 +186,13 @@ public sealed class ToolExecution
     {
         ArgumentNullException.ThrowIfNull(call);
         ArgumentException.ThrowIfNullOrWhiteSpace(summary);
-        if (call.Name is not (ToolNames.TABLE_LIST or ToolNames.TABLE_READ or ToolNames.TABLE_QUERY or ToolNames.TABLE_JOIN))
+        if (call.Name is not (ToolNames.TABLE_LIST or ToolNames.TABLE_READ or
+            ToolNames.TABLE_QUERY or ToolNames.TABLE_JOIN))
         {
             throw new ArgumentException("Table results must belong to a table tool.", nameof(call));
         }
 
-        return new ToolExecution(call, output, null, null) { TableSummary = summary };
+        return new(call, output) { TableSummary = summary };
     }
 
     /// <summary>Records the observed source ranges and the ranked comparison sent to the model.</summary>
@@ -220,7 +206,7 @@ public sealed class ToolExecution
         RequireTool(call, ToolNames.TABLE_COMPARE);
         ArgumentException.ThrowIfNullOrWhiteSpace(summary);
         ArgumentNullException.ThrowIfNull(comparison);
-        return new ToolExecution(call, output, null, null) { TableSummary = summary, Comparison = comparison };
+        return new(call, output) { TableSummary = summary, Comparison = comparison };
     }
 
     /// <summary>Records the array paths and fields discovered in a JSON document.</summary>
@@ -231,7 +217,7 @@ public sealed class ToolExecution
     {
         RequireTool(call, ToolNames.JSON_LIST);
         ArgumentNullException.ThrowIfNull(index);
-        return new ToolExecution(call, output, null, null) { ListedArrays = index };
+        return new(call, output) { ListedArrays = index };
     }
 
     /// <summary>Gets the JSON arrays discovered by a successful listing.</summary>
@@ -248,13 +234,15 @@ public sealed class ToolExecution
         RequireTool(call, ToolNames.DATA_QUERY);
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(result);
-        return new ToolExecution(call, output, null, null) { Query = query, QueryResult = result };
+        return new(call, output) { QueryData = new(query, result) };
     }
 
     /// <summary>Gets the worksheet SQL statement and its sources.</summary>
-    public WorksheetQuery? Query { get; private init; }
+    public WorksheetQuery? Query => QueryData?.Query;
     /// <summary>Gets the observed SQL result.</summary>
-    public WorksheetQueryResult? QueryResult { get; private init; }
+    public WorksheetQueryResult? QueryResult => QueryData?.Result;
+
+    private QueryEvidence? QueryData { get; init; }
 
     /// <summary>Gets the ranked changes produced by a successful comparison.</summary>
     public TableComparison? Comparison { get; private init; }
@@ -265,11 +253,8 @@ public sealed class ToolExecution
     /// <summary>Records the section and matching passage returned from a Word document.</summary>
     /// <param name="call">The originating DOCX lookup.</param>
     /// <param name="excerpt">The bounded result.</param>
-    public static ToolExecution FromWord(FunctionCall call, string excerpt)
-    {
-        RequireTool(call, ToolNames.DOCX_FIND);
-        return new ToolExecution(call, excerpt, null, null);
-    }
+    public static ToolExecution FromWord(FunctionCall call, string excerpt) =>
+        TextResult(call, ToolNames.DOCX_FIND, excerpt);
 
     /// <summary>Records a labeled text excerpt produced by a PDF function.</summary>
     /// <param name="call">The PDF function that produced the excerpt.</param>
@@ -282,7 +267,7 @@ public sealed class ToolExecution
             throw new ArgumentException("Expected a PDF function call.", nameof(call));
         }
 
-        return new ToolExecution(call, excerpt, null, null);
+        return new(call, excerpt);
     }
 
     /// <summary>Supplies pixels and a display-safe description of a successful image inspection.</summary>
@@ -293,7 +278,7 @@ public sealed class ToolExecution
         RequireTool(call, ToolNames.INSPECT_IMAGE);
         ArgumentNullException.ThrowIfNull(image);
         string summary = $"JPEG preview · {image.Width} × {image.Height} px · {image.Jpeg.Length} bytes";
-        return new ToolExecution(call, summary, null, null) { Image = image };
+        return new(call, summary) { Image = image };
     }
 
     /// <summary>Gets the image content to return to the vision model.</summary>
@@ -306,7 +291,7 @@ public sealed class ToolExecution
     {
         RequireTool(call, ToolNames.ENTITY_LOOKUP);
         ArgumentNullException.ThrowIfNull(lookup);
-        return new ToolExecution(call, lookup.Output, null, null) { Entity = lookup, DocumentSource = lookup.Source };
+        return new(call, lookup.Output) { EntityData = new(null, lookup, null) };
     }
 
     /// <summary>Records the grouped, cited statements returned by a two-hop Wikidata read.</summary>
@@ -316,7 +301,7 @@ public sealed class ToolExecution
     {
         RequireTool(call, ToolNames.ENTITY_PATH);
         ArgumentNullException.ThrowIfNull(path);
-        return new ToolExecution(call, path.Output, null, null) { EntityPath = path, DocumentSource = path.Sources[0] };
+        return new(call, path.Output) { EntityData = new(null, null, path) };
     }
 
     /// <summary>Combines the name decision with the original operation, or returns clarification alone.</summary>
@@ -334,21 +319,22 @@ public sealed class ToolExecution
         }
 
         string output = read is null ? resolution.Output : $"{resolution.Output}\n{read.Output}";
-        return new ToolExecution(call, output, null, read?.Error)
+        return new(call, output, read?.Error)
         {
-            Resolution = resolution, Entity = read?.Entity, EntityPath = read?.EntityPath,
-            DocumentSource = read?.DocumentSource
+            EntityData = new(resolution, read?.Entity, read?.EntityPath)
         };
     }
 
     /// <summary>Gets the name resolution returned before any Wikidata statements.</summary>
-    public EntityResolution? Resolution { get; private init; }
+    public EntityResolution? Resolution => EntityData?.Resolution;
 
     /// <summary>Gets the evidence collected by a two-hop Wikidata read.</summary>
-    public EntityPathResult? EntityPath { get; private init; }
+    public EntityPathResult? EntityPath => EntityData?.Path;
 
     /// <summary>Gets the evidence returned by a successful Wikidata lookup.</summary>
-    public EntityLookupResult? Entity { get; private init; }
+    public EntityLookupResult? Entity => EntityData?.Lookup;
+
+    private EntityEvidence? EntityData { get; init; }
 
     /// <summary>Records the excerpts returned by the cross-document search.</summary>
     /// <param name="call">The originating evidence_find call.</param>
@@ -357,7 +343,7 @@ public sealed class ToolExecution
     {
         RequireTool(call, ToolNames.EVIDENCE_FIND);
         ArgumentNullException.ThrowIfNull(result);
-        return new ToolExecution(call, result.Output, null, null) { Search = result };
+        return new(call, result.Output) { Search = result };
     }
 
     /// <summary>Gets the evidence returned by a successful literal search.</summary>
@@ -371,7 +357,7 @@ public sealed class ToolExecution
         RequireTool(call, ToolNames.UNIT_CONVERT);
         ArgumentNullException.ThrowIfNull(result);
         string output = string.Join("\n", result.Rules.Append(result.Equation));
-        return new ToolExecution(call, output, null, null) { Conversion = result };
+        return new(call, output) { Conversion = result };
     }
 
     /// <summary>Gets the observed unit conversion.</summary>
@@ -385,7 +371,7 @@ public sealed class ToolExecution
         RequireTool(call, ToolNames.DATE_MATH);
         ArgumentNullException.ThrowIfNull(result);
         string output = string.Join("\n", result.Evidence.Select(row => $"{row.Label}: {row.Value}"));
-        return new ToolExecution(call, output, null, null) { Time = result };
+        return new(call, output) { Time = result };
     }
 
     /// <summary>Gets the observed date calculation.</summary>
@@ -398,7 +384,7 @@ public sealed class ToolExecution
     {
         RequireTool(call, ToolNames.CALCULATOR);
         ArgumentNullException.ThrowIfNull(value);
-        return new(call, value.Value.ToString(CultureInfo.InvariantCulture), value, null);
+        return new(call, value.Value.ToString(CultureInfo.InvariantCulture)) { Calculation = value };
     }
 
     /// <summary>Records a tool failure the model may correct on a subsequent turn.</summary>
@@ -407,7 +393,7 @@ public sealed class ToolExecution
     public static ToolExecution Failed(FunctionCall call, string error)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(error);
-        return new(call, $"Tool error: {error}", null, error);
+        return new(call, $"Tool error: {error}", error);
     }
 
     /// <summary>Records a local checkpoint and returns a recoverable error on mismatch.</summary>
@@ -430,6 +416,12 @@ public sealed class ToolExecution
     /// <summary>Gets the local observation attached to this result.</summary>
     public TaskCheckpoint? Checkpoint { get; private set; }
 
+    private static ToolExecution TextResult(FunctionCall call, string name, string output)
+    {
+        RequireTool(call, name);
+        return new(call, output);
+    }
+
     private static void RequireTool(FunctionCall call, string name)
     {
         ArgumentNullException.ThrowIfNull(call);
@@ -444,9 +436,10 @@ public sealed class ToolExecution
     /// <summary>Gets the full text returned to the model.</summary>
     public string Output { get; }
     /// <summary>Gets the executed equation, when successful.</summary>
-    public Calculation? Calculation { get; }
+    public Calculation? Calculation { get; private init; }
     /// <summary>Gets the reason for a failed attempt.</summary>
     public string? Error { get; }
 
     private const int MAX_TRANSCRIPT_CHARACTERS = 4096;
+    private readonly DocumentReceipt? _document;
 }

@@ -1,0 +1,37 @@
+using System.IO;
+using SimpleAgent.Models.Documents;
+
+namespace SealBot;
+
+/// <summary>A saved set of local paths with no persisted document or instruction content.</summary>
+/// <param name="Name">The user-facing library name.</param>
+/// <param name="Documents">The absolute source paths in file selection order.</param>
+/// <param name="Skill">An optional path to the exact SKILL.md manifest.</param>
+internal sealed record LibraryEntry(string Name, string[] Documents, string? Skill)
+{
+    internal void Validate()
+    {
+        if (string.IsNullOrWhiteSpace(Name) || Name.Length > MAX_NAME || Name.Any(char.IsControl)
+            || Documents is null || Documents.Length > KnowledgeBase.MAX_DOCUMENTS
+            || (Documents.Length == 0 && Skill is null))
+        {
+            throw new ArgumentException("Give the library a name and choose documents or a skill.");
+        }
+        if (Skill is not null && (!LocalPath(Skill)
+            || !string.Equals(Path.GetFileName(Skill), MANIFEST, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ArgumentException("Choose a local SKILL.md file.");
+        }
+        if (Documents.Any(path => !LocalPath(path)
+            || Path.GetExtension(path).ToLowerInvariant() is not (".txt" or ".md" or ".pdf" or ".docx")))
+        {
+            throw new ArgumentException("Choose local TXT, MD, PDF or DOCX files.");
+        }
+    }
+
+    private static bool LocalPath(string path) => !string.IsNullOrWhiteSpace(path)
+        && Path.IsPathFullyQualified(path) && !new Uri(path).IsUnc && Path.GetFullPath(path) == path;
+
+    internal const int MAX_NAME = 48;
+    internal const string MANIFEST = "SKILL.md";
+}

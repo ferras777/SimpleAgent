@@ -23,8 +23,11 @@ internal static class DocumentationRules
         var doc = node.GetLeadingTrivia().Select(t => t.GetStructure())
             .OfType<DocumentationCommentTriviaSyntax>().LastOrDefault();
         bool required = symbol is INamedTypeSymbol ||
-            symbol is IMethodSymbol { DeclaredAccessibility: Accessibility.Public,
-                MethodKind: not MethodKind.LocalFunction };
+            symbol is IMethodSymbol
+            {
+                DeclaredAccessibility: Accessibility.Public,
+                MethodKind: not MethodKind.LocalFunction
+            };
         if (symbol is null || (!required && doc is null))
         {
             return;
@@ -38,14 +41,16 @@ internal static class DocumentationRules
         }
 
         CheckLayout(context, doc);
-        if (doc.Content.Any(e => e is XmlEmptyElementSyntax empty && empty.Name.LocalName.ValueText == "inheritdoc"
-            && (empty.Attributes.OfType<XmlCrefAttributeSyntax>().Any() || HasInheritedContract(symbol))))
+        bool inherits = doc.Content.OfType<XmlEmptyElementSyntax>().Any(e => e.Name.LocalName.ValueText == "inheritdoc")
+            && HasInheritedContract(symbol);
+        if (inherits && symbol is IMethodSymbol)
         {
             return;
         }
 
+        // A type can inherit its description, but its primary constructor declares its own parameters.
         var elements = doc.Content.OfType<XmlElementSyntax>().ToArray();
-        if (!elements.Any(e => e.StartTag.Name.LocalName.ValueText == "summary" && HasContent(e)))
+        if (!inherits && !elements.Any(e => e.StartTag.Name.LocalName.ValueText == "summary" && HasContent(e)))
         {
             context.ReportDiagnostic(Diagnostic.Create(AgentRulesAnalyzer.Summary, location, symbol.Name));
         }
@@ -79,9 +84,12 @@ internal static class DocumentationRules
 
     private static bool HasContent(XmlElementSyntax element) =>
         element.Content.Any(child => child is XmlTextSyntax text
-            ? text.TextTokens.Any(t => !string.IsNullOrWhiteSpace(t.ValueText))
+            ? text.TextTokens.Any(t => IsDescription(t.ValueText))
             : child is XmlElementSyntax nested ? HasContent(nested)
             : child is XmlEmptyElementSyntax reference && reference.Attributes.Count > 0);
+
+    private static bool IsDescription(string value) =>
+        value.Trim().TrimEnd(_punctuation).ToUpperInvariant() is not ("" or "TODO" or "TBD" or "FIXME");
 
     private static void CheckLayout(SyntaxNodeAnalysisContext context, DocumentationCommentTriviaSyntax doc)
     {
@@ -124,4 +132,5 @@ internal static class DocumentationRules
 
     private const int COMMENT_PREFIX_LENGTH = 3;
     private const int DEFAULT_WIDTH = 120;
+    private static readonly char[] _punctuation = ['.', ':', '!', '?'];
 }

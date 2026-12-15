@@ -1,0 +1,8 @@
+{
+  "arithmetic": { "turns": 2, "errors": 0 },
+  "recovery": { "turns": 3, "errors": 1, "recovered": true },
+  "convert": { "turns": 2, "errors": 0 },
+  "document": { "turns": 2, "errors": 0 },
+  "citation": { "turns": 1, "errors": 0, "sources": true },
+  "direct": { "turns": 1, "errors": 0, "sources": true }
+}

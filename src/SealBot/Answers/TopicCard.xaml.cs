@@ -11,7 +11,7 @@ internal partial class TopicCard : UserControl
     /// <summary>Keeps the original selectable answer and its source links alongside a local mascot.</summary>
     /// <param name="topic">The topic identified in the question.</param>
     /// <param name="answer">The existing Markdown view.</param>
-    internal TopicCard(DesktopTopic topic, RichTextBox answer)
+    internal TopicCard(DesktopTopic topic, FlowDocumentScrollViewer answer)
     {
         InitializeComponent();
         Body.Content = answer;

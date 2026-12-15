@@ -1,0 +1,254 @@
+using System.Diagnostics;
+using System.IO;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using SimpleAgent.Abstractions;
+using SimpleAgent.Hosting;
+using SimpleAgent.Logic;
+using SimpleAgent.Mcp;
+using SimpleAgent.Models.Documents;
+using SimpleAgent.Models.Runs;
+using SimpleAgent.Models.Tools;
+using SimpleAgent.Models.Turns;
+using SimpleAgent.OpenAI;
+
+namespace SealBot;
+
+/// <summary>Connects one desktop conversation to the shared agent and MCP sessions.</summary>
+internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgress, IResponseDiagnostics,
+    IUserClarification, IToolApproval
+{
+    /// <inheritdoc/>
+    public async Task<bool> ApproveAsync(FunctionCall call, CancellationToken token)
+    {
+        string args = System.Text.Json.JsonSerializer.Serialize(call.Arguments);
+        var prompt = $"Allow tool {call.Name} with arguments {args}? Type yes to allow once.";
+        string reply = await _feedback.AskAsync(prompt, token);
+        return string.Equals(reply.Trim(), "yes", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal ChatSession(IChatFeedback feedback) : this(feedback, AgentHost.ConnectAsync) { }
+
+    internal ChatSession(IChatFeedback feedback, Func<string, CancellationToken, Task<IMcpSession>> connect)
+    {
+        _feedback = feedback;
+        _connections = new ChatConnections(feedback, connect);
+    }
+
+    public IMemoryWorkspace Memory => Host.Services.GetRequiredService<IMemoryWorkspace>();
+
+    private IHost Host => _host ??= AgentHost.Desktop(this, this, Answers.AnswerView.ValidateReview);
+
+    public ChatLibrary? Library { get; set; }
+
+    public ResearchMode Mode { get; set; }
+
+    /// <inheritdoc/>
+    public void RouteSelected(ResearchMode mode, string reason) =>
+        Detail("Research mode", $"{mode} · {reason}");
+
+    public IReadOnlyDictionary<string, string[]>? Servers => _connections.Current?.ConnectedServers;
+
+    /// <inheritdoc/>
+    public void ResetConversation()
+    {
+        var host = Host;
+        host.Services.GetRequiredService<IConversationStore>().Reset();
+        ClearContext();
+    }
+
+    private void ClearContext()
+    {
+        _previous = null;
+        _previousReview = null;
+        _files = [];
+        _usage = new RunUsage();
+    }
+
+    /// <inheritdoc/>
+    public Task ConnectAsync(string path, CancellationToken token) => _connections.ConnectAsync(path, token);
+
+    /// <inheritdoc/>
+    public async Task<string> SendAsync(string text, string[] paths, CancellationToken token)
+    {
+        _usage = new RunUsage();
+        var host = Host;
+        if (!_started)
+        {
+            await host.StartAsync(token);
+            _started = true;
+        }
+        var options = host.Services.GetRequiredService<IOptions<RunOptions>>().Value;
+        Trace("Run configuration", $"Turn limit: {options.MaxTurns}\nConnected MCP servers: {Servers?.Count ?? 0}");
+        List<Attachment> files = [];
+        foreach (string path in paths)
+        {
+            token.ThrowIfCancellationRequested();
+            files.Add(await AgentHost.LoadAttachmentAsync(path, token));
+            Detail("File", Path.GetFileName(path));
+        }
+
+        var store = host.Services.GetRequiredService<IConversationStore>();
+        IReadOnlyList<Attachment> current = paths.Length == 0 ? _files : files;
+        var task = Library is { } library
+            ? library.CreateTask(text, current, _previous, token)
+            : AgentTask.ForChat(text, current, _previous ?? store.Load());
+        if (Library is { } active)
+        {
+            Detail("Library", $"{active.Entry.Name} · {task.Passages.Length} matching passages");
+            if (active.Entry.Skill is { } skill)
+            {
+                string directory = Path.GetDirectoryName(skill)!;
+                var client = host.Services.GetRequiredService<Microsoft.Extensions.AI.IChatClient>();
+                task = task.WithSkill(await SelectedSkill.ResolveAsync(directory, active.Preview!, client, token));
+                Detail("Skill", Path.GetFileName(directory));
+            }
+        }
+        if (_previousReview is not null)
+        {
+            task = task.WithPreviousReview(_previousReview);
+        }
+        Trace("Attachments", task.Files.IsEmpty ? "No files in context." :
+            string.Join("\n", task.Files.Select((file, index) => $"{index + 1}. {file.Name}")));
+        var connection = _connections.Current;
+        if (connection is not null)
+        {
+            task = task.WithExternalTools(connection.Definitions);
+        }
+
+        if (Mode == ResearchMode.Team && connection is not null)
+        {
+            throw new InvalidOperationException("Disconnect MCP tools before using Team mode.");
+        }
+        var result = await host.Services.GetRequiredService<IAgentRunner>()
+            .RunAsync(task.WithMode(Mode), token, connection, this);
+        token.ThrowIfCancellationRequested();
+        if (Library is null)
+        {
+            store.Save(result.ResearchResponse);
+        }
+        _previousReview = result.Answer != result.ResearchAnswer ? result.Answer : null;
+        if (_previousReview is not null)
+        {
+            Detail("Review", "The next question will include the displayed answer.");
+        }
+        _previous = result.ResearchResponse;
+        _files = current;
+        foreach (var source in result.Sources)
+        {
+            Detail(source.Title, source.Url);
+        }
+        Trace("Run totals", $"{result.Turns} model turns · {result.Executions.Length} tool calls · " +
+            $"{result.Tokens?.ToString() ?? "unreported"} tokens · {result.Sources.Length} sources");
+
+        return result.Answer;
+    }
+
+    /// <inheritdoc/>
+    public async Task<ToolExecution> AskAsync(FunctionCall call, CancellationToken token)
+    {
+        string? question = InteractionText.ReadQuestion(call.Arguments);
+        if (question is null)
+        {
+            return ToolExecution.Failed(call, "Expected one short clarification question.");
+        }
+
+        string reply = await _feedback.AskAsync(question, token);
+        return ToolExecution.FromClarification(call, reply);
+    }
+
+    /// <inheritdoc/>
+    public void Detail(string name, string detail) => _feedback.Report(name, detail, detail);
+
+    /// <inheritdoc/>
+    public void Trace(string name, string description) => _feedback.Report(name, null, description);
+
+    /// <inheritdoc/>
+    public void ModelStarted(int turn)
+    {
+        _modelTimer.Restart();
+        Detail("Model", $"Turn {turn}");
+    }
+
+    /// <inheritdoc/>
+    public void ModelFinished(ModelTurn response)
+    {
+        _usage.Include(response.Tokens);
+        if (response.Review is { } review)
+        {
+            string outcome = ReviewSummary.Describe(review);
+            _feedback.Report("Review", outcome, $"{outcome} · {review.Reason}");
+        }
+        string summary = response.Calls.IsEmpty ? "Complete" : $"Tool calls: {response.Calls.Length}";
+        _feedback.Report("Model response", summary, $"{response.Id.Value} · {_modelTimer.Elapsed.TotalMilliseconds:N0} ms\n" +
+            $"{summary} · {response.Sources.Length} citations\n" +
+            $"Responses tokens this turn: {response.Tokens?.ToString("N0") ?? "unreported"} · " +
+            $"run to date: {_usage.Tokens?.ToString("N0") ?? "unreported"}");
+    }
+
+    /// <inheritdoc/>
+    public void ToolStarted(FunctionCall call)
+    {
+        _toolTimer.Restart();
+        bool external = _connections.Current?.Definitions.Any(tool => tool.Name == call.Name) == true;
+        _feedback.Report(call.Name, Preview(call.Arguments), $"{(external ? "MCP" : "Local")} call {call.Id.Value}\n" +
+            $"Arguments\n{call.Arguments}");
+    }
+
+    /// <inheritdoc/>
+    public void ToolFinished(ToolExecution result)
+    {
+        string output = result.Call.Name == ToolNames.ASK_USER && result.Error is null
+            ? "Clarification received" : result.Error ?? result.Output;
+        string status = result.Error is null ? "Completed" : "Failed";
+        string image = result.Image is { } preview
+            ? $"\nJPEG preview: {preview.Width} × {preview.Height} · {preview.Jpeg.Length:N0} bytes" : string.Empty;
+        _feedback.Report(result.Call.Name, Preview(output), $"{status} · {result.Call.Id.Value} · " +
+            $"{_toolTimer.Elapsed.TotalMilliseconds:N0} ms\n{output}{image}");
+    }
+
+    /// <inheritdoc/>
+    public void CheckpointObserved(TaskCheckpoint checkpoint, int remainingTurns) =>
+        _feedback.Report(checkpoint.Requirement, checkpoint.Evidence,
+            $"{(checkpoint.Verified ? "Verified" : "Retry")} · {remainingTurns} turns remaining\n" +
+            $"Source: {checkpoint.Source}\n{checkpoint.Evidence}");
+
+    private static string Preview(string value) =>
+        value.Length <= MAX_PREVIEW_LENGTH ? value : value[..MAX_PREVIEW_LENGTH] + "…";
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await _connections.DisposeAsync();
+        }
+        finally
+        {
+            ClearContext();
+            var host = _host;
+            _host = null;
+            using (host)
+            {
+                if (_started && host is not null)
+                {
+                    _started = false;
+                    await host.StopAsync();
+                }
+            }
+        }
+    }
+
+    private const int MAX_PREVIEW_LENGTH = 600;
+    private readonly IChatFeedback _feedback;
+    private readonly ChatConnections _connections;
+    private readonly Stopwatch _modelTimer = new();
+    private readonly Stopwatch _toolTimer = new();
+    private ResponseId? _previous;
+    private string? _previousReview;
+    private RunUsage _usage = new();
+    private IReadOnlyList<Attachment> _files = [];
+    private IHost? _host;
+    private bool _started;
+}

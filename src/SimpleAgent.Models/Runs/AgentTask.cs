@@ -22,97 +22,43 @@ public sealed class AgentTask
         Question = question;
         AnswerOnly = answerOnly;
         Attachment = attachment;
-        var tools = ImmutableArray.CreateBuilder<string>();
-        if (web)
-        {
-            tools.Add(ToolNames.WEB);
-        }
+        _tools = ToolAvailability.Initial(attachment, web, exportReport, allowWebDocuments);
+    }
 
-        tools.Add(ToolNames.CALCULATOR);
-        if (attachment is { HasText: true })
-        {
-            tools.Add(ToolNames.READ_FILE);
-        }
+    /// <summary>Gets the requested strategy or null for the host default.</summary>
+    public ResearchMode? Mode { get; private set; }
 
-        if (attachment?.Archive is not null)
+    /// <summary>Requests a strategy without changing the original task.</summary>
+    /// <param name="mode">The mode chosen by the user.</param>
+    public AgentTask WithMode(ResearchMode mode)
+    {
+        if (!Enum.IsDefined(mode))
         {
-            tools.Add(ToolNames.ARCHIVE_LIST);
-            tools.Add(ToolNames.ARCHIVE_OPEN);
+            throw new ArgumentOutOfRangeException(nameof(mode));
         }
-
-        if (attachment?.Audio is not null)
-        {
-            tools.Add(ToolNames.TRANSCRIBE_AUDIO);
-        }
-
-        if (attachment?.Json is not null)
-        {
-            tools.Add(ToolNames.JSON_LIST);
-        }
-
-        if (attachment?.Word is not null)
-        {
-            tools.Add(ToolNames.DOCX_FIND);
-        }
-
-        if (attachment?.Pdf is not null)
-        {
-            tools.Add(ToolNames.PDF_SEARCH);
-            tools.Add(ToolNames.PDF_READ_PAGE);
-        }
-
-        if (attachment?.Image is not null)
-        {
-            tools.Add(ToolNames.INSPECT_IMAGE);
-        }
-
-        if (attachment?.Ocr is not null)
-        {
-            tools.Add(ToolNames.OCR_READ);
-        }
-
-        if (attachment is { Sheets.IsEmpty: false })
-        {
-            tools.Add(ToolNames.TABLE_LIST);
-            tools.Add(ToolNames.TABLE_READ);
-            tools.Add(ToolNames.TABLE_QUERY);
-            tools.Add(ToolNames.TABLE_COMPARE);
-            tools.Add(ToolNames.TABLE_JOIN);
-            tools.Add(ToolNames.DATA_QUERY);
-        }
-
-        if (exportReport)
-        {
-            tools.Add(ToolNames.WRITE_REPORT);
-        }
-
-        if (web && allowWebDocuments)
-        {
-            tools.Add(ToolNames.OPEN_DOCUMENT);
-            tools.Add(ToolNames.READ_WEB_PAGE);
-            tools.Add(ToolNames.INTERACT_WEB_PAGE);
-            tools.Add(ToolNames.READ_ARCHIVED_PAGE);
-            tools.Add(ToolNames.ENTITY_LOOKUP);
-            tools.Add(ToolNames.ENTITY_PATH);
-        }
-
-        if (attachment?.CanFindEvidence == true)
-        {
-            tools.Add(ToolNames.EVIDENCE_FIND);
-        }
-
-        tools.Add(ToolNames.UNIT_CONVERT);
-        tools.Add(ToolNames.DATE_MATH);
-        _tools = tools.ToImmutable();
+        var copy = (AgentTask)MemberwiseClone();
+        copy.Mode = mode;
+        return copy;
     }
 
     /// <summary>Prepares a task for one model request within the run's turn budget.</summary>
     /// <param name="remainingTurns">The number of model requests available, including this one.</param>
-    public AgentTask WithRemainingTurns(int remainingTurns)
+    public AgentTask WithRemainingTurns(int remainingTurns) =>
+        WithTurnBudget(remainingTurns, CompletedTurns, PendingChecks);
+
+    /// <summary>Snapshots the remaining requests and unresolved local checks for one model turn.</summary>
+    /// <param name="remainingTurns">The remaining model requests, including this one.</param>
+    /// <param name="completedTurns">Number of completed model requests in this task.</param>
+    /// <param name="pendingChecks">Number of distinct unmet evidence requirements in this run.</param>
+    public AgentTask WithTurnBudget(int remainingTurns, int completedTurns, int pendingChecks)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(remainingTurns, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(completedTurns);
+        ArgumentOutOfRangeException.ThrowIfNegative(pendingChecks);
         var turn = (AgentTask)MemberwiseClone();
         turn.RemainingTurns = remainingTurns;
+        turn.CompletedTurns = completedTurns;
+        turn.PendingChecks = pendingChecks;
         return turn;
     }
 
@@ -126,13 +72,66 @@ public sealed class AgentTask
         return ChatTask(question, snapshots, snapshots.FirstOrDefault(), previous);
     }
 
+    /// <summary>Attaches the answer shown in chat when it differed from the worker conversation.</summary>
+    /// <param name="answer">The reviewed answer visible to the user on the previous turn.</param>
+    public AgentTask WithPreviousReview(string answer)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(answer);
+        if (!IsChat || PreviousResponse is null)
+        {
+            throw new InvalidOperationException("A previous review requires a chat continuation.");
+        }
+        var copy = (AgentTask)MemberwiseClone();
+        copy.PreviousReviewedAnswer = answer;
+        return copy;
+    }
+
+    /// <summary>Gets the displayed correction associated with the previous response ID.</summary>
+    public string? PreviousReviewedAnswer { get; private set; }
+
+    /// <summary>Retrieves untrusted passages from documents already available in this chat.</summary>
+    /// <param name="knowledge">The explicitly activated knowledge base.</param>
+    /// <param name="token">Cancels retrieval before inference.</param>
+    public AgentTask WithKnowledge(KnowledgeBase knowledge, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(knowledge);
+        if (!IsChat || !knowledge.Documents.All(Files.Contains))
+        {
+            throw new InvalidOperationException("Knowledge documents must belong to this chat.");
+        }
+        var copy = (AgentTask)MemberwiseClone();
+        copy.Passages = knowledge.Search(Question, token);
+        return copy;
+    }
+
+    /// <summary>Gets the matching excerpts included as reference data on the initial turn.</summary>
+    public ImmutableArray<KnowledgePassage> Passages { get; private set; } = [];
+
+    /// <summary>Copies the task with explicit guidance while retaining all existing tool permissions.</summary>
+    /// <param name="instructions">The selected skill instructions.</param>
+    public AgentTask WithSkill(string instructions)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(instructions);
+        var copy = (AgentTask)MemberwiseClone();
+        copy.SkillInstructions = instructions;
+        return copy;
+    }
+
+    /// <summary>Gets optional guidance for the research worker.</summary>
+    public string? SkillInstructions { get; private set; }
+
     /// <summary>Changes the active attachment for the next turn while preserving the conversation and tools.</summary>
     /// <param name="number">The one-based attachment number offered to the model.</param>
     public AgentTask SelectFile(int number)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(number, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(number, Files.Length);
-        return ChatTask(Question, Files, Files[number - 1], PreviousResponse).WithExternalTools(ExternalTools.Values);
+        var selected = ChatTask(Question, Files, Files[number - 1], PreviousResponse);
+        selected.Mode = Mode;
+        selected.PreviousReviewedAnswer = PreviousReviewedAnswer;
+        selected.SkillInstructions = SkillInstructions;
+        selected.Passages = Passages;
+        return selected.WithExternalBindings(ExternalTools);
     }
 
     private static AgentTask ChatTask(string question, ImmutableArray<Attachment> files, Attachment? active,
@@ -150,7 +149,18 @@ public sealed class AgentTask
     /// <summary>Gets the attachments available to this chat message.</summary>
     public ImmutableArray<Attachment> Files { get; private init; } = [];
     /// <summary>Gets the last completed response for a follow-up chat message.</summary>
-    public ResponseId? PreviousResponse { get; private init; }
+    public ResponseId? PreviousResponse { get; private set; }
+
+    /// <summary>Resumes a provider conversation while keeping this task's tools and file permissions.</summary>
+    /// <param name="previous">The last completed response from the named conversation.</param>
+    public AgentTask Resume(ResponseId previous)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        var task = (AgentTask)MemberwiseClone();
+        task.PreviousResponse = previous;
+        task.PreviousReviewedAnswer = null;
+        return task;
+    }
     /// <summary>Gets whether this task is a conversational desktop message.</summary>
     public bool IsChat { get; private init; }
 
@@ -160,14 +170,61 @@ public sealed class AgentTask
     {
         ArgumentNullException.ThrowIfNull(definitions);
         var external = definitions.ToImmutableDictionary(tool => tool.Name, StringComparer.Ordinal);
-        if (external.Keys.Any(name => name == ToolNames.ASK_USER || Tools.Contains(name)))
+        if (external.Keys.Any(name => name == ToolNames.ASK_USER || _tools.Contains(name)))
         {
             throw new ArgumentException("External tools must have unique function names.", nameof(definitions));
         }
 
+        return WithExternalBindings(ExternalTools.AddRange(external));
+    }
+
+    /// <summary>Applies an additional filter to the current turn without granting new capabilities.</summary>
+    /// <param name="allowed">A predicate that retains an already available tool.</param>
+    /// <param name="remaining">The remaining dispatch allowance shared with hosted searches.</param>
+    public AgentTask RestrictTools(Func<string, bool> allowed, int? remaining)
+    {
+        ArgumentNullException.ThrowIfNull(allowed);
+        if (remaining < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(remaining));
+        }
+        var turn = (AgentTask)MemberwiseClone();
+        turn.RemainingToolCalls = remaining;
+        turn._tools = remaining == 0 ? [] : Tools.Where(allowed).ToImmutableArray();
+        turn.ExternalTools = ExternalTools.RemoveRange(ExternalTools.Keys.Except(turn._tools));
+        return turn;
+    }
+
+    /// <summary>Gets the remaining combined hosted and local tool allowance, when limited.</summary>
+    public int? RemainingToolCalls { get; private set; }
+
+    /// <summary>Narrows the external permissions for a single request without changing the source task.</summary>
+    /// <param name="names">The subset of currently available external tools to retain.</param>
+    public AgentTask RestrictExternalTools(IEnumerable<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        var selected = names.ToImmutableHashSet(StringComparer.Ordinal);
+        if (!selected.IsSubsetOf(ExternalTools.Keys))
+        {
+            throw new ArgumentException("Cannot grant an unregistered external tool.", nameof(names));
+        }
+        var turn = (AgentTask)MemberwiseClone();
+        turn.ExternalTools = ExternalTools.RemoveRange(ExternalTools.Keys.Except(selected));
+        turn._tools = _tools.RemoveAll(name => ExternalTools.ContainsKey(name) && !selected.Contains(name));
+        return turn;
+    }
+
+    private AgentTask WithExternalBindings(ImmutableDictionary<string, ExternalToolDefinition> external)
+    {
+        if (external.IsEmpty)
+        {
+            return this;
+        }
+
+        // A newly selected attachment can enable a reader whose name already belongs to this session.
         var task = (AgentTask)MemberwiseClone();
-        task.ExternalTools = task.ExternalTools.AddRange(external);
-        task._tools = _tools.AddRange(external.Keys.Order(StringComparer.Ordinal));
+        task.ExternalTools = external;
+        task._tools = _tools.RemoveAll(external.ContainsKey).AddRange(external.Keys.Order(StringComparer.Ordinal));
         return task;
     }
 
@@ -190,7 +247,7 @@ public sealed class AgentTask
     public AgentTask WithDocuments(DocumentCatalog documents)
     {
         ArgumentNullException.ThrowIfNull(documents);
-        if (!documents.HasAttachedTables && (documents.Count == 0 || !Tools.Contains(ToolNames.OPEN_DOCUMENT)) &&
+        if (!documents.HasAttachedTables && (documents.Count == 0 || !OffersBuiltInTool(ToolNames.OPEN_DOCUMENT)) &&
             (documents.MemberCount == 0 || Attachment?.Archive is null))
         {
             return this;
@@ -198,41 +255,28 @@ public sealed class AgentTask
 
         var turn = (AgentTask)MemberwiseClone();
         turn.Documents = documents;
-        var tools = Tools.ToBuilder();
-        if (!tools.Contains(ToolNames.PDF_SEARCH) && documents.HandlesFor(ToolNames.PDF_SEARCH, null).Length > 0)
-        {
-            tools.Add(ToolNames.PDF_SEARCH);
-            tools.Add(ToolNames.PDF_READ_PAGE);
-        }
-
-        if (!tools.Contains(ToolNames.EVIDENCE_FIND) && documents.HandlesFor(ToolNames.EVIDENCE_FIND, null).Length > 0)
-        {
-            tools.Add(ToolNames.EVIDENCE_FIND);
-        }
-
-        if (!tools.Contains(ToolNames.JSON_LIST) && documents.HandlesFor(ToolNames.JSON_LIST, null).Length > 0)
-        {
-            tools.Add(ToolNames.JSON_LIST);
-        }
-
-        if (!tools.Contains(ToolNames.TABLE_LIST) && documents.HandlesFor(ToolNames.TABLE_LIST, null).Length > 0)
-        {
-            tools.Add(ToolNames.TABLE_LIST);
-            tools.Add(ToolNames.TABLE_READ);
-            tools.Add(ToolNames.TABLE_QUERY);
-            tools.Add(ToolNames.TABLE_COMPARE);
-            tools.Add(ToolNames.TABLE_JOIN);
-            tools.Add(ToolNames.DATA_QUERY);
-        }
-
-        if (Attachment?.Archive is not null && documents.HandlesFor(ToolNames.READ_FILE, null).Length > 0)
-        {
-            tools.Add(ToolNames.READ_FILE);
-        }
-
-        turn._tools = tools.ToImmutable();
-        return turn;
+        var builtIns = ExternalTools.IsEmpty ? Tools : Tools.RemoveAll(ExternalTools.ContainsKey);
+        turn._tools = ToolAvailability.WithDocuments(builtIns, Attachment, documents);
+        return turn.WithExternalBindings(ExternalTools);
     }
+
+    /// <summary>Checks whether the turn offers a built-in operation under this name.</summary>
+    /// <param name="name">The exact tool name to check.</param>
+    public bool OffersBuiltInTool(string name) => Tools.Contains(name) && !ExternalTools.ContainsKey(name);
+
+    /// <summary>Gets the number of new members that can still be opened across this task's archives.</summary>
+    public int RemainingArchiveSlots => DocumentCatalog.MAX_OPEN_MEMBERS - (Documents?.MemberCount ?? 0);
+
+    /// <summary>Gets whether this turn can query tables across more than one document.</summary>
+    public bool CanQueryAcrossFiles => OffersBuiltInTool(ToolNames.DATA_QUERY) &&
+        Documents?.HandlesFor(ToolNames.DATA_QUERY, Attachment).Length > 1;
+
+    /// <summary>Prefers one choice at a time when speculative opens could exhaust the task's archive budget.</summary>
+    public bool PreferSequentialOpens =>
+        OffersBuiltInTool(ToolNames.ARCHIVE_OPEN) && Attachment?.Archive is { } archive &&
+        RemainingArchiveSlots > 0 && RemainingTurns > RemainingArchiveSlots + RESERVED_TURNS &&
+        archive.Members.Count(member => member.CanOpen && Documents?.FindMember(member, archive) is null)
+            > RemainingArchiveSlots;
 
     /// <summary>Gets the external functions available to the current model turn.</summary>
     public ImmutableDictionary<string, ExternalToolDefinition> ExternalTools { get; private set; } =
@@ -243,6 +287,12 @@ public sealed class AgentTask
 
     /// <summary>Gets the remaining model requests including this one, once the runner assigns a budget.</summary>
     public int? RemainingTurns { get; private set; }
+
+    /// <summary>Gets the number of earlier model turns in this task, including recovery attempts.</summary>
+    public int CompletedTurns { get; private set; }
+
+    /// <summary>Gets the number of earlier checkpoint mismatches still awaiting a successful check.</summary>
+    public int PendingChecks { get; private set; }
 
     /// <summary>Gets whether this request is reserved for the final answer.</summary>
     public bool IsFinalTurn => RemainingTurns == 1;
@@ -257,5 +307,6 @@ public sealed class AgentTask
     /// <summary>Gets the tool names used by both the provider and the trace.</summary>
     public ImmutableArray<string> Tools => IsFinalTurn ? [] : _tools;
 
+    private const int RESERVED_TURNS = 2; // One processing turn and the final answer.
     private ImmutableArray<string> _tools;
 }

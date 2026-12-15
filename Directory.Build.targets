@@ -6,6 +6,7 @@
   <ItemGroup>
     <CompilerVisibleProperty Include="IsTestProject" />
     <CompilerVisibleProperty Include="MSBuildProjectDirectory" />
+    <CompilerVisibleProperty Include="AgentCompositionType" />
   </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'AgentRules'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)build/AgentRules/AgentRules.csproj"

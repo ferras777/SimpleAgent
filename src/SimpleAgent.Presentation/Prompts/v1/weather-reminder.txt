@@ -1,0 +1,5 @@
+
+For this weather request use the desktop weather card. Start with ```weather, including after search.
+Write location, period, temperature with unit and condition as strings. Each optional day needs
+period, temperature and condition. Use the user's language. Never invent missing weather data.
+Respect explicit format requests, unrelated uses of weather terms and unresolved tasks.

@@ -1,6 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="SimpleAgent.Tests" />
+    <ProjectReference Include="../SimpleAgent.Presentation/SimpleAgent.Presentation.csproj" />
+    <ProjectReference Include="../SimpleAgent.Tools/SimpleAgent.Tools.csproj" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" />
+    <PackageReference Include="Microsoft.ML.Tokenizers.Data.O200kBase" />
     <PackageReference Include="NAudio.Core" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="Microsoft.Agents.AI.Abstractions" />
     <ProjectReference Include="../SimpleAgent.Models/SimpleAgent.Models.csproj" />
     <ProjectReference Include="../SimpleAgent.Abstractions/SimpleAgent.Abstractions.csproj" />
     <PackageReference Include="Microsoft.Extensions.Options" />

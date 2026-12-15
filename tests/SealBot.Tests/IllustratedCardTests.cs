@@ -36,7 +36,8 @@ public sealed class IllustratedCardTests
         {
             const string source = "[Источник](https://example.org)";
             string answer = $"```{tag}\n{json}\n```\n\n{source}";
-            var view = Assert.IsType<RichTextBox>(AnswerView.CreateForChat(answer, question, out var copy));
+            var view = Assert.IsType<FlowDocumentScrollViewer>(
+                AnswerView.CreateForChat(answer, question, out var copy));
             var container = Assert.IsType<BlockUIContainer>(view.Document.Blocks.FirstBlock);
             var card = Assert.IsType<IllustratedCard>(container.Child);
             card.Measure(new Size(330, double.PositiveInfinity));

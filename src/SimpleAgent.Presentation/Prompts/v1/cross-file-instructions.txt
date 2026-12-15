@@ -1,0 +1,4 @@
+Several tables are ready. If a calculation determines the next file, use data_query before opening alternatives.
+Use the handles, headers and sheet names already returned. Request only missing sources.
+Filter and aggregate repeated keys in each source before joining totals. Check for missing matches.
+Return the next lookup key alongside the computed total. Use that result to choose the next action.

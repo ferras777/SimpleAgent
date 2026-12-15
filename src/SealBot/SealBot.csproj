@@ -8,7 +8,8 @@
   <ItemGroup>
     <PackageReference Include="Markdig" />
     <InternalsVisibleTo Include="SealBot.Tests" />
-    <ProjectReference Include="../SimpleAgent/SimpleAgent.csproj" />
+    <InternalsVisibleTo Include="SealBot.Performance" />
+    <ProjectReference Include="../SimpleAgent.Hosting/SimpleAgent.Hosting.csproj" />
     <Resource Include="Assets/*.png;Assets/SealBot.ico" />
   </ItemGroup>
 </Project>

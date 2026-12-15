@@ -6,13 +6,27 @@
     WindowStartupLocation="CenterScreen" Background="{DynamicResource Paper}"
     FontFamily="Segoe UI Variable, Segoe UI" FontSize="14" Foreground="{DynamicResource Ink}"
     TextOptions.TextFormattingMode="Display" Closing="WindowClosing">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+    </Window.Resources>
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="59" ResizeBorderThickness="6" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
     <Grid x:Name="Frame">
         <Grid.RowDefinitions>
             <RowDefinition Height="60"/><RowDefinition/><RowDefinition Height="Auto"/>
-            <RowDefinition x:Name="WelcomeSpace" Height="*"/>
+            <RowDefinition>
+                <RowDefinition.Style>
+                    <Style TargetType="RowDefinition">
+                        <Setter Property="Height" Value="0"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Welcome}" Value="True">
+                                <Setter Property="Height" Value="0.65*"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </RowDefinition.Style>
+            </RowDefinition>
         </Grid.RowDefinitions>
         <Border Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Line}"
                 BorderThickness="0,0,0,1" Padding="18,0,7,0">
@@ -20,7 +34,7 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Viewbox Width="37" Height="30" AutomationProperties.Name="SealBot logo">
                         <Canvas Width="362" Height="280" ClipToBounds="True">
-                            <local:SealMascot x:Name="HeaderSeal" Canvas.Left="-134" Canvas.Top="-12"
+                            <local:SealMascot IsThinking="{Binding Thinking}" Canvas.Left="-134" Canvas.Top="-12"
                                 Width="512" Height="512"
                                 Clip="M132,12 H497 V246 L445,216 Q412,268 350,281 Q243,303 170,263 L137,244 Z"/>
                         </Canvas>
@@ -28,7 +42,7 @@
                     <TextBlock x:Name="Brand" Text="SealBot" FontSize="19" FontWeight="SemiBold"
                                VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </StackPanel>
-                <Button x:Name="Provider" Click="OpenProviders" Margin="16,0,0,0" Padding="12,7"
+                <Button x:Name="Provider" IsEnabled="{Binding Idle}" Command="{Binding OpenProviders}" Margin="16,0,0,0" Padding="12,7"
                         VerticalAlignment="Center" Background="{DynamicResource Hover}"
                         WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="Choose provider">
                     <StackPanel Orientation="Horizontal">
@@ -38,9 +52,9 @@
                                    VerticalAlignment="Center" Margin="10,0,0,0"/>
                     </StackPanel>
                 </Button>
-                <StackPanel x:Name="SubscriptionBar" Orientation="Horizontal" Visibility="Collapsed"
+                <StackPanel x:Name="SubscriptionBar" IsEnabled="{Binding Idle}" Orientation="Horizontal" Visibility="Collapsed"
                             WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center">
-                    <Button x:Name="ModelButton" Click="OpenModels" Padding="8,7" Margin="4,0,0,0"
+                    <Button x:Name="ModelButton" Command="{Binding OpenModels}" Padding="8,7" Margin="4,0,0,0"
                             AutomationProperties.Name="Choose ChatGPT model">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="ModelLabel" Text="Default" MaxWidth="125" TextTrimming="CharacterEllipsis"/>
@@ -57,7 +71,7 @@
                             </ScrollViewer>
                         </Border>
                     </Popup>
-                    <Button x:Name="EffortButton" Click="OpenEfforts" Padding="8,7" Visibility="Collapsed"
+                    <Button x:Name="EffortButton" Command="{Binding OpenEfforts}" Padding="8,7" Visibility="Collapsed"
                             ToolTip="Reasoning effort for this model" AutomationProperties.Name="Reasoning effort">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="EffortLabel" MaxWidth="88" TextTrimming="CharacterEllipsis"/>
@@ -76,7 +90,7 @@
                             </StackPanel>
                         </Border>
                     </Popup>
-                    <Button x:Name="LimitsButton" Click="RefreshLimits" Padding="9,4" Margin="4,0,0,0"
+                    <Button x:Name="LimitsButton" Command="{Binding ReloadLimits}" Padding="9,4" Margin="4,0,0,0"
                             Background="{DynamicResource Tint}" AutomationProperties.Name="Refresh remaining Codex limits">
                         <TextBlock x:Name="LimitsLabel" Text="Limits …" Foreground="{DynamicResource Accent}"
                                    FontSize="12" FontWeight="SemiBold" MaxWidth="118" TextTrimming="CharacterEllipsis"/>
@@ -88,13 +102,13 @@
                             TextElement.Foreground="{DynamicResource Ink}" BorderThickness="1" CornerRadius="12"
                             Padding="8" Width="260" WindowChrome.IsHitTestVisibleInChrome="True">
                         <StackPanel>
-                            <Button x:Name="ChatChoice" HorizontalContentAlignment="Left" Click="SwitchProvider"/>
-                            <Button x:Name="ApiChoice" HorizontalContentAlignment="Left" Click="SwitchProvider"/>
+                            <Button x:Name="ChatChoice" HorizontalContentAlignment="Left" Command="{Binding SelectProvider}" CommandParameter="ChatChoice"/>
+                            <Button x:Name="ApiChoice" HorizontalContentAlignment="Left" Command="{Binding SelectProvider}" CommandParameter="ApiChoice"/>
                             <Border Height="1" Background="{DynamicResource Line}" Margin="6,7"/>
                             <TextBlock x:Name="AccountLabel" Margin="12,5" TextWrapping="Wrap" FontWeight="SemiBold"/>
                             <TextBlock x:Name="PlanLabel" Margin="12,0,12,6" FontSize="13" TextWrapping="Wrap"
                                        Foreground="{DynamicResource Muted}"/>
-                            <Button x:Name="Login" Click="AccountClick" Background="{DynamicResource Hover}"/>
+                            <Button x:Name="Login" Command="{Binding ManageAccount}" Background="{DynamicResource Hover}"/>
                         </StackPanel>
                     </Border>
                 </Popup>
@@ -103,25 +117,50 @@
                     <Border x:Name="DisplayModes" Background="{DynamicResource Hover}" CornerRadius="9" Padding="3" Margin="0,0,8,0">
                         <StackPanel Orientation="Horizontal" AutomationProperties.Name="Run display" TextElement.FontSize="13">
                             <RadioButton x:Name="AnswerMode" Content="Answer" GroupName="RunDisplay"
-                                         Checked="DisplayChanged" Style="{StaticResource DisplayOption}"
+                                         IsChecked="{Binding Transcript.AnswerMode}" Style="{StaticResource DisplayOption}"
                                          ToolTip="Show the conversation only"/>
                             <RadioButton x:Name="ActivityMode" Content="Activity" GroupName="RunDisplay"
-                                         IsChecked="True" Checked="DisplayChanged" Style="{StaticResource DisplayOption}"
+                                         IsChecked="{Binding Transcript.ActivityMode}" Style="{StaticResource DisplayOption}"
                                          ToolTip="Show a summary of each step"/>
                             <RadioButton x:Name="TraceMode" Content="Trace" GroupName="RunDisplay"
-                                         Checked="DisplayChanged" Style="{StaticResource DisplayOption}"
+                                         IsChecked="{Binding Transcript.TraceMode}" Style="{StaticResource DisplayOption}"
                                          ToolTip="Inspect timed requests, tool calls and results"/>
                         </StackPanel>
                     </Border>
-                    <Button x:Name="McpButton" Click="ToggleConnections" AutomationProperties.Name="MCP connections" Padding="8,6"
+                    <Button Visibility="{Binding ApiMode, Converter={StaticResource Visible}}" Command="{Binding ManageMemory}" ToolTip="{Binding MemoryHint}" Padding="9,8"
+                            AutomationProperties.Name="Manage memory" FontFamily="Segoe MDL2 Assets" Content="&#xE8F1;">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding MemoryEnabled}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource Tint}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Visibility="{Binding ApiMode, Converter={StaticResource Visible}}" Command="{Binding ToggleConnections}" AutomationProperties.Name="MCP connections" Padding="8,6"
                             ToolTip="MCP connections">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE968;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Muted}"
                                        VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBlock x:Name="McpCount" Text="MCP · 0"/>
+                            <TextBlock Text="{Binding ServerCount}"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="ThemeButton" Click="SwitchTheme" FontFamily="Segoe MDL2 Assets" Padding="10,8"/>
+                    <Button Command="{Binding SwitchTheme}" FontFamily="Segoe MDL2 Assets" Padding="10,8"
+                            ToolTip="{Binding ThemeAction}" AutomationProperties.Name="{Binding ThemeAction}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                <Setter Property="Content" Value="&#xE708;"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Dark}" Value="True">
+                                        <Setter Property="Content" Value="&#xE706;"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                     <Border Background="{DynamicResource Line}" Width="1" Height="18" Margin="5,0"/>
                     <Button Content="&#xE921;" Style="{StaticResource CaptionButton}" Click="MinimizeWindow"
                             AutomationProperties.Name="Minimize" ToolTip="Minimize"/>
@@ -132,7 +171,7 @@
                 </StackPanel>
             </DockPanel>
         </Border>
-        <Grid Grid.Row="1" x:Name="Welcome" Margin="0,8,0,24">
+        <Grid Grid.Row="1" Visibility="{Binding Welcome, Converter={StaticResource Visible}}" Margin="0,8,0,24">
             <Grid.RowDefinitions>
                 <RowDefinition/><RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
@@ -141,19 +180,17 @@
             <TextBlock Grid.Row="1" Text="How can I help?" FontSize="34" FontWeight="SemiBold"
                        HorizontalAlignment="Center" Margin="0,12,0,0"/>
         </Grid>
-        <ScrollViewer Grid.Row="1" x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto" Focusable="False">
-            <StackPanel x:Name="Transcript" MaxWidth="760" Margin="28,22,28,8"/>
-        </ScrollViewer>
+        <local:TranscriptView Grid.Row="1" x:Name="TranscriptList" ItemsSource="{Binding Transcript.Entries}"/>
         <StackPanel Grid.Row="2" MaxWidth="760" Margin="26,0,26,16">
-            <Grid x:Name="Activity" Visibility="Collapsed" Margin="0,0,0,6">
+            <Grid Visibility="{Binding ShowActivity, Converter={StaticResource Visible}}" Margin="0,0,0,6">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <local:SealMascot x:Name="ComposerSeal" Width="48" Height="48" Margin="4,0,10,0"
+                <local:SealMascot IsThinking="{Binding Thinking}" Width="48" Height="48" Margin="4,0,10,0"
                                   AutomationProperties.Name="SealBot mascot"/>
-                <TextBlock Grid.Column="1" x:Name="StatusLabel" VerticalAlignment="Center" FontSize="13"
+                <TextBlock Grid.Column="1" x:Name="StatusLabel" Text="{Binding Status}" VerticalAlignment="Center" FontSize="13"
                            AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource Muted}"/>
-                <Button Grid.Column="2" x:Name="NewChat" Click="StartNewChat" VerticalAlignment="Center"
+                <Button Grid.Column="2" x:Name="NewChat" Command="{Binding NewChat}" VerticalAlignment="Center"
                         ToolTip="Start a new conversation" AutomationProperties.Name="New chat">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"/>
@@ -180,43 +217,94 @@
                     </Border.Style>
                     <StackPanel>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="84" Focusable="False">
-                            <WrapPanel x:Name="Files"/>
+                            <ItemsControl ItemsSource="{Binding Files}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Hint}"
+                                                MaxWidth="260" Margin="0,0,5,6" Background="{DynamicResource Tint}"
+                                                Command="{Binding DataContext.RemoveFile, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}">
+                                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </ScrollViewer>
                         <Grid Margin="3,0,3,8">
                             <TextBox x:Name="Composer" MinHeight="44" MaxHeight="110" FontSize="16" Background="Transparent"
                                      BorderThickness="0" Padding="2,2" AcceptsReturn="True" TextWrapping="Wrap"
                                      VerticalScrollBarVisibility="Auto" PreviewKeyDown="ComposerKeyDown"
-                                     AutomationProperties.Name="Message" TextChanged="ComposerChanged"/>
-                            <TextBlock x:Name="Placeholder" Text="Message SealBot…" Margin="4,2"
+                                     AutomationProperties.Name="Message" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}"
+                                     IsReadOnly="{Binding ReadOnly}"/>
+                            <TextBlock Visibility="{Binding Empty, Converter={StaticResource Visible}}" Text="{Binding Placeholder}" Margin="4,2"
                                        Foreground="{DynamicResource Muted}" FontSize="16" IsHitTestVisible="False"/>
                         </Grid>
                         <DockPanel LastChildFill="False">
-                            <Button x:Name="Attach" Click="PickFiles" Padding="8,8" AutomationProperties.Name="Attach files"
+                            <Button x:Name="Attach" Visibility="{Binding ApiMode, Converter={StaticResource Visible}}" Command="{Binding Attach}" Padding="8,8" AutomationProperties.Name="Attach files"
                                     Foreground="{DynamicResource Muted}" ToolTip="Attach files">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE723;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"/>
                                     <TextBlock Text="Attach" Margin="8,0,0,0"/>
                                 </StackPanel>
                             </Button>
+                            <Border Visibility="{Binding ApiMode, Converter={StaticResource Visible}}" DockPanel.Dock="Left" VerticalAlignment="Center" CornerRadius="9" Padding="2"
+                                    Margin="8,0" Background="{DynamicResource Hover}" IsEnabled="{Binding Idle}">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Content="Single" IsChecked="{Binding SingleMode}" GroupName="Research"
+                                                 Style="{StaticResource DisplayOption}" ToolTip="Research with one agent"/>
+                                    <RadioButton Content="Auto" IsChecked="{Binding AutoMode}" GroupName="Research"
+                                                 Style="{StaticResource DisplayOption}" ToolTip="Choose locally for each question"/>
+                                    <RadioButton Content="Workflow" IsChecked="{Binding WorkflowMode}" GroupName="Research"
+                                                 Style="{StaticResource DisplayOption}" ToolTip="Require supporting evidence"/>
+                                    <RadioButton Content="Team" IsChecked="{Binding TeamMode}" GroupName="Research"
+                                                 Style="{StaticResource DisplayOption}"
+                                                 ToolTip="Experimental review. Follow-ups use the research draft."/>
+                                </StackPanel>
+                            </Border>
+                            <Button Visibility="{Binding ApiMode, Converter={StaticResource Visible}}" Command="{Binding ManageLibrary}" Padding="7,8" MaxWidth="102"
+                                    ToolTip="{Binding LibraryHint}" AutomationProperties.Name="Skills and knowledge">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                        <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding LibraryActive}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource Tint}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <DockPanel>
+                                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding LibraryLabel}" Margin="6,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                            </Button>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <Button x:Name="Stop" Content="■   Stop" Background="{DynamicResource Hover}"
-                                        Click="CancelRun" Visibility="Collapsed" Margin="0,0,6,0"/>
+                                        Command="{Binding Stop}" Visibility="{Binding Busy, Converter={StaticResource Visible}}" Margin="0,0,6,0"/>
                                 <Button x:Name="Send" Background="{DynamicResource Accent}" Width="38" Height="38"
                                         FontFamily="Segoe MDL2 Assets" Content="&#xE74A;" Padding="0" FontSize="17"
-                                        Foreground="{DynamicResource OnAccent}" Click="SendClick"/>
+                                        Foreground="{DynamicResource OnAccent}" Command="{Binding Send}"
+                                        AutomationProperties.Name="{Binding SendAction}" ToolTip="{Binding SendHint}"
+                                        Visibility="{Binding ShowSend, Converter={StaticResource Visible}}"/>
                             </StackPanel>
                         </DockPanel>
                     </StackPanel>
                 </Border>
             </Grid>
-            <TextBlock x:Name="Shortcuts" Text="Enter to send    ·    Shift + Enter for a new line"
+            <TextBlock Visibility="{Binding ShowActivity, Converter={StaticResource Visible}}" Text="Enter to send    ·    Shift + Enter for a new line"
                        Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" FontSize="12" Margin="0,10,0,0"/>
         </StackPanel>
-        <TextBlock Grid.Row="3" x:Name="DraftHint" Text="Enter to send    ·    Shift + Enter for a new line"
+        <TextBlock Grid.Row="3" Visibility="{Binding ShowDraftHint, Converter={StaticResource Visible}}" Text="Enter to send    ·    Shift + Enter for a new line"
                    Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" FontSize="12"/>
-        <StackPanel Grid.Row="3" x:Name="Examples" Orientation="Horizontal" HorizontalAlignment="Center"
+        <StackPanel Grid.Row="3" Visibility="{Binding ShowExamples, Converter={StaticResource Visible}}" Orientation="Horizontal" HorizontalAlignment="Center"
                     VerticalAlignment="Top">
-            <Button Style="{StaticResource Example}" Click="UseExample" ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
+            <Button Style="{StaticResource Example}" Command="{Binding UseExample}"
+                    CommandParameter="{Binding Tag, RelativeSource={RelativeSource Self}}"
+                    ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
                     Tag="What’s the weather in Berlin today?">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE753;" Foreground="{DynamicResource Accent}"
@@ -224,7 +312,9 @@
                     <TextBlock Text="Check weather"/>
                 </StackPanel>
             </Button>
-            <Button Style="{StaticResource Example}" Click="UseExample" ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
+            <Button Style="{StaticResource Example}" Command="{Binding UseExample}"
+                    CommandParameter="{Binding Tag, RelativeSource={RelativeSource Self}}"
+                    ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
                     Tag="Compare trains and flights from Paris to London in a table.">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE9D2;" Foreground="{DynamicResource Accent}"
@@ -232,7 +322,9 @@
                     <TextBlock Text="Compare options"/>
                 </StackPanel>
             </Button>
-            <Button Style="{StaticResource Example}" Click="UseExample" ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
+            <Button Style="{StaticResource Example}" Command="{Binding UseExample}"
+                    CommandParameter="{Binding Tag, RelativeSource={RelativeSource Self}}"
+                    ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
                     Tag="Convert 72 °F to Celsius.">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE8AB;" Foreground="{DynamicResource Accent}"
@@ -241,19 +333,43 @@
                 </StackPanel>
             </Button>
         </StackPanel>
-        <Border Grid.Row="1" Grid.RowSpan="3" x:Name="Connections" Visibility="Collapsed"
+        <Border Grid.Row="1" Grid.RowSpan="3"
+                Visibility="{Binding ConnectionsOpen, Converter={StaticResource Visible}, FallbackValue=Collapsed}"
                 Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0"
                 Width="354" HorizontalAlignment="Right" Padding="22">
-            <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,19">
-                    <Button DockPanel.Dock="Right" Content="✕" Click="ToggleConnections"
-                            AutomationProperties.Name="Close connections"/>
-                    <TextBlock Text="MCP connections" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                </DockPanel>
-                <Button DockPanel.Dock="Bottom" x:Name="LoadMcp" Content="Choose configuration file"
-                        Background="{DynamicResource Tint}" Click="PickMcp" Margin="0,12,0,0"/>
-                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Servers"/></ScrollViewer>
-            </DockPanel>
+            <ContentPresenter Content="{Binding}">
+                <ContentPresenter.ContentTemplate>
+                    <DataTemplate>
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,19">
+                                <Button DockPanel.Dock="Right" Content="✕" Visibility="{Binding ApiMode, Converter={StaticResource Visible}}" Command="{Binding ToggleConnections}"
+                                        AutomationProperties.Name="Close connections"/>
+                                <TextBlock Text="MCP connections" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <Button DockPanel.Dock="Bottom" x:Name="LoadMcp" Content="Choose configuration file"
+                                    Background="{DynamicResource Tint}" Command="{Binding Connect}" Margin="0,12,0,0"/>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel TextElement.FontSize="13">
+                                    <TextBlock Text="No servers connected." Foreground="{DynamicResource Muted}" Margin="0,3,0,4"
+                                               Visibility="{Binding NoServers, Converter={StaticResource Visible}}"/>
+                                    <ItemsControl ItemsSource="{Binding Servers}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource Accent}" Margin="0,3,0,4"/>
+                                                    <TextBlock Text="{Binding Tools}" Foreground="{DynamicResource Ink}"
+                                                               TextWrapping="Wrap" Margin="0,3,0,4"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </DataTemplate>
+                </ContentPresenter.ContentTemplate>
+            </ContentPresenter>
         </Border>
     </Grid>
 </Window>

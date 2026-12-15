@@ -1,7 +1,7 @@
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using SimpleAgent;
+using System.Windows.Media;
+using SimpleAgent.Hosting;
 
 namespace SealBot;
 
@@ -15,64 +15,69 @@ internal partial class MainWindow
         DisplayModes.Visibility = Visible(ActualWidth >= (chat ? CHAT_HEADER_WIDTH : FULL_HEADER_WIDTH));
     }
 
+    private static Visibility Visible(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
+
     private void UpdateSubscriptionBar()
     {
-        SubscriptionBar.Visibility = Visible(_subscription);
-        EffortButton.IsEnabled = _operation is null;
+        var vm = _conversation;
+        bool signedIn = vm.Account is not null;
+        string plan = vm.Plan is { Length: > 0 } value && value != "unknown"
+            ? " " + char.ToUpperInvariant(value[0]) + value[1..] : "";
+        string title = "ChatGPT" + plan;
+        ProviderLabel.Text = vm.ApiMode ? "OpenAI API" : title;
+        Indicator.Fill = (vm.ApiMode ? vm.ApiVerified : signedIn)
+            ? Brushes.MediumSeaGreen : (Brush)FindResource("Muted");
+        ChatChoice.Content = (vm.ApiMode ? "     " : "✓   ") + title;
+        ApiChoice.Content = (vm.ApiMode ? "✓   " : "     ") + "OpenAI API";
+        AccountLabel.Text = vm.Account ?? "ChatGPT";
+        PlanLabel.Text = signedIn ? title : vm.ConnectionHint;
+        Login.Content = signedIn ? "Sign out of ChatGPT" : "Sign in with ChatGPT";
+        Provider.ToolTip = vm.ApiMode ? "OpenAI API" : PlanLabel.Text;
+        SubscriptionBar.Visibility = Visible(!vm.ApiMode);
+        ModelButton.IsEnabled = vm.Models.Count > 0;
+        ModelLabel.Text = vm.Model?.Name ?? "Default";
+        EffortButton.Visibility = Visible(vm.Model?.Efforts.Length > 0);
+        EffortLabel.Text = EffortName(vm.Effort);
+        LimitsButton.IsEnabled = signedIn && !vm.Loading;
+        LimitsLabel.Text = vm.Loading ? "Limits …" : vm.Limits.Count == 0 ? "Limits —"
+            : string.Join("\n", vm.Limits.Select(FormatLimit));
+        LimitsButton.ToolTip = vm.LimitsHint + string.Concat(vm.Limits.Select(w =>
+            "\n" + FormatLimit(w) + (w.Reset is { } time ? $" · resets {time.ToLocalTime():dd MMM HH:mm}" : "")));
         ArrangeHeader();
-        ModelButton.IsEnabled = _operation is null && _models.Count > 0;
-        LimitsButton.IsEnabled = _codex.Account is not null && _metadata is null && _operation is null;
-        string? account = _subscription ? _codex.Account : null;
-        if (_account == account && _subscription == _showingSubscription)
-        {
-            return;
-        }
-
-        _showingSubscription = _subscription;
-        _account = account;
-        _metadata?.Cancel();
-        _metadata = null;
-        _models.Clear();
-        SelectModel(null);
-        ModelButton.IsEnabled = false;
-        ModelLabel.Text = "Default";
-        LimitsLabel.Text = "Limits —";
-        LimitsButton.ToolTip = "Sign in to see remaining Codex limits";
-        if (account is not null && !_closing)
-        {
-            RefreshSubscription();
-        }
     }
 
-    private void OpenModels(object sender, RoutedEventArgs e)
+    private void BindSubscriptionMenus(ConversationViewModel conversation)
+    {
+        conversation.ProvidersRequested += () => ProviderMenu.IsOpen = true;
+        conversation.ModelsRequested += OpenModels;
+        conversation.EffortsRequested += OpenEfforts;
+        conversation.CloseMenuRequested += () => ProviderMenu.IsOpen = false;
+        conversation.ConfirmSwitch += () => MessageBox.Show(this,
+            "Switching providers clears this conversation and attachments. Continue?", "New chat",
+            MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        conversation.ConfirmLogout += () => MessageBox.Show(this,
+            "Sign out of ChatGPT in both SealBot and SimpleAgent CLI?", "Sign out",
+            MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+    }
+    private void OpenModels()
     {
         ModelItems.Children.Clear();
-        foreach (var model in _models)
+        foreach (var model in _conversation.Models)
         {
             var button = new Button
             {
-                Content = (model == _model ? "✓  " : "") + model.Name,
+                Content = (model == _conversation.Model ? "✓  " : "") + model.Name,
                 ToolTip = model.Default ? "Default · " + model.Id : model.Id
             };
             button.Click += (_, _) =>
             {
                 ModelsMenu.IsOpen = false;
-                SelectModel(model);
-                SaveSelection();
+                _conversation.ChooseModel(model);
             };
             ModelItems.Children.Add(button);
         }
 
         ModelsMenu.IsOpen = true;
-    }
-
-    private void SelectModel(ChatModel? model)
-    {
-        _model = model;
-        ModelLabel.Text = model?.Name ?? "Default";
-        _effort = model is null ? null : _preferences.Resolve(model.Id, model.Efforts, model.DefaultEffort);
-        EffortButton.Visibility = Visible(model?.Efforts.Length > 0);
-        EffortLabel.Text = EffortName(_effort);
     }
 
     private static string EffortName(string? level) => level switch
@@ -82,9 +87,9 @@ internal partial class MainWindow
         _ => char.ToUpperInvariant(level[0]) + level[1..]
     };
 
-    private void OpenEfforts(object sender, RoutedEventArgs e)
+    private void OpenEfforts()
     {
-        if (_model is not { } model || _operation is not null)
+        if (_conversation.Model is not { } model || !_conversation.Idle)
         {
             return;
         }
@@ -94,130 +99,18 @@ internal partial class MainWindow
         {
             var button = new Button
             {
-                Content = (level == _effort ? "✓  " : "") + EffortName(level)
+                Content = (level == _conversation.Effort ? "✓  " : "") + EffortName(level)
                     + (level == model.DefaultEffort ? " · Default" : "")
             };
             button.Click += (_, _) =>
             {
                 EffortMenu.IsOpen = false;
-                _effort = level;
-                EffortLabel.Text = EffortName(level);
-                SaveSelection();
+                _conversation.ChooseModel(model, level);
             };
             EffortItems.Children.Add(button);
         }
 
         EffortMenu.IsOpen = true;
-    }
-
-    private void SaveSelection()
-    {
-        if (_model is null)
-        {
-            return;
-        }
-
-        try
-        {
-            _preferences.Save(_preferencesPath, _model.Id, _effort);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            MessageBox.Show(this, "Model selection could only be saved for this session.", "SealBot");
-        }
-    }
-
-    private async Task<string> SendSubscriptionAsync(string text, CancellationToken token)
-    {
-        if (_codex.Account is null)
-        {
-            await _codex.LoginAsync(token);
-            UpdateSubscriptionBar();
-        }
-
-        if (_model is null)
-        {
-            await _loading.WaitAsync(token);
-        }
-
-        return await _codex.SendAsync(text, token, _model?.Id, _effort);
-    }
-
-    private void RefreshLimits(object sender, RoutedEventArgs e) => RefreshSubscription();
-
-    private void RefreshSubscription() => _loading = LoadSubscriptionAsync();
-
-    private async Task LoadSubscriptionAsync()
-    {
-        if (!_subscription || _closing || _codex.Account is null)
-        {
-            return;
-        }
-
-        _metadata?.Cancel();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(METADATA_SECONDS));
-        _metadata = timeout;
-        LimitsButton.IsEnabled = false;
-        LimitsLabel.Text = "Limits …";
-        try
-        {
-            // Use a separate connection so the current chat keeps receiving its notifications.
-            using var client = new CodexChat();
-            await client.CheckAccountAsync(timeout.Token);
-            if (client.Account != _account || _metadata != timeout)
-            {
-                throw new InvalidOperationException("Check ChatGPT sign-in.");
-            }
-
-            if (_models.Count == 0)
-            {
-                try
-                {
-                    var models = await client.ModelsAsync(timeout.Token);
-                    if (_metadata != timeout)
-                    {
-                        return;
-                    }
-
-                    _models = models;
-                    SelectModel(models.FirstOrDefault(m => m.Id == _preferences.Selected)
-                        ?? models.FirstOrDefault(m => m.Default) ?? models.FirstOrDefault());
-                    ModelButton.ToolTip = "Choose a model for the next message";
-                    ModelButton.IsEnabled = _operation is null && models.Count > 0;
-                }
-                catch (InvalidOperationException ex)
-                {
-                    ModelButton.ToolTip = ex.Message;
-                }
-            }
-
-            var windows = await client.LimitsAsync(timeout.Token);
-            if (_metadata != timeout)
-            {
-                return;
-            }
-
-            LimitsLabel.Text = windows.Count == 0 ? "Limits —" : string.Join("\n", windows.Select(FormatLimit));
-            LimitsButton.ToolTip = "Codex remaining · Click to refresh\n" + (windows.Count == 0
-                ? "No limits reported" : string.Join("\n", windows.Select(w => FormatLimit(w)
-                    + (w.Reset is { } time ? $" · resets {time.ToLocalTime():dd MMM HH:mm}" : ""))));
-        }
-        catch (Exception ex)
-        {
-            if (_metadata == timeout)
-            {
-                LimitsLabel.Text = "Limits —";
-                LimitsButton.ToolTip = "Click to retry · " + ex.Message;
-            }
-        }
-        finally
-        {
-            if (_metadata == timeout)
-            {
-                _metadata = null;
-                LimitsButton.IsEnabled = _operation is null;
-            }
-        }
     }
 
     private static string FormatLimit(ChatLimit window)
@@ -234,17 +127,7 @@ internal partial class MainWindow
 
     private const int WEEK = 10080;
     private const int HOUR = 60;
-    private const int METADATA_SECONDS = 20;
+    private const int FULL_HEADER_WIDTH = 900;
     private const int CHAT_HEADER_WIDTH = 1160;
     private const int BRAND_WIDTH = 875;
-    private static readonly string _preferencesPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SealBot", "models.json");
-    private readonly ModelPreferences _preferences = ModelPreferences.Load(_preferencesPath);
-    private Task _loading = Task.CompletedTask;
-    private string? _effort;
-    private CancellationTokenSource? _metadata;
-    private string? _account;
-    private bool _showingSubscription;
-    private List<ChatModel> _models = [];
-    private ChatModel? _model;
 }

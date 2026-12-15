@@ -1,0 +1,201 @@
+using Microsoft.Extensions.Configuration.Memory;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using SimpleAgent.Hosting;
+using SimpleAgent.Models.Runs;
+using SimpleAgent.OpenAI;
+using Xunit;
+using static SimpleAgent.Tests.ResponseFrames;
+
+namespace SimpleAgent.Tests;
+
+[Trait("Category", "Integration")]
+public sealed class MemoryTests : IDisposable
+{
+    [Fact]
+    public void NotesSurviveReopeningAndStayWithinTheirProfile()
+    {
+        var work = Store("work");
+        long id = work.Add("fact", "Berlin office closes at six");
+        work.Add("episode", "Berlin train arrived early");
+        var home = Store("home");
+        Assert.Empty(home.Recall("Berlin"));
+        Assert.False(home.Forget(id));
+        Assert.False(home.Edit(id, "changed"));
+        Assert.Single(Store("work").List("OFFICE"));
+        Assert.Empty(work.List("%"));
+        Assert.True(Store("work").Forget(id));
+        Assert.Contains("train", Assert.Single(work.Recall("Berlin")));
+        Assert.Empty(work.Recall("unrelated"));
+        Assert.Throws<ArgumentException>(() => work.Add("fact", new string('x', 513)));
+        Assert.Throws<ArgumentException>(() => work.Add("system", "unexpected"));
+    }
+
+    [Fact]
+    public async Task OfflineCommandsRequireNoApiKeyAndRecallIsExplicitAsync()
+    {
+        var settings = new MemoryConfigurationSource
+        {
+            InitialData = new Dictionary<string, string?> { ["SimpleAgent:MemoryProfile"] = "desktop" }
+        };
+        var add = Command.Parse(["memory", "work", "add", "fact", "Alpha is red"]);
+        using var host = Composition.Build(add, settings);
+        await host.StartAsync();
+        Assert.Equal("work", host.Services.GetRequiredService<IOptions<MemoryOptions>>().Value.MemoryProfile);
+        Assert.Null(host.Services.GetService<ITaskSession>());
+        var store = Store("work");
+        Assert.Contains("Saved", Assert.Single(add.Memory!.Run(store)));
+        Assert.Contains("Alpha", Assert.Single(Command.Parse(["memory", "work", "search", "red"]).Memory!.Run(store)));
+        var edit = Command.Parse(["memory", "work", "edit", "1", "Alpha is green"]);
+        Assert.Equal("Note updated.", Assert.Single(edit.Memory!.Run(store)));
+        Assert.Equal("Alpha is green", Assert.Single(store.Notes()).Text);
+        Assert.Throws<ArgumentException>(() => Command.Parse(["memory", "work", "edit", "-1", "invalid"]));
+        await host.StopAsync();
+        foreach (var args in new[] { new[] { "demo" }, ["ask", "Hello"], ["eval", "gaia", "--dataset", "sample.jsonl"] })
+        {
+            using var other = Composition.Build(Command.Parse(args), settings);
+            Assert.Null(other.Services.GetRequiredService<IOptions<MemoryOptions>>().Value.MemoryProfile);
+        }
+        Assert.Equal("work", Command.Parse(["ask", "--memory", "work", "Hello"]).MemoryProfile);
+    }
+
+    [Fact]
+    public async Task NotesRemainUserDataAndDoNotModifyPermissionsAsync()
+    {
+        var store = Store("work");
+        for (int i = 0; i < 6; i++)
+        {
+            store.Add("episode", $"Alpha item {i}");
+        }
+        store.Add("fact", "Alpha private text");
+        Assert.Equal(4, store.Recall("Alpha").Count);
+        var handler = new ScriptedHandler(Complete("done", Message("Answer")));
+        using var http = new HttpClient(handler);
+        var settings = Options.Create(new OpenAiOptions { ApiKey = "fixture" });
+        var trace = new DiagnosticEvents();
+        using var provider = ResponsesClient.CreateProvider(http, settings, trace);
+        var client = new ResponsesClient(provider, settings, trace, TimeProvider.System, store);
+        await client.SendAsync(new AgentTask("Alpha question", false, null), null, default);
+        var request = Assert.Single(handler.Requests);
+        Assert.Contains("Alpha private text", request.GetProperty("input").GetString());
+        Assert.DoesNotContain("Alpha private text", request.GetProperty("instructions").GetString());
+        Assert.DoesNotContain("web_search", request.GetProperty("tools").GetRawText());
+    }
+
+    [Fact]
+    public void EditingIsProfileScopedAndKeepsTheOriginalIdentifier()
+    {
+        var store = Store("work");
+        var id = store.Add("episode", "Old meeting time");
+        var edit = Command.Parse(["memory", "work", "edit", id.ToString(), "New meeting time"]);
+        Assert.Contains("updated", Assert.Single(edit.Memory!.Run(store)));
+        Assert.Equal(new MemoryNote(id, "episode", "New meeting time"), Assert.Single(store.Notes()));
+        Assert.Throws<ArgumentException>(() => store.Edit(id, " "));
+        Assert.Throws<ArgumentException>(() => store.Edit(id, new string('a', 513)));
+        Assert.Throws<ArgumentException>(() => store.SelectProfile("../escape"));
+        store.SelectProfile("Work");
+        Assert.False(store.Edit(id, "Wrong profile"));
+        Assert.Empty(store.Notes());
+        store.SelectProfile(null);
+        Assert.Empty(store.Recall("meeting"));
+        Assert.Throws<InvalidOperationException>(() => store.Add("fact", "Disabled"));
+    }
+
+    [Theory]
+    [InlineData("https://example.net/v1/", "model", "0.5")]
+    [InlineData("http://localhost:9000/v1", "model", "0.5")]
+    [InlineData("http://localhost:9000/v1/", null, "0.5")]
+    [InlineData("http://localhost:9000/v1/", "model", "0")]
+    [InlineData("http://user:pass@localhost:9000/v1/", "model", "0.6")]
+    [InlineData(null, "model", "0.65")]
+    public async Task RejectsInvalidEmbeddingSettingsAtStartupAsync(string? endpoint, string? model, string threshold)
+    {
+        using var host = Composition.Build(Command.Parse(["memory", "work", "list"]),
+            new MemoryConfigurationSource
+            {
+                InitialData = new Dictionary<string, string?>
+                {
+                    ["SimpleAgent:MemoryEmbeddingEndpoint"] = endpoint,
+                    ["SimpleAgent:MemoryEmbeddingModel"] = model,
+                    ["SimpleAgent:MemoryMinSimilarity"] = threshold
+                }
+            });
+        await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+    }
+
+    [Fact]
+    public async Task DesktopAndResearchShareTheSameOptionalGeneratorWithoutReadingNotesAsync()
+    {
+        using var host = Composition.Build(Command.Parse(["memory", "work", "list"]),
+            new MemoryConfigurationSource
+            {
+                InitialData = new Dictionary<string, string?>
+                {
+                    ["SimpleAgent:MemoryEmbeddingEndpoint"] = "http://localhost:9000/v1/",
+                    ["SimpleAgent:MemoryEmbeddingModel"] = "fixture"
+                }
+            });
+        await host.StartAsync();
+        var workspace = host.Services.GetRequiredService<IMemoryWorkspace>();
+        Assert.Same(workspace, host.Services.GetRequiredService<IMemoryStore>());
+        Assert.True(workspace.SemanticEnabled);
+        workspace.SelectProfile(null);
+        Assert.Empty(await workspace.RecallAsync("railway", default));
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public async Task HybridRecallCachesNotesAndInvalidatesEditsAndDeletionsAsync()
+    {
+        var handler = new EmbeddingTransport();
+        using var http = new HttpClient(handler);
+        var endpoint = new Uri("http://localhost:11434/v1/");
+        using var generator = LocalEmbeddings.Create(http, endpoint, "fixture");
+        var options = Options.Create(new MemoryOptions
+        {
+            Root = _root.FullName, MemoryProfile = "work", MemoryEmbeddingEndpoint = endpoint,
+            MemoryEmbeddingModel = "fixture"
+        });
+        MemoryStore Open() => new(options, new SemanticIndex(options, generator));
+        var store = Open();
+        Store("other").Add("fact", "Never share this");
+        var id = store.Add("fact", "Take the train");
+        store.Add("episode", "Cooking");
+        Assert.Contains("train", Assert.Single(await store.RecallAsync("railway", default)));
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.DoesNotContain("Never share this", handler.Requests.SelectMany(values => values));
+        Assert.Contains("train", Assert.Single(await Open().RecallAsync("railway", default)));
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.True(store.Edit(id, "Bake bread"));
+        Assert.Empty(await store.RecallAsync("railway", default));
+        Assert.Equal(["Bake bread"], handler.Requests[^1]);
+        Assert.True(store.Forget(id));
+        Assert.Equal(1L, MemoryDatabase.Execute(options.Value, "work", command =>
+        {
+            command.CommandText = "SELECT COUNT(*) FROM note_embeddings";
+            return (long)command.ExecuteScalar()!;
+        }));
+        handler.Offline = true;
+        Assert.Single(await store.RecallAsync("Cooking", default));
+        int calls = handler.Requests.Count;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            store.RecallAsync("Cooking", new CancellationToken(true)));
+        store.SelectProfile(null);
+        Assert.Empty(await store.RecallAsync("Cooking", default));
+        Assert.Equal(calls, handler.Requests.Count);
+    }
+
+    [Fact]
+    public void DisabledRecallNeverCreatesADatabase()
+    {
+        Assert.Empty(Store(null).Recall("hello"));
+        Assert.Empty(_root.EnumerateFiles());
+    }
+
+    public void Dispose() => _root.Delete(true);
+
+    private MemoryStore Store(string? name) =>
+        new(Options.Create(new MemoryOptions { Root = _root.FullName, MemoryProfile = name }));
+
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory();
+}

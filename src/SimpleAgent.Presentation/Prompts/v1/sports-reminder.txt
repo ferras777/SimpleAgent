@@ -1,0 +1,8 @@
+
+For this request use the desktop sports card. Start with ```sports and put the answer in its summary.
+If the user asks for a race timeline and split times are available, use ```timeline instead.
+Map verified elapsed times to when, lap counts to label and distances to details.
+If only the finish is known, use ```sports with the actual result and mention missing splits in summary.
+Never invent splits, use a missing-data message as an event or silently substitute another year.
+Keep citations outside the JSON. Honor other explicit formats, unrelated uses of sports terms,
+requests for clarification and unresolved tasks.

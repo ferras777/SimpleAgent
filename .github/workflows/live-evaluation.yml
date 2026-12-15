@@ -1,0 +1,64 @@
+name: Live model evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: OpenAI model ID
+        required: true
+        default: gpt-5.4-mini
+        type: string
+      tasks:
+        description: Number of tasks
+        default: '2'
+        type: choice
+        options: ['2', '10', '30']
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Prepare labeled examples and scorer
+        run: |
+          dotnet build src/SimpleAgent -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m pip install numpy
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -I src/SimpleAgent/Evaluation/gaia_bridge.py prepare
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -I build/evaluation.py stage obj/live
+      - name: Run bounded evaluation
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SimpleAgent__Model: ${{ inputs.model }}
+          SimpleAgent__MaxTurns: '8'
+          SimpleAgent__MaxTokens: '60000'
+          TASKS: ${{ inputs.tasks }}
+        run: |
+          if (!$env:OPENAI_API_KEY) { throw 'Set OPENAI_API_KEY before dispatch.' }
+          if ($env:TASKS -notin '2','10','30') { throw 'Invalid batch size.' }
+          $limit = 8 * [int]$env:TASKS
+          dotnet run --project src/SimpleAgent -c Release --no-build -- eval gaia --no-web --plain `
+            --dataset obj/live/metadata.jsonl --limit $env:TASKS --max-requests $limit `
+            --report obj/live/metrics.jsonl --output obj/live/answers.jsonl *> obj/live/console.txt
+          if ($LASTEXITCODE) { throw 'Live evaluation failed. Check the credentials and model.' }
+      - name: Publish aggregate metrics
+        run: |
+          python -I build/evaluation.py compare obj/live/metrics.jsonl >> $env:GITHUB_STEP_SUMMARY

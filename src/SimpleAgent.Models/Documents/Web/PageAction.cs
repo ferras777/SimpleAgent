@@ -20,6 +20,16 @@ public sealed class PageAction
         Value = value;
     }
 
+    /// <summary>Rejects oversized requests before parsing or dispatching individual actions.</summary>
+    /// <param name="count">Number of actions in the requested batch.</param>
+    public static void ValidateBatchSize(int count)
+    {
+        if (count < 0 || count > LIMIT)
+        {
+            throw new FormatException($"Choose at most {LIMIT} actions on a page.");
+        }
+    }
+
     /// <summary>Gets the interaction kind.</summary>
     public string Kind { get; }
     /// <summary>Gets the control name.</summary>

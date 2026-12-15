@@ -1,0 +1,129 @@
+# Build, test and extend SimpleAgent
+
+[README](../Readme.md) · [Getting started](getting-started.md) · [CLI reference](cli-reference.md)
+
+## Build and verification
+
+In Visual Studio 2026 with the .NET 10 SDK installed, open `SimpleAgent.slnx`, let the initial NuGet restore finish, then choose **Build → Rebuild Solution**. This restores the compiler API for the repository analyzer along with the application dependencies. For a fresh checkout built with `devenv.com /Rebuild`, run `dotnet restore SimpleAgent.slnx` first. Visual Studio's MSBuild also supports restore and rebuild together with `MSBuild.exe SimpleAgent.slnx -restore -t:Rebuild -p:Configuration=Release`. [NuGet package restore](https://learn.microsoft.com/en-us/nuget/consume-packages/package-restore)
+
+```sh
+dotnet build SimpleAgent.slnx -c Release
+dotnet test SimpleAgent.slnx -c Release --no-build
+pwsh -NoProfile -File build/verify-rules.ps1
+dotnet publish src/SimpleAgent -c Release -o ./bin/publish
+dotnet ./bin/publish/SimpleAgent.dll demo
+```
+
+In a Visual Studio Developer PowerShell, run `./build/verify-rules.ps1 -MSBuildPath (Get-Command MSBuild.exe).Source` to exercise the same compiler checks with Visual Studio's MSBuild.
+
+The published application is framework-dependent and runs with the .NET 10 runtime. The test suite uses an in-memory HTTP transport. It covers streamed responses, continuation IDs, multiple function calls, tool recovery, cancellation, limits, attachment validation, arithmetic, API failures and the offline replay.
+
+### Test coverage
+
+Install the Chromium headless shell as shown in the [interactive page example](examples/web.md#select-a-sunday-timetable-or-open-a-yearly-sales-workbook), then run the offline suite with the same Coverlet settings used for the release. The test runner prints the path to a separate Cobertura XML report for each suite.
+
+```sh
+dotnet test SimpleAgent.slnx -c Release --settings tests/coverage.runsettings --results-directory ./obj/coverage
+```
+
+| Runtime code | Tests passed | Lines covered | Branches covered |
+| --- | ---: | ---: | ---: |
+| v0.1.3 baseline | 21 | 298 / 391 (76.2%) | 192 / 260 (73.8%) |
+| v0.2.0 | 56 | 564 / 578 (97.6%) | 285 / 303 (94.1%) |
+| v0.4.0 | 85 | 902 / 976 (92.4%) | 592 / 666 (88.9%) |
+| v0.6.0 | 101 | 1,079 / 1,165 (92.6%) | 787 / 892 (88.2%) |
+| v0.8.0 | 115 | 1,241 / 1,334 (93.0%) | 906 / 1,024 (88.5%) |
+| v0.9.0 | 128 | 1,380 / 1,485 (92.9%) | 996 / 1,131 (88.1%) |
+| v0.10.0 | 166 | 1,584 / 1,706 (92.8%) | 1,198 / 1,353 (88.5%) |
+| v0.11.0 | 183 | 1,727 / 1,851 (93.3%) | 1,399 / 1,591 (87.9%) |
+| v0.12.0 | 194 | 1,872 / 2,001 (93.6%) | 1,590 / 1,817 (87.5%) |
+| v0.13.0 | 199 | 2,032 / 2,173 (93.5%) | 1,705 / 1,954 (87.3%) |
+| v0.14.0 | 205 | 2,267 / 2,435 (93.1%) | 1,837 / 2,113 (86.9%) |
+| v0.14.2 | 214 | 2,357 / 2,527 (93.3%) | 1,827 / 2,095 (87.2%) |
+| v0.15.0 | 219 | 2,487 / 2,661 (93.5%) | 1,883 / 2,159 (87.2%) |
+| v0.16.0 | 229 | 2,646 / 2,843 (93.1%) | 2,056 / 2,371 (86.7%) |
+| v0.17.0 | 232 | 2,665 / 2,862 (93.1%) | 2,067 / 2,381 (86.8%) |
+| v0.19.0 | 239 | 2,783 / 2,980 (93.4%) | 2,105 / 2,421 (86.9%) |
+| v0.20.0 | 240 | 2,795 / 2,992 (93.4%) | 2,112 / 2,429 (86.9%) |
+| v0.21.0 | 246 | 2,906 / 3,103 (93.7%) | 2,176 / 2,495 (87.2%) |
+| v0.22.0 | 254 | 3,021 / 3,222 (93.8%) | 2,264 / 2,585 (87.6%) |
+| v0.23.0 | 264 | 3,158 / 3,371 (93.7%) | 2,349 / 2,686 (87.5%) |
+| v0.24.0 | 284 | 3,335 / 3,550 (93.9%) | 2,455 / 2,798 (87.7%) |
+| v0.25.0 | 299 | 3,462 / 3,678 (94.1%) | 2,574 / 2,926 (88.0%) |
+| v0.26.0 | 313 | 3,551 / 3,771 (94.2%) | 2,620 / 2,974 (88.1%) |
+| v0.27.0 | 334 | 3,638 / 3,859 (94.3%) | 2,662 / 3,020 (88.1%) |
+| v0.28.0 | 343 | 3,728 / 3,945 (94.5%) | 2,726 / 3,080 (88.5%) |
+| v0.29.0 | 354 | 3,923 / 4,145 (94.6%) | 2,830 / 3,193 (88.6%) |
+| v0.30.0 | 365 | 4,020 / 4,247 (94.7%) | 2,899 / 3,275 (88.5%) |
+| v0.31.0 | 374 | 4,135 / 4,363 (94.8%) | 3,027 / 3,407 (88.8%) |
+| v0.46.9 CLI and shared runtime | 452 | 4,808 / 5,036 (95.5%) | 3,338 / 3,746 (89.1%) |
+| v0.47.0 CLI and shared runtime | 509 | 4,934 / 5,155 (95.7%) | 3,318 / 3,760 (88.2%) |
+
+The desktop suite runs separately. In v0.47.0 all 147 desktop tests passed, covering 73.8% of lines and 76.0% of branches in the SealBot assembly.
+
+| v0.4.0 layer | Lines | Branches |
+| --- | ---: | ---: |
+| Models | 98.7% | 91.0% |
+| Logic | 100% | 100% |
+| OpenAI adapter | 99.1% | 98.0% |
+| Console host | 83.7% | 82.1% |
+
+The measurement covers the shipped .NET runtime assemblies. The Python GAIA bridge was checked separately with JSONL and Parquet inputs. The contracts assembly contains only interfaces. The build-time Roslyn analyzer is exercised separately by `build/verify-rules.ps1`. The offline suite checks inter-layer dependencies, invalid model turns, tool result correlation, exact decimal arithmetic, duplicate citations, missing usage, per-turn deadlines, cancellation, interactive replay and CLI setup errors. Remaining gaps include process-level cancellation handling and replay error cleanup.
+
+Two live smoke tasks were verified for v0.1.0 using `gpt-5.4-mini`.
+
+| Task | Observed tool path | Answer | Model turns | Reported tokens |
+| --- | --- | --- | ---: | ---: |
+| Compare East and North in the sample CSV | File reader → calculator | 6 | 3 | 706 |
+| Look up the names of Mars’s moons | One hosted web search | Phobos and Deimos, with a NASA citation | 1 | 8,873 |
+
+### Architecture
+
+Research and planning share an `IChatClient` pipeline. The [provider substitution test](../tests/SimpleAgent.Tests/OpenAI/ResearchProviderTests.cs) shows how to replace the provider.
+
+The CLI and SealBot use the same agent through [shared host registration](../src/SimpleAgent.Hosting/Hosting/Composition.cs).
+Each task gets a fresh `HarnessAgent` session, document catalog, operation limits and evidence history.
+The harness runs tools sequentially and can resume the same session after a failed search or an unverified answer.
+The [framework guide](agent-framework.md) explains how the harness and the task budget interact.
+[Architecture and extension guide](architecture.md) covers the request path, service lifetimes and offline checks.
+
+| Project | Responsibility |
+| --- | --- |
+| `SimpleAgent.Models` | Task snapshots, tool permissions, validated results, document values and usage totals |
+| `SimpleAgent.Abstractions` | Contracts for model requests, agent runs, observers, tools and document readers |
+| `SimpleAgent.Logic` | HarnessAgent configuration, session recovery, turn budgets, tool permissions and completion rules |
+| `SimpleAgent.Presentation` | Versioned instructions for chat, terminal and evaluation responses |
+| `SimpleAgent.OpenAI` | Request mapping, function schemas, HTTP, SSE decoding and transcription |
+| `SimpleAgent.Tools` | Local function dispatch, argument validation and tool handlers |
+| `SimpleAgent.Documents` | Format selection, bounded decoding, local OCR and worksheet SQL |
+| `SimpleAgent.Web` | HTTP document retrieval, static and interactive pages, archives and Wikidata |
+| `SimpleAgent.Mcp` | External connections, discovery, aliases and tool calls |
+| `SimpleAgent.Hosting` | Common service registration, options and transport lifetime |
+| `SimpleAgent` | Terminal, demo, replay, file output and GAIA batches |
+| `SealBot` | Desktop conversation, native answer cards, theme and activity display |
+| `SealBot.Performance` | Development-only [offline performance audit](sealbot-performance.md) for the WPF transcript |
+| `ResearchMcp`, `ResearchMcp.Http` | Independent stdio and HTTP example servers |
+
+Domain files are grouped under `Runs`, `Turns`, `Tools`, `Tables` and `Documents`. Each type enforces the rules it owns at construction.
+
+- A model turn contains a visible answer or pending calls with unique IDs. `ResponseId` and `ToolCallId` are distinct types.
+- A continuation requires exactly one output per original call. A recoverable tool error counts as an output. The runner stops at the turn limit before executing calls whose outputs it could never submit.
+- A calculator success carries the decimal result and the equation produced by that same operation. The terminal reads the actual execution history when it displays calculator usage.
+- The attachment factory checks the original byte count, strict UTF-8 decoding and embedded NULs. Both the model and the local tool use the same immutable snapshot.
+- A model turn sees the document handles available when it starts. A download becomes readable on the next turn. Once downloads are present, PDF and table reads require an explicit handle such as `local` or `web1`.
+- The final answer and the completed tool turns form one history. The result derives its turn count, citations, ordered local executions and token total from that history. Missing usage on any turn makes the total unknown.
+
+The Generic Host binds both `RunOptions` and `OpenAiOptions` from the existing environment keys in `Hosting/Composition.cs` and validates them on startup. The run loop receives only its turn budget. The OpenAI adapter receives its credentials, model ID and deadline.
+
+Shared MSBuild imports enable XML documentation and attach error-level Roslyn checks. The documentation checks cover handwritten types of every visibility and public methods, including those on internal types. They check summaries or inherited contracts, parameter names, indentation, line length and multiline XML tag layout. Test projects opt out of documentation after MSBuild evaluates `IsTestProject`.
+
+The analyzer bootstraps itself so its own source receives the checks. [The verification script](../build/verify-rules.ps1) compiles temporary ordinary and test projects with the repository's MSBuild imports. It checks both accepted code and expected diagnostics.
+
+| Rule | What the build checks |
+| --- | --- |
+| SAG001–003 | Summaries and parameter descriptions reject standalone placeholders such as `TODO`, `FIXME` and `TBD`. A type using `<inheritdoc/>` must still document its primary constructor parameters. Overrides and interface methods can inherit the method contract. |
+| SAG004 | Raw configuration belongs in `Hosting/Composition.cs`. The project sets `AgentCompositionType` to the fully qualified name of its composition type. The CLI declares `SimpleAgent.Hosting.Composition` and the shared host declares `SimpleAgent.Hosting.AgentHost`. |
+| SAG005 | Require guarded, non-optional loggers. Explicit null arguments fail for both method and constructor calls. Manual construction uses a logger from `GetRequiredService` in application code and an explicit test logger in tests. |
+| SAG006, SAG008 | Keep fields and constants after methods and constructors. Declare one type per file. Private fields use `_camelCase` and constants use `UPPER_SNAKE_CASE` under the naming rules. |
+| SAG007 | Name behavioral numbers and characters, including values returned directly or used in patterns. Named local values such as `var timeout = TimeSpan.FromSeconds(37)` are allowed. Test data is exempt. |
+| SAG009 | Register and resolve services by interface. The check covers generic service types and explicit `typeof` arguments, including `ServiceDescriptor` factories and constructors. |

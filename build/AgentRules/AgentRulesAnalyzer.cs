@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace SimpleAgent.Build;
 
@@ -12,7 +13,7 @@ public sealed class AgentRulesAnalyzer : DiagnosticAnalyzer
 {
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-        [Summary, Parameters, Layout, Configuration, Logger, MemberOrder, NamedLiteral];
+        [Summary, Parameters, Layout, Configuration, Logger, MemberOrder, NamedLiteral, SingleType, InterfaceService];
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -30,12 +31,41 @@ public sealed class AgentRulesAnalyzer : DiagnosticAnalyzer
                 start.RegisterSyntaxNodeAction(CheckLiteral, SyntaxKind.NumericLiteralExpression,
                     SyntaxKind.CharacterLiteralExpression);
                 start.RegisterSyntaxNodeAction(CheckSettingKey, SyntaxKind.ElementAccessExpression);
+                start.RegisterOperationAction(CheckSectionName, OperationKind.Invocation);
             }
 
+            start.RegisterSyntaxTreeAction(CheckTypeCount);
             start.RegisterSyntaxNodeAction(CheckOrder, SyntaxKind.ClassDeclaration, SyntaxKind.StructDeclaration,
                 SyntaxKind.RecordDeclaration, SyntaxKind.RecordStructDeclaration, SyntaxKind.InterfaceDeclaration);
             DependencyRules.Register(start, tests);
         });
+    }
+
+    private static void CheckTypeCount(SyntaxTreeAnalysisContext context)
+    {
+        bool declared = false;
+        var root = context.Tree.GetRoot(context.CancellationToken);
+        foreach (var node in root.DescendantNodes(n => n is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax
+            or TypeDeclarationSyntax))
+        {
+            var name = node switch
+            {
+                BaseTypeDeclarationSyntax type => type.Identifier,
+                DelegateDeclarationSyntax callback => callback.Identifier,
+                _ => default
+            };
+            if (name.IsKind(SyntaxKind.None))
+            {
+                continue;
+            }
+
+            if (declared)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(SingleType, name.GetLocation(), name.ValueText));
+            }
+
+            declared = true;
+        }
     }
 
     private static void CheckOrder(SyntaxNodeAnalysisContext context)
@@ -62,12 +92,65 @@ public sealed class AgentRulesAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        // Focus on literals used in behavior. Named initializers, patterns and attributes express context.
-        if (literal.Parent is BinaryExpressionSyntax or ArgumentSyntax or CastExpressionSyntax
-            && !literal.Ancestors().TakeWhile(n => n is not MemberDeclarationSyntax)
-                .Any(n => n is EqualsValueClauseSyntax or AttributeSyntax))
+        // A named field can define a limit. A comparison still needs a named limit, even in a local initializer.
+        SyntaxNode? parent = literal.Parent;
+        while (parent is ParenthesizedExpressionSyntax || parent is PrefixUnaryExpressionSyntax prefix
+            && prefix.Kind() is SyntaxKind.UnaryMinusExpression or SyntaxKind.UnaryPlusExpression)
         {
-            context.ReportDiagnostic(Diagnostic.Create(NamedLiteral, literal.GetLocation()));
+            parent = parent.Parent;
+        }
+
+        bool limit = parent is RelationalPatternSyntax or ConstantPatternSyntax or CaseSwitchLabelSyntax;
+        if (!limit && parent is not (BinaryExpressionSyntax or ArgumentSyntax or CastExpressionSyntax
+            or ReturnStatementSyntax or ArrowExpressionClauseSyntax or SwitchExpressionArmSyntax
+            or ConditionalExpressionSyntax or YieldStatementSyntax or LambdaExpressionSyntax))
+        {
+            return;
+        }
+
+        foreach (var ancestor in literal.Ancestors())
+        {
+            limit |= ancestor is BinaryExpressionSyntax comparison && IsComparison(comparison.Kind());
+            if (ancestor is AttributeSyntax or FieldDeclarationSyntax or ParameterSyntax
+                || ancestor is EqualsValueClauseSyntax && !limit)
+            {
+                return;
+            }
+
+            if (ancestor is MemberDeclarationSyntax or AnonymousFunctionExpressionSyntax)
+            {
+                break;
+            }
+        }
+
+        context.ReportDiagnostic(Diagnostic.Create(NamedLiteral, literal.GetLocation()));
+    }
+
+    private static bool IsComparison(SyntaxKind kind) => kind is SyntaxKind.LessThanExpression
+        or SyntaxKind.LessThanOrEqualExpression or SyntaxKind.GreaterThanExpression
+        or SyntaxKind.GreaterThanOrEqualExpression or SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression;
+
+    private static void CheckSectionName(OperationAnalysisContext context)
+    {
+        var call = (IInvocationOperation)context.Operation;
+        var method = call.TargetMethod;
+        if (method.Name is not ("GetSection" or "GetRequiredSection" or "BindConfiguration"))
+        {
+            return;
+        }
+
+        if (method.ContainingNamespace.ToDisplayString() is not ("Microsoft.Extensions.Configuration"
+            or "Microsoft.Extensions.DependencyInjection"))
+        {
+            return;
+        }
+
+        foreach (var argument in call.Arguments)
+        {
+            if (argument.Value is ILiteralOperation { ConstantValue.Value: string } literal)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(NamedLiteral, literal.Syntax.GetLocation()));
+            }
         }
     }
 
@@ -85,6 +168,10 @@ public sealed class AgentRulesAnalyzer : DiagnosticAnalyzer
     private static DiagnosticDescriptor Rule(string id, string title, string message) =>
         new(id, title, message, "Repository", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    internal static readonly DiagnosticDescriptor InterfaceService = Rule("SAG009", "Use an interface for services",
+        "Register and resolve an interface instead of '{0}'");
+    internal static readonly DiagnosticDescriptor SingleType = Rule("SAG008", "Declare one type per file",
+        "Move '{0}' into a separate file");
     internal static readonly DiagnosticDescriptor Summary = Rule("SAG001", "Document the declaration",
         "Add a meaningful summary or inherit an existing contract for '{0}'");
     internal static readonly DiagnosticDescriptor Parameters = Rule("SAG002", "Document each parameter",
@@ -92,7 +179,7 @@ public sealed class AgentRulesAnalyzer : DiagnosticAnalyzer
     internal static readonly DiagnosticDescriptor Layout = Rule("SAG003", "Align and wrap XML documentation",
         "Align XML comments, respect max_line_length and place multiline element tags on separate lines");
     internal static readonly DiagnosticDescriptor Configuration = Rule("SAG004", "Bind configuration at composition",
-        "Access raw configuration in Hosting/Composition.cs and inject typed options in services");
+        "Access raw configuration in the designated composition type and inject typed options in services");
     internal static readonly DiagnosticDescriptor Logger = Rule("SAG005", "Require a configured logger",
         "Use a required logger, guard it with ArgumentNullException.ThrowIfNull before work, and avoid null loggers");
     internal static readonly DiagnosticDescriptor MemberOrder = Rule("SAG006", "Place fields last",

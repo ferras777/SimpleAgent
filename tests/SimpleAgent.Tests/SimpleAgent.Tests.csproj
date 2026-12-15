@@ -29,6 +29,10 @@
     <None Include="../../examples/json-reader/deliveries.zip" Link="json/deliveries.zip" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/evidence-search/*.zip" Link="evidence/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/conflicting-evidence/*.zip;../../examples/conflicting-evidence/metadata.jsonl"
+          Link="conflicting-evidence/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/long-workflows/*.zip;../../examples/long-workflows/metadata.jsonl"
+          Link="long-workflows/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/SimpleAgent/SimpleAgent.csproj" />
     <ProjectReference Include="../../src/ResearchMcp/ResearchMcp.csproj" ReferenceOutputAssembly="false"
                       OutputItemType="ResearchMcpExecutable" />

@@ -1,0 +1,55 @@
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Input;
+using System.Xml.Linq;
+using Xunit;
+
+namespace SealBot.Tests;
+
+[Trait("Category", "Architecture")]
+public sealed class BindingTests
+{
+    [Fact]
+    public void EveryChatCommandIsBoundAndOnlyCaptionButtonsUseWindowHandlers()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "SimpleAgent.slnx")))
+        {
+            root = root.Parent;
+        }
+
+        Assert.NotNull(root);
+        var window = XDocument.Load(Path.Combine(root.FullName, "src", "SealBot", "MainWindow.xaml"));
+        var buttons = window.Descendants().Where(node => node.Name.LocalName == "Button").ToArray();
+        var commands = typeof(ConversationViewModel).GetProperties()
+            .Where(property => typeof(ICommand).IsAssignableFrom(property.PropertyType))
+            .Select(property => property.Name).Order();
+        var bindings = buttons.Attributes("Command").Select(attr => attr.Value)
+            .Select(value => value.Split([' ', ',', '}'])[1].Replace("DataContext.", ""))
+            .Distinct().Order();
+        Assert.Equal(commands, bindings);
+        Assert.Equal(["CloseWindow", "MinimizeWindow", "ToggleMaximized"],
+            buttons.Attributes("Click").Select(attr => attr.Value).Order());
+        Assert.All(buttons, button => Assert.True(button.Attribute("Command") != null || button.Attribute("Click") != null));
+    }
+
+    [Fact]
+    public void ViewModelsDoNotOwnVisualElementsAndWindowDoesNotOwnSessionState()
+    {
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public
+            | BindingFlags.DeclaredOnly;
+        var models = typeof(ConversationViewModel).Assembly.GetTypes()
+            .Where(type => type.Name.EndsWith("ViewModel", StringComparison.Ordinal));
+        Assert.All(models, model =>
+        {
+            Assert.False(typeof(DependencyObject).IsAssignableFrom(model));
+            Assert.DoesNotContain(model.GetFields(fields), field =>
+                typeof(DependencyObject).IsAssignableFrom(field.FieldType));
+        });
+        var window = typeof(MainWindow).GetFields(fields);
+        Assert.Single(window, field => field.FieldType == typeof(ConversationViewModel));
+        Assert.DoesNotContain(window, field => typeof(IChatSession).IsAssignableFrom(field.FieldType)
+            || field.FieldType == typeof(CancellationTokenSource) || field.FieldType == typeof(ConversationState));
+    }
+}

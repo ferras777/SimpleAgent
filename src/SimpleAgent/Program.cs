@@ -3,8 +3,10 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using SimpleAgent.Durability;
 using SimpleAgent.Evaluation;
 using SimpleAgent.Hosting;
+using SimpleAgent.Logic;
 using SimpleAgent.Mcp;
 using SimpleAgent.Terminal;
 
@@ -89,25 +91,41 @@ internal static class Program
             var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
             try
             {
-                if (command.ReplayPath is { } path)
+                if (command.Memory is { } memory)
                 {
-                    var display = host.Services.GetRequiredService<TraceDisplay>();
+                    foreach (string line in memory.Run(host.Services.GetRequiredService<IMemoryWorkspace>()))
+                    {
+                        Console.WriteLine(RunTrace.Clean(line));
+                    }
+                }
+                else if (command.Comparison is { } pair)
+                {
+                    Console.WriteLine(TraceComparison.Compare(pair.Before, pair.After));
+                }
+                else if (command.ReplayPath is { } path)
+                {
+                    var display = host.Services.GetRequiredService<ITracePlayback>();
                     await display.ReplayAsync(path, lifetime.ApplicationStopping);
+                }
+                else if (command.Plan)
+                {
+                    var planner = host.Services.GetRequiredService<IPlanRunner>();
+                    var plan = await planner.PlanAsync(command.Question, lifetime.ApplicationStopping);
+                    Console.WriteLine(RunTrace.Clean(plan));
                 }
                 else
                 {
-                    var session = host.Services.GetRequiredService<ConsoleSession>();
+                    var session = host.Services.GetRequiredService<ITaskSession>();
                     if (command.Evaluation is not null)
                     {
-                        await GaiaEvaluation.RunAsync(command, session, host.Services.GetService<EvaluationObserver>(),
+                        await GaiaEvaluation.RunAsync(command, session, host.Services.GetService<IEvaluationObserver>(),
                             lifetime.ApplicationStopping);
                     }
                     else
                     {
                         var token = lifetime.ApplicationStopping;
                         await using var tools = command.McpConfigPath is null ? null
-                            : await McpToolSession.OpenAsync(
-                                host.Services.GetRequiredService<IOptions<McpOptions>>(), token);
+                            : await AgentHost.ConnectAsync(host.Services, token);
                         await session.RunAsync(command, token, tools);
                     }
                 }
@@ -118,6 +136,11 @@ internal static class Program
             }
 
             return 0;
+        }
+        catch (ResearchPausedException)
+        {
+            Console.WriteLine("Task paused. Repeat the same question and options with --resume NAME.");
+            return PAUSED;
         }
         catch (OperationCanceledException)
         {
@@ -138,6 +161,7 @@ internal static class Program
         }
     }
 
+    private const int PAUSED = 3;
     private const int RUN_ERROR = 1;
     private const int SETUP_ERROR = 2;
     private const int CANCELLED = 130;
@@ -145,14 +169,34 @@ internal static class Program
         SimpleAgent  /  Run inspector
 
           eval gaia --dataset path [--output path]  Evaluate a local Parquet or JSONL split
+                    [--skill DIR]                   Apply one trusted local SKILL.md
+                    [--auto]                        Choose a mode per task using local rules
+                    [--team]                        Experimental independent review
+                    [--workflow]                    Require evidence before grading each answer
                     [--limit N] [--id ID]           Default 2 tasks; repeat --id to select tasks
                     [--max-requests N] [--no-web]   Default 8 model requests across the batch
                     [--report metrics.jsonl]       Save per-task scores, tool calls, errors, turns and tokens
-          chatgpt [question]                      Chat via Codex with ChatGPT sign-in
-          demo [--plain]                            Replay a research task offline
+                    [--evaluation-store folder]    Also store Microsoft evaluation results for this report
+          memory PROFILE add fact|episode "text"  Save an explicit local note without a model
+          memory PROFILE list|search "query"      Inspect local notes
+          memory PROFILE edit ID "text"           Replace the text of one saved note
+          memory PROFILE forget ID                Delete one local note
+          chatgpt [question]                      Text chat with ChatGPT sign-in via Codex
+          demo [--plain] [--record run.jsonl]       Replay a research task offline
+          plan [--session NAME | --skill DIR] "goal"  Draft a plan with history or a local skill
+          compare before.jsonl after.jsonl          Compare two recordings offline
           replay recording.jsonl [--plain]          Play a recorded run offline
-          ask "question" [--file path] [--no-web]   Run a task with OpenAI
-                         [--clarify]                Allow one question and read the reply from stdin
+          ask "question" [--file path] [--no-web]   Run a research task
+                         [--clarify]                Allow one question and per-call approvals on stdin
+                         [--skill DIR]              Apply one trusted local SKILL.md
+                         [--auto]                   Choose a mode using local rules
+                         [--team]                   Experimental independent review
+                         [--workflow]               Verify evidence with one bounded repair pass
+                         [--checkpoint NAME]        Start durable Responses research
+                         [--resume NAME]            Continue the exact checkpointed task
+                         [--pause-after N]          Pause after N total turns if more work remains
+                         [--memory PROFILE]         Recall matching local notes
+                         [--session NAME]           Continue a named provider conversation
                          [--mcp-config path]       Load MCP servers from a local JSON file
                          [--record run.jsonl]       Record visible events for offline replay
                          [--out file.md]            Export a Markdown report to a new file

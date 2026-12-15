@@ -1,3 +1,4 @@
+using SimpleAgent.Hosting;
 using Xunit;
 
 namespace SimpleAgent.Tests;

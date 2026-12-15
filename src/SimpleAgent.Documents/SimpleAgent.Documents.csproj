@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../SimpleAgent.Abstractions/SimpleAgent.Abstractions.csproj" />
+    <ProjectReference Include="../SimpleAgent.Models/SimpleAgent.Models.csproj" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <PackageReference Include="ExcelDataReader" />
+    <PackageReference Include="NAudio.Core" />
+    <PackageReference Include="NLayer" />
+    <PackageReference Include="PDFtoImage" />
+    <PackageReference Include="TesseractOCR" />
+    <PackageReference Include="Tesseract.Data.English" GeneratePathProperty="true" ExcludeAssets="all" />
+    <None Include="$(PkgTesseract_Data_English)/build/tessdata/eng.traineddata" Link="tessdata/eng.traineddata"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <PackageReference Include="PdfPig" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <InternalsVisibleTo Include="SimpleAgent.Tests" />
+  </ItemGroup>
+</Project>

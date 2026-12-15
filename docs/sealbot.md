@@ -1,0 +1,126 @@
+# SealBot for Windows
+
+[README](../Readme.md) · [Getting started](getting-started.md) · [Tool guide](agent-tools.md)
+
+## SealBot desktop chat
+
+Follow the [setup guide](getting-started.md) or start the **SealBot** project in Visual Studio.
+It uses the same `SimpleAgent__*` settings as the CLI. The window keeps one conversation
+in memory. Closing it clears the local chat. To continue the provider conversation after closing
+SealBot, opt in to a [named session](running-tasks.md#named-sessions).
+
+Choose [**Library**](library.md) beside the research modes to save a set of documents,
+review a skill or use both together. The button shows the active library name.
+
+Open **Manage memory** beside MCP to [save or edit notes](memory.md) for future chats.
+Memory starts off unless you configure a profile. Switching profiles or turning memory off
+asks for confirmation before starting a fresh chat.
+
+Choose [Single, Auto, Workflow or Team](routing.md) beside Attach before sending a question.
+The mode stays selected until you change it. Activity reports the decision for each question.
+When a review changes the answer, SealBot includes the displayed answer in the next message
+as assistant history. The reviewer has a separate session. The pending correction lives in memory
+until the next successful message, New chat or app exit. A named session stores only the worker's
+response ID, so closing the app before the next message discards a pending correction.
+
+Use the sun or moon button in the title bar to switch between light and dark themes. SealBot remembers the choice.
+Enter sends a message and Shift+Enter inserts a line break. Use **Attach** to attach documents. A follow-up
+can refer to the last set of attachments. The seal stays beside the composer throughout the conversation.
+While SealBot works, green zeros and ones scroll down the visor on both the mascot and its title-bar portrait.
+With Windows animations off, the visor shows a still pattern. **Stop** cancels the request.
+After a run, select **New chat** beside the seal to clear the conversation and attachments. MCP connections stay open.
+When the agent asks for clarification, type your reply in the same box. **Answer** shows the conversation.
+**Activity** adds short updates and is selected by default. **Trace** shows a selectable timeline with
+elapsed times, request settings, response and tool call IDs, full text tool arguments and results,
+checkpoints, errors and cancellation. Each model response shows input, output and total tokens as reported by
+the API, including cached input and reasoning-token counts when available. Model turns also show the running
+total for the current message. Missing usage is marked as unreported. Switch views during or after a run.
+The [virtualized transcript](transcript-virtualization.md) follows new messages at the bottom.
+Scroll up to read earlier messages without jumping to the latest reply. Return to the bottom to resume
+following. Scrolling away and back preserves text selections in questions and answers and checked tasks.
+
+Open **MCP** to select a local JSON configuration and inspect the servers
+and tools discovered on its live connections. [MCP configuration examples](mcp.md#connect-mcp-tools)
+
+### Formatted answers
+
+Start with an [example on the welcome screen](sealbot-welcome.png) or write your own question. Selecting an example fills the composer so you can edit it before sending. You can ask in your own language.
+
+| Try asking | What SealBot can show |
+| --- | --- |
+| What’s the forecast for Berlin this weekend? | The weather presenter with a location, period, temperature, conditions and up to seven more periods. |
+| Summarize our football cup final. Harbor FC beat Northside 3–2 after extra time. It was 1–1 at half-time and 2–2 after 90 minutes. The winning goal came in the 113th minute. | A [sports card](sealbot-sports.png) with SealBot in athletic kit, the score and key moments from this sample match. |
+| Suggest three board games for two players. | Up to eight games with a reason to play each one and optional player counts, platforms or durations. |
+| What are today's local news headlines in Berlin? | Up to six dated stories with publisher credits and source links below the card. |
+| Write a New Year greeting or suggest Christmas traditions. | A festive message with a different seal for each occasion and optional ideas. |
+| Make a list of five books on astronomy. | A numbered list of up to 15 entries. Shopping and to-do lists use interactive checkboxes. |
+| Find the address of the city library in Tallinn. | A list of up to eight named places with street addresses and optional directions. |
+| What are the address and Christmas opening hours of the city museum in Tallinn? | A schedule per branch with an optional address, local hours, breaks and holiday closures. |
+| Give me a pancake recipe for two. | Ingredients and quantities followed by numbered steps, with optional servings and cooking time. |
+| How do I fold a letter step by step? | A guide with up to 12 numbered steps. |
+| Convert 72 °F to Celsius. | A calculation card with the result, units and optional working. |
+| Show a bar chart of orders by branch. Berlin 42, Dresden 27, Hamburg 20. | A horizontal chart for two to ten nonnegative quantities in the same unit. |
+| Compare train and air travel in a table. | A Markdown table, also useful for mixed units or signed data. |
+| Arrange breakfast at 9, a team meeting at 10 and a walk at 14 in a timeline. | A [timeline](sealbot-timeline.png) with 1–12 events and optional notes. |
+| Make a checklist for a day trip. | A [checklist](sealbot-checklist.png) with up to 15 tasks and a progress indicator. |
+| At 20:30 in Berlin on 12 December 2026, what time is it in Tokyo and New York? | [City clocks](sealbot-clocks.png) showing one instant in 2–6 places, including each local date and UTC offset. |
+| Plot the monthly balance in euros from January to June. −340, 70, 260, 150, 505, 720. | A [line chart](sealbot-trend.png) with exact values for 2–8 equally spaced periods, including negative values. |
+| What are the pros and cons of working from home? | A [side-by-side comparison](sealbot-tradeoffs.png) with up to six points on each side. |
+
+Tick items in the conversation as you finish them. The progress bar and **Copy answer** reflect the current selections. Checkmarks stay in the local conversation until you clear it or close SealBot. They do not send a new request to the model.
+
+The city clocks show the requested instant. SealBot calculates all destinations from the first city's timestamp and the system time-zone rules. When a local hour repeats at the end of daylight saving time, specify the UTC offset to disambiguate it.
+
+SealBot also renders headings, emphasis, lists, quotes, inline and fenced code, and HTTPS links. **Copy answer** keeps Markdown and replaces widgets with readable text. HTML stays inert and remote images are never fetched by the renderer.
+
+When the main task remains unsolved, SealBot can show a [disappointed seal](sealbot-unsolved.png) with the reason and a suggested next step. Partial findings stay in the answer. Execution errors also show this card. A clarification leaves the conversation open for your reply, and pressing **Stop** shows a cancellation message.
+
+Sports cards also cover rules, athletes and fixtures. A card can show up to six supporting facts. The score or key number is optional, so a scheduled match can show its date and venue without a result.
+
+[Preview nine everyday cards in the light theme](sealbot-everyday.png) or [the dark theme](sealbot-everyday-dark.png). These examples use sample data. For news, addresses and opening hours, the desktop prompt asks the model to check sources or use supplied information. Include the branch, city and date when asking about a holiday schedule.
+
+SealBot recognizes common English and Russian questions about the illustrated topics above. A race timeline can show just the finish if no other splits are available. When the model replies in prose, SealBot keeps the text and links beside the matching SealBot illustration. Ask for plain text to skip this layout.
+
+The model chooses the format. A combined question can yield only a total or a text summary. Ask explicitly for a chart or table when the format matters. Desktop instructions request fenced JSON blocks tagged `weather`, `sports`, `games`, `news`, `newyear`, `christmas`, `list`, `address`, `hours`, `recipe`, `steps`, `result`, `bars`, `unsolved`, `timeline`, `checklist`, `clocks`, `trend` or `tradeoffs`. SealBot checks the shape of each block and shows unsupported or incomplete data as code. The widgets display the agent’s results without making additional network requests. The CLI and exact-answer evaluations retain their own formats.
+
+## Try the sample files
+
+![SealBot plots monthly order counts from the attached orders.csv file.](sealbot-csv-chart.png)
+
+Attach [orders.csv](../examples/data-query/orders.csv) and ask “Plot monthly order counts from January to July 2024 as a line chart.” The chart uses the attached CSV. No [MCP server](mcp.md#run-the-stdio-example) is required.
+
+![SealBot presents a sample Berlin forecast with its weather reporter.](sealbot-weather.png)
+
+Both screenshots use scripted replies. The chart uses the monthly counts from the sample CSV. The forecast uses sample weather data.
+
+## Compare two CSV files
+
+Attach the [duty roster](../examples/malta-duty-dec-2026/duty-roster.csv) and
+[employee directory](../examples/malta-duty-dec-2026/employees.csv). Ask “Compare weekend shifts
+by department in December 2026.” The **Activity** view shows the query. Switch to **Answer** to see
+the chart. Customer Support covered four weekend shifts, Analytics two and Infrastructure two.
+
+![SealBot joins the roster with the employee directory and compares weekend shifts.](sealbot-desktop.gif)
+
+The recording uses scripted model replies and the current Windows client. The agent runs the SQL
+query locally against both CSV files. A live model may choose a different query or presentation.
+
+## ChatGPT text chat
+
+Install the native [Codex CLI](https://developers.openai.com/codex/cli/) on your PATH
+and use a ChatGPT account with Codex access. Open the provider menu beside the SealBot logo,
+choose **ChatGPT**, then **Sign in with ChatGPT**. Finish signing in in your browser.
+On first launch, SealBot selects an existing login in its dedicated profile if available.
+Switching providers clears the current conversation and attachments.
+
+![SealBot with ChatGPT model, reasoning effort and remaining Codex limits](sealbot-chatgpt.jpg)
+
+The header shows the selected model and its supported reasoning levels. Changes apply to the
+next message. SealBot remembers the provider, model and reasoning effort for each model.
+It uses the server default if a selection is no longer available. The percentages show remaining
+Codex usage per window. Hover for reset times or click to refresh. A dash means no data is available.
+
+SealBot and the CLI share a Codex login under the local application data directory
+(`SimpleAgent/Codex`). Signing out affects both. Chat uses a temporary thread. Stopping a turn
+resets its context. This mode never falls back to API billing. Choose **OpenAI API** for research
+modes, files, MCP, memory, named sessions and the library.

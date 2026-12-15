@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using SimpleAgent.Hosting;
 using SimpleAgent.Logic;
+using SimpleAgent.Models.Runs;
 using SimpleAgent.Terminal;
 
 namespace SimpleAgent.Evaluation;
@@ -9,7 +10,7 @@ namespace SimpleAgent.Evaluation;
 /// <summary>Runs independent GAIA tasks, persists submission rows and scores labeled answers.</summary>
 internal static class GaiaEvaluation
 {
-    internal static async Task RunAsync(Command command, ConsoleSession session, EvaluationObserver? observer,
+    internal static async Task RunAsync(Command command, ITaskSession session, IEvaluationObserver? observer,
         CancellationToken token)
     {
         var options = command.Evaluation!;
@@ -23,8 +24,8 @@ internal static class GaiaEvaluation
         }
     }
 
-    internal static async Task RunBatchAsync(Command command, ConsoleSession session, DatasetRow[] rows,
-        EvaluationObserver? observer, Func<ScoredAnswer[], CancellationToken, Task<bool[]>> score,
+    internal static async Task RunBatchAsync(Command command, ITaskSession session, DatasetRow[] rows,
+        IEvaluationObserver? observer, Func<ScoredAnswer[], CancellationToken, Task<bool[]>> score,
         CancellationToken token)
     {
         var options = command.Evaluation!;
@@ -42,8 +43,9 @@ internal static class GaiaEvaluation
             var row = tasks[i];
             Console.WriteLine($"Task {i + 1}/{tasks.Length} · {RunTrace.Clean(row.Id)}");
             var invocation = command with { Question = row.Question, File = files[i] };
-            report?.BeginTask();
-            var (answer, failure) = await RunTaskAsync(row.Id, invocation, session, report, token);
+            report?.BeginTask(row);
+            var (run, failure) = await RunTaskAsync(row.Id, invocation, session, report, token);
+            string answer = run?.Answer.Trim() ?? string.Empty;
             var submission = new { task_id = row.Id, model_answer = answer };
             await writer.WriteLineAsync(JsonSerializer.Serialize(submission).AsMemory(), token);
 
@@ -56,7 +58,7 @@ internal static class GaiaEvaluation
 
             if (report is not null)
             {
-                await report.WriteResultAsync(row.Id, answer, failure, pair, score, token);
+                await report.WriteResultAsync(row.Id, answer, failure, pair, score, token, row, run);
             }
         }
 
@@ -67,7 +69,7 @@ internal static class GaiaEvaluation
         }
     }
 
-    private static GaiaReport? OpenReport(GaiaOptions options, EvaluationObserver? observer, FileStream submission)
+    private static GaiaReport? OpenReport(GaiaOptions options, IEvaluationObserver? observer, FileStream submission)
     {
         if (options.Report is null)
         {
@@ -77,7 +79,8 @@ internal static class GaiaEvaluation
         try
         {
             return new GaiaReport(options.Report,
-                observer ?? throw new InvalidOperationException("The evaluation observer is unavailable."));
+                observer ?? throw new InvalidOperationException("The evaluation observer is unavailable."),
+                options.EvaluationStore);
         }
         catch
         {
@@ -87,19 +90,19 @@ internal static class GaiaEvaluation
         }
     }
 
-    private static async Task<(string Answer, string? Failure)> RunTaskAsync(string id, Command invocation,
-        ConsoleSession session, GaiaReport? report, CancellationToken token)
+    private static async Task<(RunResult? Result, string? Failure)> RunTaskAsync(string id, Command invocation,
+        ITaskSession session, GaiaReport? report, CancellationToken token)
     {
         try
         {
             var result = await session.RunAsync(invocation, token);
-            return (result.Answer.Trim(), null);
+            return (result, null);
         }
         catch (Exception ex) when (ex is FileNotFoundException or InvalidDataException or DecoderFallbackException
             or TurnLimitExceededException)
         {
             Console.Error.WriteLine($"Task failed · {RunTrace.Clean(ex.Message)}");
-            return (string.Empty, ex.Message);
+            return (null, ex.Message);
         }
         catch (Exception ex) when (report is not null)
         {
@@ -113,6 +116,11 @@ internal static class GaiaEvaluation
         var known = new HashSet<string>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
+            if (row.ExpectedEvidence is { } evidence &&
+                (evidence.Length == 0 || evidence.Any(string.IsNullOrWhiteSpace)))
+            {
+                throw new InvalidDataException("Expected evidence must contain nonempty excerpts.");
+            }
             if (string.IsNullOrWhiteSpace(row.Id) || string.IsNullOrWhiteSpace(row.Question) || !known.Add(row.Id))
             {
                 throw new InvalidDataException("Each GAIA row needs a unique task ID and a question.");
@@ -142,18 +150,6 @@ internal static class GaiaEvaluation
 
         return Path.Combine(directory, name);
     }
-
-    /// <summary>Contains the question, optional attachment and separately held validation label.</summary>
-    /// <param name="Id">The dataset task ID.</param>
-    /// <param name="Question">The public model input.</param>
-    /// <param name="File">The attachment basename in the split directory.</param>
-    /// <param name="Expected">The validation label, when present.</param>
-    internal sealed record DatasetRow(string Id, string Question, string? File, string? Expected);
-
-    /// <summary>Supplies one prediction and label exclusively to the scorer.</summary>
-    /// <param name="Answer">The model prediction.</param>
-    /// <param name="Expected">The validation answer.</param>
-    internal sealed record ScoredAnswer(string Answer, string Expected);
 
     private static readonly char[] _invalidNameCharacters = ['/', '\\', ':'];
 }

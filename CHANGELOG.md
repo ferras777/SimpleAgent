@@ -1,0 +1,294 @@
+# Release history
+
+[Back to SimpleAgent](Readme.md)
+
+**v2.18.0** adds [Library](docs/library.md) to SealBot. Save a selection of local documents,
+preview a trusted Agent Skill and reuse either or both across chats. Local search finds up to
+three passages with their source locations for each question.
+
+**v2.17.1** records [review rejection codes](docs/evaluation.md#review-rejections) in evaluation
+reports and documents the [v2.16.1 pilot](docs/conflicting-evidence.md#v2161-pilot).
+
+**v2.17.0** adds a [memory editor](docs/memory.md) to SealBot, CLI note editing and optional
+semantic recall with a local embedding model. Existing SQLite profiles carry over.
+
+**v2.16.1** clarifies when the reviewer approved or corrected a draft in SealBot and the CLI.
+
+**v2.16.0** adds [one bounded recheck](docs/team-review.md#evidence-repair), carries the displayed
+answer into SealBot follow-ups and [scores worker drafts separately](docs/evaluation.md#review-outcomes).
+
+**v2.15.0** introduces [structured review decisions](docs/team-review.md#structured-decisions).
+Corrections require quoted tool evidence and valid SealBot widget payloads.
+
+**v2.14.0** adds [explicit local Agent Skills](docs/skills.md) to `ask`, `plan` and `eval gaia`
+with samples for table analysis and evidence checks.
+
+**v2.13.0** preserves relevant passages inside long tool results and ranks
+[review evidence](docs/context.md#review) within the existing handoff limit.
+
+**v2.12.0** adds [local mode selection](docs/routing.md) in the CLI and SealBot.
+Inspect the selected strategy in Activity, recordings and evaluation reports.
+
+**v2.11.0** adds [evidence and efficiency metrics](docs/evaluation.md#evidence-and-efficiency)
+and [reports the first conflict pilot](docs/conflicting-evidence.md#first-pilot).
+
+**v2.10.1** shortens the [README](Readme.md), moves detailed instructions into linked guides
+and updates the [SealBot screenshots and recording](docs/sealbot.md#try-the-sample-files) for the current interface.
+
+**v2.10.0** adds [eight paired evidence tasks](docs/conflicting-evidence.md), offline reference checks
+and a comparison report that identifies gains and regressions for each mode.
+
+**v2.9.0** adds [experimental specialist review](docs/team-review.md) for `ask` and `eval gaia`.
+Both modes solved all four pilot tasks. The single agent remains the default.
+
+**v2.8.0** adds [local diagnostics](docs/developer-experience.md) with Aspire Dashboard, prompt template
+fingerprints, offline demo recordings and `compare` for two recorded runs.
+
+**v2.7.0** adds [evidence workflows](docs/workflows.md) for CLI research and evaluation.
+Microsoft Agent Framework Workflows routes unsupported drafts through one bounded repair pass.
+
+**v2.6.0** adds [durable CLI research](docs/durable-execution.md). Pause after a turn or before
+an approval, rebuild completed turns and tool receipts, and stop on ambiguous external effects.
+
+**v2.5.0** adds [shared tool policies](docs/policies.md) for CLI, SealBot and evaluation.
+Set per-category consent and one hosted and local tool call allowance.
+
+**v2.4.0** adds [local memory](docs/memory.md) for user-entered facts and episodes. Manage notes
+offline and opt into profile-specific recall for research in the CLI or SealBot.
+
+**v2.3.0** adds [research text budgets](docs/context.md), local history compaction, query-aware tool
+excerpts, opt-in external tool selection and a configurable planning window.
+
+**v2.2.1** restores offline conversation reset in SealBot before model credentials are available.
+
+**v2.2.0** adds an optional [Chat Completions provider](docs/providers.md) with local research history,
+a separate credential and the same planner, tool dispatcher and evaluation pipeline.
+
+**v2.1.0** adds six offline evaluation gates, a 30-task benchmark, ordered tool, argument, recovery
+and citation metrics, report comparison and an opt-in live workflow. See [evaluation](docs/evaluation.md).
+
+**v2.0.0** routes research and planning through the shared `IChatClient` pipeline. Research functions now use factory bindings and declaration-only model tools. The OpenAI client keeps a dedicated lossless event decoder.
+
+**Provider migration.** Custom research clients must implement `GetResponseAsync` and supply a
+continuation ID. The research adapter now observes middleware changes to assistant messages and
+tool calls. The default provider uses the SDK's protocol overload internally to retain SSE details.
+The CLI still uses the same commands and the existing OpenAI configuration. See the
+[walkthrough](docs/agent-framework.md#follow-a-tool-through-the-20-pipeline).
+
+**v1.9.0** adds Microsoft HTTP resilience for public reads and an outage circuit breaker for the shared model connection. Provider POSTs are never automatically replayed.
+
+**v1.8.0** adds `plan --session NAME` to serialize local Microsoft Agent Framework sessions. Research pointers remain separate.
+
+**v1.7.0** adds `--evaluation-store` for Microsoft evaluation records and a deterministic arithmetic regression check in CI.
+
+**v1.6.0** adds opt-in OTLP export for CLI and desktop operations, token usage, tool outcomes and recoveries. See [local diagnostics](docs/developer-experience.md#local-diagnostics).
+
+**v1.5.0** moves research prompts, user messages, date guidance and recovery instructions into a per-request `AIContextProvider`. Tool results retain their original call IDs.
+
+**v1.4.0** adds function invocation middleware and the optional `SimpleAgent__MaxTokens` allowance to research and planning.
+
+**v1.3.0** uses typed Microsoft.Extensions.AI functions for arithmetic and unit conversion. Each function supplies both its input schema and its executable delegate.
+
+**v1.2.0** adds [planning](docs/running-tasks.md#plan-a-task), [named sessions](docs/running-tasks.md#named-sessions)
+and [evaluation metrics](docs/gaia.md#inspect-a-gaia-evaluation-report). Both hosts share the OpenAI SDK
+provider. The research adapter keeps the original SSE fields for evidence and recovery.
+The CLI planner uses the experimental Harness context budget API with local history.
+
+**MCP upgrade note.** Calls without an explicit read-only hint and calls marked destructive now require
+approval. Use `ask --clarify` or SealBot to review each invocation. Unattended runs deny these calls.
+Set `requireApproval` on a server to review read-only calls as well.
+
+**v1.1.0** moves the CLI, SealBot and GAIA evaluator to [HarnessAgent](docs/agent-framework.md).
+The harness creates the function pipeline and resumes the same session for bounded search and evidence
+recovery. The loop evaluator uses an experimental API in Microsoft.Agents.AI.Harness 1.28.0.
+The existing prompts, allowed tools and request budgets still apply.
+
+**v1.0.1** makes the [agent framework comparison](docs/agent-framework.md), its C# examples and the sequence
+diagram available in English.
+
+**v1.0.0** moves CLI, SealBot and GAIA runs to [Microsoft Agent Framework](docs/agent-framework.md).
+Microsoft.Extensions.AI invokes tools in order. Each task has its own budget and evidence history, and
+OpenTelemetry instrumentation leaves sensitive content disabled. Existing commands and settings still apply.
+This release also includes [long GAIA scenarios](examples/long-workflows), checkpoint recovery and structured
+final answers for evaluation on the default model.
+
+**v0.50.1** [limits local build artifacts](docs/build-artifacts.md), removes temporary verification publishes and
+adds an opt-in cleanup script for solution projects.
+
+**v0.50.0** adds [SealBot performance checks](docs/performance-regression.md) to Windows CI with per-run reports,
+resource limits and comparisons to earlier main builds.
+
+**v0.49.7** [defers the visor animation and MCP panel](docs/startup-performance.md) until first use.
+
+**v0.49.6** [checks chat lifetimes](docs/session-memory-lifecycle.md) and drains the active request before closing
+the session even when cancellation callbacks fail.
+
+**v0.49.5** [batches live Trace updates](docs/trace-performance.md) and avoids invalidating hidden log bindings.
+
+**v0.49.4** [reuses nearby rows when scrolling through SealBot history](docs/transcript-scroll-performance.md).
+The offline scroll probe counts newly displayed documents and measures UI thread allocations on repeat visits.
+
+**v0.49.3** [speeds up topic detection](docs/topic-detection-performance.md) for SealBot's first answer.
+Generating the patterns at build time saves about 45 MiB of managed memory in the offline chat scenario.
+
+**v0.49.2** [renders SealBot answers in the WPF document viewer](docs/markdown-rendering-performance.md).
+The transcript handles wheel scrolling over answers. Selection, links and interactive checklists remain available.
+
+**v0.49.1** [reduces layout passes when appending messages](docs/transcript-append-performance.md).
+SealBot targets the end before layout when following a conversation and skips redundant window notifications.
+
+**v0.49.0** [virtualizes the SealBot transcript](docs/transcript-virtualization.md) for long conversations.
+Scrolling back preserves selected message text and checklist progress. New messages follow the reader only
+at the bottom of the transcript.
+
+**v0.48.0** adds an [offline SealBot performance audit](docs/sealbot-performance.md) with repeatable
+measurements for startup, long conversations, Markdown, checklists, display changes and memory after reset.
+
+**v0.47.1** updates all four verification actions to Node.js 24, pins them to reviewed commits and disables
+credential persistence after checkout.
+
+**v0.47.0** completes the [architecture review](docs/architecture-review.md).
+
+- Enforce per-turn tool permissions, preserve external tool bindings and reject invalid web document handles.
+- Keep SealBot connection state consistent and finish browser and MCP cleanup even when individual operations fail.
+- Separate document receipts and CLI trace formatting while preserving the recording format.
+- Use one local date per chat request and align prompts with widget text limits and available web tools.
+- Extend Roslyn checks for documentation, configuration, logging, literals and service registrations.
+
+**v0.46.15** checks the desktop command bindings and the separation between WPF controls and conversation state.
+
+**v0.46.14** moves sending, replies, cancellation, attachments, connections and shutdown into testable chat commands.
+
+**v0.46.13** binds the transcript, activity summaries and timed traces to ordered conversation entries.
+
+**v0.46.12** binds checklist progress and copied task states to a per-answer view model.
+
+**v0.46.11** prevents terminal profiles from adding ANSI formatting to plain or redirected CLI output on GitHub Actions.
+
+**v0.46.10** moves the release history from the README into this changelog.
+
+**v0.46.9** adds offline CI, verifies the published applications and preserves typed HTTP failure status.
+
+**v0.46.8** separates desktop conversation state, typed widget parsing and card rendering.
+
+**v0.46.7** centralizes turn history, tool availability and usage aggregation.
+
+**v0.46.6** isolates document decoding, web retrieval and MCP connections.
+
+**v0.46.5** separates local tool execution from the OpenAI schema mapper.
+
+**v0.46.4** separates provider transport, response parsing and versioned prompt resources.
+
+**v0.46.3** decouples the WPF and CLI executables and checks interface-based service registrations.
+
+**v0.46.2** groups independent test classes by responsibility and shares offline fixtures.
+
+**v0.46.1** checks project dependencies and enforces a single handwritten type per file.
+
+**v0.46.0** adds step-by-step guides and wraps long entries on narrow desktop cards.
+
+**v0.45.0** adds recipe cards with ingredients, quantities and numbered instructions.
+
+**v0.44.0** adds opening hours with local schedules, breaks and dated exceptions.
+
+**v0.43.0** adds place cards for street addresses and directions.
+
+**v0.42.0** adds numbered reference lists and keeps checkboxes for shopping and tasks.
+
+**v0.41.0** adds separate New Year and Christmas greetings, traditions and gift ideas.
+
+**v0.40.0** adds news digests with dates and publisher names to SealBot.
+
+**v0.39.0** adds illustrated game recommendations and rules to SealBot.
+
+**v0.38.1** improves automatic sports and weather cards and displays single-event race timelines in SealBot.
+
+**v0.38.0** adds a [sports card](docs/sealbot-sports.png) for scores, schedules, rules and athlete profiles in SealBot.
+
+**v0.37.1** adds a [CSV chart example](docs/sealbot-csv-chart.png) to the README with the source file and the exact prompt.
+
+**v0.37.0** adds timelines, interactive checklists, city clocks, line charts and pros and cons to desktop answers. [Try the five formats](docs/sealbot.md#formatted-answers)
+
+**v0.36.0** refreshes SealBot's light and dark themes, conversation layout and composer. Desktop answers support Markdown, forecasts with the seal presenter, calculations, unit conversions, comparison charts, unresolved task cards and copying. [Formatted answers](docs/sealbot.md#formatted-answers)
+
+**v0.35.0** lets the agent try another web query or source, retry a failed hosted search, and ask for a missing source before continuing with the user's reply. [Clarification example](docs/getting-started.md#let-the-agent-ask-for-clarification)
+
+**v0.34.0** introduces SealBot for Windows. The desktop chat can join data across attachments, connect to MCP servers and show a timed trace with token usage. Both interfaces reserve the final model turn for the answer. [SealBot desktop chat](docs/sealbot.md#sealbot-desktop-chat)
+
+**v0.33.0** lets the agent ask one clarification question and continue the same task with the user's reply. [Clarification example](docs/getting-started.md#let-the-agent-ask-for-clarification)
+
+**v0.32.0** adds optional MCP tools over stdio and Streamable HTTP, with two research servers and five example tools. [MCP configuration and examples](docs/mcp.md#connect-mcp-tools)
+
+**v0.31.1** documents the agent’s tools by task, with examples of how they work together. [Agent tools](docs/agent-tools.md#agent-tools)
+
+**v0.31.0** lets both Wikidata tools resolve qualified names and ask for clarification when multiple candidates fit. [Live film lookup, baseline and offline ambiguity example](docs/examples/entities.md#resolve-a-film-title-before-following-its-director)
+
+**v0.30.0** adds bounded, branching two-hop Wikidata reads with per-property citations and an optional comparison against the starting item. [Live family award trace and two-task comparison](docs/examples/entities.md#follow-two-wikidata-relations-in-one-call)
+
+**v0.29.0** adds Wikidata entity search and relation traversal, with item IDs, dated statements and property citations in the live inspector. [Entity lookup example and two-task comparison](docs/examples/entities.md#follow-an-entity-through-wikidata)
+
+**v0.28.0** adds local literal search across opened TXT, Markdown and PDF documents. The inspector shows each matching quote with its filename and line or page. [Parcel example and two-task comparison](docs/examples/archives.md#find-evidence-across-opened-documents)
+
+**v0.27.0** adds local unit conversions in seven dimensions, with reference factors and the converted quantity in the trace. [Route example and unit catalog](docs/examples/calculations.md#compare-routes-in-miles-and-kilometres)
+
+**v0.26.0** adds named-zone conversions and elapsed-time calculations with local and UTC evidence. [Night shift example and live comparison](docs/examples/calculations.md#measure-a-night-shift-across-a-clock-change)
+
+**v0.25.0** adds local discovery of JSON record arrays and SQL queries across JSON, CSV and XLSX. [Live JSON and CSV join, console screenshot and comparison](docs/examples/tables.md#query-json-records-and-join-them-to-a-csv)
+
+**v0.24.0** adds local read-only SQL over opened CSV and Excel ranges. The console records which tables the agent selected, the SQL it executed and the rows it received. [Example, screenshot and two-task comparison](docs/examples/tables.md#query-two-worksheets-with-sql)
+
+**v0.23.0** adds date-bounded historical HTML reads with verified capture times and replay citations. [Live ticket comparison and console screenshot](docs/examples/web.md#compare-historical-ticket-prices)
+
+**v0.22.0** verifies physical spreadsheet reads, grouped maxima and required text while a task is running. The inspector records sources, observed values and recoverable mismatches. [Checkpoint example and comparison](docs/examples/tables.md#inspect-a-task-checkpoint)
+
+**v0.21.0** adds an optional per-task GAIA report with local scores, tool errors, model turns and reported usage. [CLI example and field reference](docs/gaia.md#inspect-a-gaia-evaluation-report)
+
+**v0.20.0** adds worksheet bounds to listings and range errors. [Two-task comparison](docs/examples/tables.md#read-the-last-cell-of-a-wide-table)
+
+**v0.19.0** adds local joins across worksheets and documents, including grouped counts over the joined rows. [Delivery example and console trace](docs/examples/tables.md#join-orders-to-carriers-and-count-late-deliveries)
+
+**v0.18.0** preserves requested units and numeric formatting in GAIA predictions. [Paired evaluation](docs/gaia.md#preserve-the-requested-answer-format)
+
+**v0.17.0** adds first-row column headers to `table_list` for local, downloaded and archived spreadsheets. [Spreadsheet tools and example output](docs/cli-reference.md#commands-and-tools)
+
+**v0.16.0** adds ZIP member listing and selective opening. The run inspector identifies the paths used to answer each question. [Example and measured results](docs/examples/archives.md#open-selected-files-from-a-zip)
+
+**v0.15.0** adds local comparisons across spreadsheet ranges, worksheets and opened documents. The inspector shows the join counts, ranked changes and source cells. [Example and measured results](docs/examples/tables.md#compare-two-annual-tables-by-region)
+
+**v0.14.2** validates document handles against the tools offered for each model turn. When a local spreadsheet and a downloaded workbook are both available, the model must identify which one to read. The OpenAI tool definitions and table queries share the same aggregate and filter names. The build also checks field naming and logger forwarding. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.14.2)
+
+**v0.14.1** introduces the educational goals and GAIA examples in the README. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.14.1)
+
+**v0.14.0** adds a stateful interactive web reader with a three-action page allowance, visible evidence and workbook handoff. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.14.0)
+
+**v0.13.0** adds local English OCR for scanned PDF pages and image regions, with line-by-line evidence in the inspector. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.13.0)
+
+**v0.12.0** adds local DOCX lookup with heading and table-row evidence, a Word fixture, and a two-task comparison with v0.11.0. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.12.0)
+
+**v0.11.0** adds bounded static HTML reading, labeled table rows, resolved download links and a live comparison with v0.10.0. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.11.0)
+
+**v0.10.0** adds public HTTPS document reading for PDF, CSV and XLSX, with a comparison against v0.9.0 and two replayable live runs. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.10.0)
+
+**v0.9.0** adds WAV and MP3 voice notes, a 30-second limit and one transcription attempt per task. Includes a spoken order, its live calculator trace and an offline replay. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.9.0)
+
+**v0.8.0** adds JSONL trace recording and offline playback. Includes a recorded ECB conversion, the exported Markdown and a console screenshot. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.8.0)
+
+**v0.7.0** adds local Markdown report export with `ask --out file.md`. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.7.0)
+
+**v0.6.0** adds local PDF phrase search and page reads with a shared per-task text budget. Includes a two-page sample, its live trace and a two-task media manifest. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.6.0)
+
+**v0.5.0** adds bounded image inspection, a sample chart and its live calculator trace. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.5.0)
+
+**v0.4.0** adds local Excel and CSV worksheet discovery, range reads and filtered or grouped aggregates. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.4.0)
+
+**v0.3.0** adds bounded GAIA evaluation, official scoring and JSONL submissions. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.3.0)
+
+**v0.2.0** separates the domain, application loop, OpenAI adapter and console host. Run statistics and calculator evidence derive from completed turns. The release includes the offline coverage configuration and preserves the existing CLI commands and environment keys. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.2.0)
+
+**v0.1.3** adds illustrated command examples for hosted web search, CSV reading and local arithmetic. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.1.3)
+
+**v0.1.2** shows the local calculator's actual operations alongside the model answer. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.1.2)
+
+**v0.1.1** fixes the Visual Studio build of the shared analyzer. Both the IDE and the .NET CLI resolve the same Roslyn API from NuGet. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.1.1)
+
+**v0.1.0** introduces the live run inspector, OpenAI web search, local arithmetic, text attachments and the offline portfolio demo. The implementation branch is `feature/observable-console-agent`. Releases use a merge commit on `main` and an annotated SemVer tag on that commit. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.1.0)

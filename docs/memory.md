@@ -1,0 +1,78 @@
+# Local research memory
+
+[README](../Readme.md) · [Storage](../src/SimpleAgent.Hosting/Memory/MemoryStore.cs) · [Tests](../tests/SimpleAgent.Tests/Integration/MemoryTests.cs)
+
+Use a profile for facts or past experiences you want to carry across independent research tasks.
+SealBot and the CLI share the notes you save. A model cannot add, edit or delete them.
+Management works offline without an API key.
+
+## SealBot
+
+Open the books icon beside **MCP**. Enter a profile name such as `travel` and select **Use profile**.
+Type a fact or select **Past experience** to record an episode. Choose **Add note**.
+Search filters the list as you type. Select a note to edit its text or delete it.
+
+![Editing a travel preference in SealBot alongside two other example notes](sealbot-memory.png)
+
+**Turn off** stops recall and keeps your notes on disk. Switching profiles or turning memory off
+asks for confirmation, then clears the current chat, draft, attachments and named session pointer.
+The selection lasts until you exit SealBot. To start with a profile, set `SimpleAgent__MemoryProfile`
+before launching the app. Without a profile, recall never opens the database.
+
+## CLI
+
+```powershell
+dotnet run --project src/SimpleAgent -- memory travel add fact "Berlin trips should start at Hauptbahnhof."
+dotnet run --project src/SimpleAgent -- memory travel add episode "Berlin museum visits worked best before noon."
+dotnet run --project src/SimpleAgent -- memory travel list
+dotnet run --project src/SimpleAgent -- memory travel search museum
+dotnet run --project src/SimpleAgent -- ask --memory travel --no-web "Suggest a Berlin itinerary."
+# Replace 1 with the ID returned by add or list.
+dotnet run --project src/SimpleAgent -- memory travel edit 1 "Start Berlin trips at Ostbahnhof."
+dotnet run --project src/SimpleAgent -- memory travel forget 1
+```
+
+The CLI ignores `SimpleAgent__MemoryProfile` and requires an explicit `--memory` for recall.
+Demo, planning, replay and GAIA do not use research memory. Working state stays in the current run.
+[Named conversations](running-tasks.md#named-sessions) and planning sessions have separate storage.
+Use [Agent Skills](skills.md) for reusable procedures. Saved notes carry context and grant no tools.
+
+## Semantic recall
+
+By default recall uses word matches only. For a question about a railway journey to match a note
+about trains, you can add a local OpenAI-compatible embeddings service. Start the service separately,
+then set both values in the shell that launches the app. Substitute your server's URL and model name.
+
+```powershell
+$env:SimpleAgent__MemoryEmbeddingEndpoint = "http://127.0.0.1:11434/v1/"
+$env:SimpleAgent__MemoryEmbeddingModel = "your-local-embedding-model"
+$env:SimpleAgent__MemoryMinSimilarity = "0.65"
+dotnet run --project src/SealBot
+```
+
+The base URL must end in `/` and use HTTP or HTTPS on loopback. The embedding client disables
+redirects and proxies and uses a placeholder key. Only use a local service you trust. It receives
+the question and any uncached notes in the selected profile, including notes that may not match.
+The agent caches note vectors in the same SQLite file, keyed by note, endpoint and model.
+Editing or deleting a note removes its vector. Query vectors are never persisted by the agent.
+
+[SemanticIndex](../src/SimpleAgent.Hosting/Memory/SemanticIndex.cs) uses
+`IEmbeddingGenerator<string, Embedding<float>>` from Microsoft.Extensions.AI and computes cosine
+similarity in process. The profile limit keeps the scan bounded. A score at or above the configured
+threshold adds its similarity to the word score. A service outage or the 15-second deadline falls
+back to word matches. Cancelling the research task also cancels recall. Unset the two service
+settings to return to word matches only.
+
+## Selection and privacy
+
+Profile names are case-sensitive and use 1–64 ASCII letters, digits, underscores or hyphens. Each profile
+holds up to 1,000 notes of at most 512 characters. Search matches literal substrings without regard to case.
+Recall ranks notes by distinct shared words of at least three letters or digits, with newer entries first
+on ties. Up to four matching notes accompany the first user question as untrusted JSON data.
+Search in the note editor and `memory PROFILE search` always uses literal text, even with embeddings.
+
+The SQLite database is unencrypted under the current user's local application data directory at
+`SimpleAgent/memory/notes-v1.sqlite`. Profiles organize notes within one OS account. They are not access
+controls. Avoid secrets in command arguments or notes. A selected note is sent to the configured provider
+and may remain in conversation history, recordings or backups after local deletion. Start a fresh conversation
+to stop carrying earlier notes forward.

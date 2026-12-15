@@ -3,7 +3,7 @@ using SimpleAgent.Models.Tools;
 
 namespace SimpleAgent.Models.Turns;
 
-/// <summary>Continues a response with its local tool results or retries a failed hosted search.</summary>
+/// <summary>Continues a response with its local tool results or requests a bounded recovery turn.</summary>
 public sealed class ToolContinuation
 {
     /// <summary>Requires one result for every pending call in the response.</summary>
@@ -43,10 +43,40 @@ public sealed class ToolContinuation
         return new ToolContinuation(turn);
     }
 
+    /// <summary>Requests evidence after a completed research draft failed the workflow check.</summary>
+    /// <param name="turn">The unsupported answer that the workflow rejected.</param>
+    public static ToolContinuation RetryEvidence(ModelTurn turn)
+    {
+        ArgumentNullException.ThrowIfNull(turn);
+        if (!turn.Calls.IsEmpty || string.IsNullOrWhiteSpace(turn.Answer))
+        {
+            throw new ArgumentException("Expected a complete draft.", nameof(turn));
+        }
+        return new ToolContinuation(turn) { IsEvidenceRetry = true };
+    }
+
+    /// <summary>Gets whether the workflow requested a read-only evidence repair.</summary>
+    public bool IsEvidenceRetry { get; private init; }
+
+    /// <summary>Resumes a premature answer so the model can repair outstanding evidence checks.</summary>
+    /// <param name="turn">The answer rejected by the run's checkpoint policy.</param>
+    public static ToolContinuation RetryCheckpoints(ModelTurn turn)
+    {
+        ArgumentNullException.ThrowIfNull(turn);
+        if (!turn.Calls.IsEmpty || string.IsNullOrWhiteSpace(turn.Answer))
+        {
+            throw new ArgumentException("Expected an answer without pending calls.", nameof(turn));
+        }
+
+        return new ToolContinuation(turn) { IsCheckpointRetry = true };
+    }
+
     /// <summary>Gets the model turn being continued.</summary>
     public ModelTurn Origin { get; }
     /// <summary>Gets the correlated tool outputs.</summary>
     public ImmutableArray<ToolExecution> Outputs { get; }
     /// <summary>Gets whether the continuation requests another hosted search.</summary>
-    public bool IsSearchRetry => Outputs.IsEmpty;
+    public bool IsSearchRetry => Outputs.IsEmpty && !IsCheckpointRetry && !IsEvidenceRetry;
+    /// <summary>Gets whether the continuation requests a correction to an unverified answer.</summary>
+    public bool IsCheckpointRetry { get; private init; }
 }

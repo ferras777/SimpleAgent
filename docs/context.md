@@ -1,0 +1,51 @@
+# Managing context
+
+[Settings](cli-reference.md#configuration-and-limits) · [Providers](providers.md) · [Tests](../tests/SimpleAgent.Tests/OpenAI/ResearchWindowTests.cs)
+
+The model context is the input and answer space for one request. The run budget (`SimpleAgent__MaxTokens`)
+uses provider-reported usage across requests and stops subsequent work after the threshold is reached.
+
+## Research
+
+```powershell
+$env:SimpleAgent__ResearchContextTokens = '32768'
+$env:SimpleAgent__MaxToolResultTokens = '2048'
+$env:SimpleAgent__MaxExternalTools = '8'
+dotnet run --project src/SimpleAgent -- ask --file examples/docx/dispatch-brief.docx --no-web "How many sealed crates went to Elm Quay?"
+```
+
+Chat Completions uses a 32,768-token window by default. Responses opts in through
+`SimpleAgent__ResearchContextTokens`. Both reserve 1,024 tokens for output. When a window is enabled,
+the adapter counts instructions, schema text, visible message text, calls and results with the bundled
+Microsoft.ML.Tokenizers `o200k_base` encoding. It estimates message framing. Provider tokenization,
+hidden conversation state and image costs can differ. The estimate is a planning aid, not a billing limit.
+
+- Local history drops complete older conversations first. Within the current question it drops old assistant
+  exchanges together with their results and images. The question, its guidance and the most recent exchange
+  stay together. A request that still exceeds the window fails before network I/O.
+- Responses sends new input and a continuation ID. The client can budget the outgoing payload only.
+  It cannot remove messages already held by the provider.
+- A tool result over the configured text limit becomes an explicitly marked excerpt containing a prefix,
+  a passage matching terms in the question and a suffix. The original execution, call ID and
+  checkpoint metadata are preserved. No additional inference runs. Exact text can be lost, including
+  details inside long JSON values. Raise the limit for tasks requiring full records.
+- The optional MCP limit prioritizes retries, then literal name mentions, then matching words in names
+  and descriptions. Ties use ordinal name order. Built-in tools continue to follow attachment and task
+  permissions. Filtering affects declarations and execution on that turn. It cannot grant permissions or
+  bypass approvals. Leave the cap unset when a large workflow must discover unrelated tools.
+
+The trace reports estimates and the number of removed messages without logging the discarded text.
+Use the [evaluation suite](evaluation.md) to compare accuracy and provider-reported usage on the same tasks.
+
+## Review
+
+Research excerpts and [review handoffs](team-review.md) look for the largest number of distinct
+question terms within 256 characters. This works inside a single long line, including serialized
+tables. Matching ignores case. A passage can match the question and still contain outdated facts.
+The draft does not influence ranking. Both operations run locally without a model call.
+
+## Planning
+
+`SimpleAgent__PlanContextTokens` configures the native Harness context window. It defaults to 32,768
+and must be at least 8,192. The harness reserves 4,096 tokens for output. The planner preserves the
+current user goal when reducing older history. No research tools or external selectors run in this mode.

@@ -4,38 +4,64 @@ using System.Text;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using SimpleAgent.Models.Runs;
-using Md = Markdig.Extensions.Tables;
 using Block = System.Windows.Documents.Block;
 using Inline = System.Windows.Documents.Inline;
+using Md = Markdig.Extensions.Tables;
 
 namespace SealBot.Answers;
 
 /// <summary>Renders assistant Markdown as a selectable document using only native, known WPF elements.</summary>
 internal static class AnswerView
 {
-    internal static RichTextBox Create(string answer) => Create(answer, out _);
+    internal static bool ValidateReview(string question, string answer)
+    {
+        var topic = DesktopTopics.Detect(question);
+        try
+        {
+            foreach (var fence in Markdown.Parse(answer, _pipeline).OfType<FencedCodeBlock>())
+            {
+                if (WidgetParser.IsWidget(fence.Info, topic) && (fence.ClosingFencedCharCount == 0
+                    || WidgetParser.Parse(fence.Info, fence.Lines.ToString(), topic) is null))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+        {
+            return false;
+        }
+    }
 
-    internal static RichTextBox Create(string answer, out Func<string> copyText) =>
+    internal static FlowDocumentScrollViewer Create(string answer) => Create(answer, out _);
+
+    internal static FlowDocumentScrollViewer Create(string answer, out Func<string> copyText) =>
         Render(answer, DesktopTopic.Default, out copyText, out _);
 
     /// <summary>Keeps the original Markdown when the model gives prose instead of a structured card.</summary>
     /// <param name="answer">The model's complete answer.</param>
     /// <param name="question">The message that prompted the answer.</param>
     /// <param name="copyText">Returns plain widget values and preserves surrounding Markdown.</param>
-    internal static FrameworkElement CreateForChat(string answer, string question, out Func<string> copyText)
+    /// <param name="state">Selection and task progress for a virtualized transcript entry.</param>
+    internal static FrameworkElement CreateForChat(string answer, string question, out Func<string> copyText,
+        MessageViewState? state = null)
     {
         var topic = DesktopTopics.Detect(question);
-        var view = Render(answer, topic, out copyText, out bool decorate);
+        var view = Render(answer, topic, out copyText, out bool decorate, state);
         return decorate ? new TopicCard(topic, view) : view;
     }
 
-    private static RichTextBox Render(string answer, DesktopTopic topic, out Func<string> copyText, out bool decorate)
+    private static FlowDocumentScrollViewer Render(string answer, DesktopTopic topic, out Func<string> copyText,
+        out bool decorate, MessageViewState? state = null)
     {
         var document = new FlowDocument { PagePadding = default };
         copyText = () => answer;
@@ -43,24 +69,21 @@ internal static class AnswerView
         try
         {
             var markdown = Markdown.Parse(answer, _pipeline);
-            AppendBlocks(document.Blocks, markdown, topic);
-            var widgets = markdown.Zip(document.Blocks)
-                .Where(pair => pair.Second is BlockUIContainer)
-                .Select(pair => (pair.First.Span, ((BlockUIContainer)pair.Second).Child))
-                .Reverse().ToArray();
-            if (widgets.Length != 0)
-            {
-                copyText = () => CopyText(answer, widgets);
-            }
+            var widgets = AppendBlocks(document.Blocks, markdown, topic);
             if (document.Blocks.Count == 0)
             {
                 document.Blocks.Add(new Paragraph(new Run(answer)));
             }
-            decorate = topic != DesktopTopic.Default && widgets.Length == 0 && markdown.Count > 0
+            decorate = topic != DesktopTopic.Default && widgets is null && markdown.Count > 0
                 && !markdown.Any(block => block is CodeBlock or Md.Table);
             if (topic == DesktopTopic.Sports && widgets is [(_, TimelineCard timeline)])
             {
                 timeline.ShowAthlete();
+            }
+            if (widgets is not null)
+            {
+                state?.RestoreChecklists(widgets.Select(item => item.Widget).OfType<ChecklistCard>());
+                copyText = () => CopyText(answer, widgets);
             }
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
@@ -69,32 +92,54 @@ internal static class AnswerView
             document = new FlowDocument(new Paragraph(new Run(answer))) { PagePadding = default };
         }
 
-        var view = new RichTextBox(document)
+        document.FontSize = BODY_SIZE;
+        var view = new FlowDocumentScrollViewer
         {
-            IsReadOnly = true, IsDocumentEnabled = true, IsUndoEnabled = false,
+            Document = document, IsSelectionEnabled = true, IsToolBarVisible = false,
             BorderThickness = default, Padding = default, Background = Brushes.Transparent, FontSize = BODY_SIZE,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
+        // FlowDocument defaults to Georgia even when its viewer inherits the transcript font.
+        document.SetBinding(FlowDocument.FontFamilyProperty, new Binding(nameof(view.FontFamily)) { Source = view });
+        state?.TrackSelection(view);
+        view.PreviewMouseWheel += ForwardWheel;
         view.SetResourceReference(Control.ForegroundProperty, "Ink");
-        view.SetResourceReference(RichTextBox.SelectionBrushProperty, "Accent");
+        view.SetResourceReference(FlowDocumentScrollViewer.SelectionBrushProperty, "Accent");
         return view;
     }
 
-    private static string CopyText(string original, (SourceSpan Span, UIElement Widget)[] widgets)
+    private static void ForwardWheel(object sender, MouseWheelEventArgs e)
+    {
+        // The document's internal scroll host consumes the wheel even with both scroll bars disabled.
+        if (VisualTreeHelper.GetParent((FlowDocumentScrollViewer)sender) is UIElement parent)
+        {
+            var wheel = new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+            {
+                RoutedEvent = Mouse.MouseWheelEvent
+            };
+            parent.RaiseEvent(wheel);
+            e.Handled = wheel.Handled;
+        }
+    }
+
+    private static string CopyText(string original, IReadOnlyList<(SourceSpan Span, UIElement Widget)> widgets)
     {
         // Keep links, source code and table syntax intact. Only replace rendered data blocks.
         var text = new StringBuilder(original);
-        foreach (var (span, widget) in widgets)
+        for (int index = widgets.Count - 1; index >= 0; index--)
         {
+            var (span, widget) = widgets[index];
             text.Remove(span.Start, span.Length);
             text.Insert(span.Start, AutomationProperties.GetName(widget));
         }
         return text.ToString();
     }
 
-    private static void AppendBlocks(BlockCollection blocks, ContainerBlock container,
-        DesktopTopic topic = DesktopTopic.Default)
+    private static List<(SourceSpan Span, UIElement Widget)>? AppendBlocks(BlockCollection blocks,
+        ContainerBlock container, DesktopTopic topic = DesktopTopic.Default)
     {
+        List<(SourceSpan, UIElement)>? widgets = null;
         foreach (var source in container)
         {
             Block block = source switch
@@ -109,7 +154,12 @@ internal static class AnswerView
             };
             block.Margin = _spacing;
             blocks.Add(block);
+            if (block is BlockUIContainer widget)
+            {
+                (widgets ??= []).Add((source.Span, widget.Child));
+            }
         }
+        return widgets;
     }
 
     private static Paragraph Paragraph(LeafBlock leaf)
@@ -117,7 +167,12 @@ internal static class AnswerView
         var paragraph = new Paragraph();
         if (leaf is HeadingBlock heading)
         {
-            paragraph.FontSize = heading.Level switch { 1 => 24, 2 => 20, _ => 18 };
+            paragraph.FontSize = heading.Level switch
+            {
+                TITLE_LEVEL => TITLE_SIZE,
+                SECTION_LEVEL => SECTION_SIZE,
+                _ => SUBHEADING_SIZE
+            };
             paragraph.FontWeight = FontWeights.SemiBold;
         }
         if (leaf.Inline is { } content)
@@ -270,6 +325,11 @@ internal static class AnswerView
         }
     }
 
+    private const int TITLE_LEVEL = 1;
+    private const int SECTION_LEVEL = 2;
+    private const double TITLE_SIZE = 24;
+    private const double SECTION_SIZE = 20;
+    private const double SUBHEADING_SIZE = 18;
     private const double BODY_SIZE = 16;
     private const double CODE_SIZE = 14;
     private const double TABLE_SIZE = 15;

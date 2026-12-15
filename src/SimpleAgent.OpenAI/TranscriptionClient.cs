@@ -9,7 +9,7 @@ using SimpleAgent.Models.Turns;
 namespace SimpleAgent.OpenAI;
 
 /// <summary>Sends one bounded voice note to the OpenAI file transcription endpoint.</summary>
-public sealed class TranscriptionClient
+public sealed class TranscriptionClient : SimpleAgent.Abstractions.ITranscriptionClient
 {
     /// <summary>Uses the shared HTTP budget, configured credentials and inspector.</summary>
     /// <param name="http">The same HTTP transport used for model turns.</param>
@@ -25,9 +25,14 @@ public sealed class TranscriptionClient
         _trace = trace;
     }
 
-    internal async Task<ToolExecution> TranscribeAsync(FunctionCall call, VoiceNote audio, CancellationToken token)
+    /// <inheritdoc/>
+    public async Task<ToolExecution> TranscribeAsync(FunctionCall call, VoiceNote audio, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        if (_options.ChatEndpoint is not null)
+        {
+            return ToolExecution.Failed(call, "Transcription is unavailable for this provider.");
+        }
         using var request = new HttpRequestMessage(HttpMethod.Post, _endpoint);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
         using var form = new MultipartFormDataContent();

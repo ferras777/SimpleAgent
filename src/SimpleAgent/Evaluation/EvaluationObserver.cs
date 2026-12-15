@@ -1,12 +1,13 @@
+using System.Text.Json;
 using SimpleAgent.Abstractions;
-using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Runs;
+using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
 
 namespace SimpleAgent.Evaluation;
 
 /// <summary>Collects per-task usage and tool outcomes while forwarding lifecycle events to the console.</summary>
-internal sealed class EvaluationObserver : IRunObserver
+internal sealed class EvaluationObserver : IEvaluationObserver
 {
     internal EvaluationObserver(IRunObserver timeline)
     {
@@ -14,12 +15,29 @@ internal sealed class EvaluationObserver : IRunObserver
         _timeline = timeline;
     }
 
-    internal void BeginTask()
+    /// <inheritdoc/>
+    public void BeginTask(DatasetRow row)
     {
+        _arguments = row.ExpectedArguments;
+        _sources = row.ExpectedSources;
+        _missing = row.ExpectedEvidence?.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _required = _missing?.Count ?? 0;
+        _successful.Clear();
+        RepeatedCalls = 0;
+        _index = 0;
+        _matched = true;
+        SourcesMatch = _sources is null ? null : false;
+        SelectedMode = ResearchMode.Single;
         StartedTurns = 0;
-        CompletedTurns = 0;
-        _reportedTokens = 0;
+        _usage = new RunUsage();
         _calls.Clear();
+    }
+
+    /// <inheritdoc/>
+    public void RouteSelected(ResearchMode mode, string reason)
+    {
+        SelectedMode = mode;
+        _timeline.RouteSelected(mode, reason);
     }
 
     /// <inheritdoc/>
@@ -32,8 +50,12 @@ internal sealed class EvaluationObserver : IRunObserver
     /// <inheritdoc/>
     public void ModelFinished(ModelTurn response)
     {
-        CompletedTurns++;
-        _reportedTokens += response.Tokens;
+        _usage.Include(response.Tokens);
+        if (_sources is not null && response.Review is null)
+        {
+            var urls = response.Sources.Select(citation => citation.Url).ToHashSet(StringComparer.Ordinal);
+            SourcesMatch = _sources.Length == 0 ? urls.Count == 0 : _sources.All(urls.Contains);
+        }
         foreach (string status in response.SearchStatuses)
         {
             _calls.Add(new(StartedTurns, ToolNames.WEB, "hosted", status, null));
@@ -46,6 +68,11 @@ internal sealed class EvaluationObserver : IRunObserver
     public void ToolStarted(FunctionCall call)
     {
         _calls.Add(new(StartedTurns, call.Name, "local", "started", null));
+        if (_arguments is not null)
+        {
+            _matched &= _index < _arguments.Length && Matches(_arguments[_index], call.Arguments);
+            _index++;
+        }
         _timeline.ToolStarted(call);
     }
 
@@ -53,6 +80,14 @@ internal sealed class EvaluationObserver : IRunObserver
     public void ToolFinished(ToolExecution result)
     {
         _calls[^1] = _calls[^1] with { Status = result.Error is null ? "completed" : "failed", Error = result.Error };
+        if (result.Error is null)
+        {
+            _missing?.RemoveWhere(text => result.Output.Contains(text, StringComparison.OrdinalIgnoreCase));
+            if (!_successful.Add((result.Call.Name, result.Call.Arguments)))
+            {
+                RepeatedCalls++;
+            }
+        }
         _timeline.ToolFinished(result);
     }
 
@@ -60,20 +95,37 @@ internal sealed class EvaluationObserver : IRunObserver
     public void CheckpointObserved(TaskCheckpoint checkpoint, int remainingTurns) =>
         _timeline.CheckpointObserved(checkpoint, remainingTurns);
 
-    internal int StartedTurns { get; private set; }
-    internal int CompletedTurns { get; private set; }
-    internal long? Tokens => StartedTurns == CompletedTurns ? _reportedTokens : null;
-    internal IReadOnlyList<ToolAttempt> Calls => _calls;
+    private static bool Matches(JsonElement expected, string arguments)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(arguments);
+            return expected.ValueKind == JsonValueKind.Object && JsonElement.DeepEquals(expected, json.RootElement);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 
-    /// <summary>Describes a tool execution visible to the evaluation without retaining its input or output.</summary>
-    /// <param name="Turn">The one-based model turn.</param>
-    /// <param name="Name">The tool identifier.</param>
-    /// <param name="Source">The local process or hosted provider.</param>
-    /// <param name="Status">The observed execution status.</param>
-    /// <param name="Error">The local failure message when available.</param>
-    internal sealed record ToolAttempt(int Turn, string Name, string Source, string Status, string? Error);
+    public bool? ArgumentsMatch => _arguments is null ? null : _matched && _index == _arguments.Length;
+    public bool? SourcesMatch { get; private set; }
+    public double? EvidenceCoverage => _required == 0 ? null : (_required - _missing!.Count) / (double)_required;
+    public int RepeatedCalls { get; private set; }
+    public ResearchMode? SelectedMode { get; private set; }
+    public int StartedTurns { get; private set; }
+    public int CompletedTurns => _usage.Turns;
+    public long? Tokens => StartedTurns == CompletedTurns ? _usage.Tokens : null;
+    public IReadOnlyList<ToolAttempt> Calls => _calls;
 
+    private JsonElement[]? _arguments;
+    private string[]? _sources;
+    private HashSet<string>? _missing;
+    private int _required;
+    private readonly HashSet<(string Tool, string Arguments)> _successful = [];
+    private int _index;
+    private bool _matched;
     private readonly IRunObserver _timeline;
     private readonly List<ToolAttempt> _calls = [];
-    private long? _reportedTokens;
+    private RunUsage _usage = new();
 }

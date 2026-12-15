@@ -1,0 +1,2 @@
+The previous answer was rejected because evidence checks remain open. Resume the original task.
+Use the earlier mismatch details to repeat the same check on the correct source or range before answering.

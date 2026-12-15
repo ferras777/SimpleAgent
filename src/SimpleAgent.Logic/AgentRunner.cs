@@ -1,14 +1,15 @@
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Models.Runs;
-using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
 
 namespace SimpleAgent.Logic;
 
 /// <summary>Coordinates model turns and local tools until the task yields a final answer.</summary>
-public sealed class AgentRunner
+public sealed class AgentRunner : IAgentRunner
 {
     /// <summary>Connects the run policy to the session's model, tools and progress observer.</summary>
     /// <param name="client">The model provider.</param>
@@ -32,8 +33,41 @@ public sealed class AgentRunner
         _client = client;
         _tools = tools;
         _observer = observer;
+        _useWorkflow = options.Value.UseWorkflow;
+        _skillDirectory = options.Value.SkillDirectory;
         _maxTurns = options.Value.MaxTurns;
+        _maxTokens = options.Value.MaxTokens;
+        _maxExternalTools = options.Value.MaxExternalTools;
+        _policies = options.Value.AgentPolicies;
         _logger = logger;
+    }
+
+    /// <summary>Reserves one request for an isolated specialist after the research harness finishes.</summary>
+    /// <param name="client">The research model provider.</param>
+    /// <param name="tools">The research tool dispatcher.</param>
+    /// <param name="observer">The shared lifecycle observer.</param>
+    /// <param name="options">The total budget across the two agents.</param>
+    /// <param name="logger">The run diagnostics logger.</param>
+    /// <param name="reviewer">The stateless reviewer with no tools.</param>
+    public AgentRunner(IModelClient client, ILocalTools tools, IRunObserver observer, IOptions<RunOptions> options,
+        ILogger<AgentRunner> logger, IReviewAgent reviewer) : this(client, tools, observer, options, logger)
+    {
+        ArgumentNullException.ThrowIfNull(reviewer);
+        _reviewer = reviewer;
+    }
+
+    /// <summary>Connects a single research invocation to its durable journal.</summary>
+    /// <param name="client">The model provider.</param>
+    /// <param name="tools">The local function dispatcher.</param>
+    /// <param name="observer">The lifecycle observer.</param>
+    /// <param name="options">The validated run limits.</param>
+    /// <param name="logger">The run diagnostics logger.</param>
+    /// <param name="journal">The journal scoped to the current invocation.</param>
+    public AgentRunner(IModelClient client, ILocalTools tools, IRunObserver observer, IOptions<RunOptions> options,
+        ILogger<AgentRunner> logger, IRunJournal journal) : this(client, tools, observer, options, logger)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        _journal = journal;
     }
 
     /// <summary>Runs a task and returns the final answer and its observed evidence.</summary>
@@ -53,114 +87,132 @@ public sealed class AgentRunner
     /// <param name="token">Cancels model, tool and user exchanges.</param>
     /// <param name="externalTools">The connected session for the task's external tools.</param>
     /// <param name="clarification">The channel for a user reply when a question blocks progress.</param>
-    public async Task<RunResult> RunAsync(AgentTask task, CancellationToken token, IExternalTools? externalTools,
+    public Task<RunResult> RunAsync(AgentTask task, CancellationToken token, IExternalTools? externalTools,
+        IUserClarification? clarification) => AgentTelemetry.MeasureAsync(AgentTelemetry.RESEARCH,
+            () => RunCoreAsync(task, token, externalTools, clarification));
+
+    private async Task<RunResult> RunCoreAsync(AgentTask task, CancellationToken token, IExternalTools? externalTools,
         IUserClarification? clarification)
     {
         ArgumentNullException.ThrowIfNull(task);
-        var allowance = new AttachmentAllowance(task.Tools.Contains(ToolNames.OPEN_DOCUMENT));
-        await using var webSession = allowance.WebDocumentsEnabled ? _tools.StartWebSession() : null;
-        List<ToolContinuation> history = [];
-        HashSet<string> unresolved = new(StringComparer.OrdinalIgnoreCase);
-        bool retriedSearch = false;
-        for (int turn = 1; turn <= _maxTurns; turn++)
+        token.ThrowIfCancellationRequested();
+        var requested = task.Mode ?? (_useWorkflow ? ResearchMode.Workflow :
+            _reviewer is null || task.IsChat ? ResearchMode.Single : ResearchMode.Team);
+        var (mode, reason) = ResearchRouter.Choose(task, requested, _maxTurns, _reviewer is not null);
+        bool review = mode == ResearchMode.Team;
+        if (review && (_maxTurns < ReviewAgent.MIN_TURNS || _reviewer is null || _journal is not null))
         {
-            token.ThrowIfCancellationRequested();
-            _observer.ModelStarted(turn);
-            var availableTask = task.WithUserClarification(clarification is not null && turn < _maxTurns);
-            var turnTask = allowance.PrepareTurn(availableTask).WithRemainingTurns(_maxTurns - turn + 1);
-            var response = await _client.SendAsync(turnTask, history.LastOrDefault(), token);
-            _observer.ModelFinished(response);
-            if (response.Calls.IsEmpty)
-            {
-                if (!retriedSearch && response.AllSearchesFailed && string.IsNullOrWhiteSpace(response.Answer)
-                    && turnTask.Tools.Contains(ToolNames.WEB) && turn + 1 < _maxTurns)
-                {
-                    history.Add(ToolContinuation.RetrySearch(response));
-                    retriedSearch = true;
-                    continue;
-                }
-
-                if (unresolved.Count != 0)
-                {
-                    throw new InvalidDataException("Unresolved task checkpoints: " + string.Join(", ", unresolved));
-                }
-
-                if (string.IsNullOrWhiteSpace(response.Answer))
-                {
-                    throw new InvalidDataException("Web search failed and the model returned no answer.");
-                }
-
-                _logger.LogDebug("Run completed after {TurnCount} model turns", turn);
-                return new RunResult(response, history);
-            }
-
-            if (turnTask.IsFinalTurn)
-            {
-                break;
-            }
-
-            List<ToolExecution> outputs = [];
-            var nextTask = task;
-            foreach (var call in response.Calls)
-            {
-                token.ThrowIfCancellationRequested();
-                _observer.ToolStarted(call);
-                ToolExecution execution;
-                if (call.Name == ToolNames.ASK_USER)
-                {
-                    execution = clarification is null
-                        ? ToolExecution.Failed(call, "User clarification is unavailable for this task.")
-                        : await clarification.AskAsync(call, token);
-                    clarification = null;
-                }
-                else
-                {
-                    execution = task.ExternalTools.ContainsKey(call.Name) && externalTools is not null
-                        ? await externalTools.ExecuteAsync(call, token)
-                        : await _tools.ExecuteAsync(call, task.Attachment, allowance, token, webSession);
-                }
-
-                if (execution.FileNumber is { } number)
-                {
-                    if (task.Files.Length > 1 && number > 0 && number <= task.Files.Length)
-                    {
-                        nextTask = task.SelectFile(number);
-                    }
-                    else
-                    {
-                        execution = ToolExecution.Failed(call, "Choose an attachment number offered for this message.");
-                    }
-                }
-
-                var result = allowance.Admit(execution);
-                _observer.ToolFinished(result);
-                if (result.Checkpoint is { } check)
-                {
-                    if (check.Verified)
-                    {
-                        unresolved.Remove(check.Requirement);
-                    }
-                    else
-                    {
-                        unresolved.Add(check.Requirement);
-                    }
-
-                    _observer.CheckpointObserved(check, _maxTurns - turn);
-                }
-
-                outputs.Add(result);
-            }
-
-            history.Add(new ToolContinuation(response, outputs));
-            task = nextTask;
+            throw new InvalidOperationException("Team mode needs a reviewer, two turns and no checkpoint.");
         }
-
-        throw new TurnLimitExceededException(_maxTurns);
+        if (task.Mode.HasValue || mode != ResearchMode.Single)
+        {
+            _observer.RouteSelected(mode, reason);
+        }
+        System.Diagnostics.Activity.Current?.SetTag("agent.mode", mode.ToString());
+        int workerTurns = review ? _maxTurns - 1 : _maxTurns;
+        await using var run = new RunContext(task, _client, _observer, _tools, externalTools, clarification,
+            workerTurns, _maxTokens, _maxExternalTools, _policies, _journal);
+        var draft = mode == ResearchMode.Workflow
+            ? await ResearchWorkflow.ExecuteAsync(task, run, _maxTurns,
+                cancellation => RunHarnessAsync(run, clarification, cancellation), token)
+            : await RunHarnessAsync(run, clarification, token);
+        var completed = review
+            ? await ReviewWorkflow.ExecuteAsync(task, run, _reviewer!, draft,
+                cancellation => RunHarnessAsync(run, clarification, cancellation), token)
+            : draft;
+        _logger.LogDebug("Run completed after {TurnCount} model turns", completed.Turns);
+        return completed;
     }
 
+    private async Task<RunResult> RunHarnessAsync(RunContext run, IUserClarification? clarification,
+        CancellationToken token)
+    {
+        var chat = new RunChatClient(run);
+        var agent = CreateHarness(chat, run.TurnLimit);
+        using var telemetry = agent.GetService<OpenTelemetryAgent>();
+        using var pipeline = agent.GetService<IChatClient>()
+            ?? throw new InvalidOperationException("The agent harness requires a chat client.");
+        var session = await agent.CreateSessionAsync(token);
+        if (_skillDirectory is not null && !run.HasSkill)
+        {
+            run.ActivateSkill(await SelectedSkill.LoadAsync(_skillDirectory, agent, session, token));
+        }
+        var response = await agent.RunAsync(run.Question, session, cancellationToken: token);
+        while (response.Messages.SelectMany(message => message.Contents)
+            .OfType<ToolApprovalRequestContent>().ToArray() is { Length: > 0 } requests)
+        {
+            var decisions = new ChatMessage(ChatRole.User, new List<AIContent>());
+            foreach (var request in requests)
+            {
+                decisions.Contents.Add(await chat.DecideAsync(request, clarification as IToolApproval, token));
+            }
+
+            response = await agent.RunAsync([decisions], session, cancellationToken: token);
+        }
+        return response.Messages.LastOrDefault()?.RawRepresentation as RunResult
+            ?? throw new InvalidDataException("Expected a completed run from the agent.");
+    }
+
+    internal static HarnessAgent CreateHarness(RunChatClient chat, int maxTurns)
+    {
+        var options = new HarnessAgentOptions
+        {
+            Name = AGENT_NAME,
+            OpenTelemetrySourceName = AGENT_NAME,
+            MaximumIterationsPerRequest = maxTurns,
+            // Instructions and tools come exclusively from the task's provider contract.
+            HarnessInstructions = string.Empty,
+            DisableWebSearch = true,
+            DisableFileMemory = true,
+            DisableAgentSkillsProvider = true,
+            DisableTodoProvider = true,
+            DisableAgentModeProvider = true,
+            DisableToolAutoApproval = true
+        };
+        ConfigureRecovery(options, maxTurns);
+        var agent = new HarnessAgent(chat, options);
+        var functions = agent.GetService<FunctionInvokingChatClient>()
+            ?? throw new InvalidOperationException("The agent harness requires function invocation.");
+        functions.AdditionalTools = chat.Functions;
+        functions.FunctionInvoker = chat.Middleware.InvokeAsync;
+        functions.AllowConcurrentInvocation = false;
+        functions.MaximumConsecutiveErrorsPerRequest = 0;
+        return agent;
+    }
+
+    private static void ConfigureRecovery(HarnessAgentOptions options, int maxTurns)
+    {
+        // Only the loop evaluator API is experimental in Harness 1.28. Keep the opt-in local to this adapter.
+#pragma warning disable MAAI001
+        options.LoopAgentOptions = new LoopAgentOptions
+        {
+            MaxIterations = maxTurns,
+            NonStreamingReturnsLastResponseOnly = true
+        };
+        options.LoopEvaluators = [new DelegateLoopEvaluator(static (context, token) =>
+        {
+            token.ThrowIfCancellationRequested();
+            var last = context.LastResponse.Messages.LastOrDefault()?.RawRepresentation;
+            if (last is ToolContinuation)
+            {
+                AgentTelemetry.RecordRecovery();
+            }
+            return ValueTask.FromResult(last is ToolContinuation ? LoopEvaluation.Continue() : LoopEvaluation.Stop());
+        })];
+#pragma warning restore MAAI001
+    }
+
+    private const string AGENT_NAME = "SimpleAgent";
     private readonly IModelClient _client;
     private readonly ILocalTools _tools;
     private readonly IRunObserver _observer;
+    private readonly IReviewAgent? _reviewer;
+    private readonly bool _useWorkflow;
+    private readonly string? _skillDirectory;
     private readonly int _maxTurns;
+    private readonly long? _maxTokens;
+    private readonly AgentPolicies _policies;
+    private readonly IRunJournal? _journal;
+    private readonly int? _maxExternalTools;
     private readonly ILogger<AgentRunner> _logger;
 }
