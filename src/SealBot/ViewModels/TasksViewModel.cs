@@ -11,6 +11,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         Func<Func<IWorkEngine, Task<WorkItem>>, CancellationToken, Task<WorkItem>> schedule)
     {
         _store = store;
+        Board = new DashboardModel(store, this);
         _schedule = schedule;
         New = new ChatCommand(_ => Select(null), () => Idle);
         Refresh = new ChatCommand(_ => Reload(), () => Idle);
@@ -267,6 +268,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     internal Func<string?>? PickOutput { get; set; }
     internal Func<string, bool>? Confirm { get; set; }
     public event PropertyChangedEventHandler? PropertyChanged;
+    public DashboardModel Board { get; }
     public ChatCommand New { get; }
     public ChatCommand Refresh { get; }
     internal Action<string?, Func<ChatLibrary?, bool>>? PickLibrary { get; set; }

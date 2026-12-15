@@ -146,6 +146,33 @@ public sealed class TasksTests : IDisposable
         Assert.Empty(panel.Observations);
     }
 
+    [Fact]
+    public async Task DashboardSchedulesOnlyReviewedPlansAndRemovesFutureRunsAsync()
+    {
+        IWorkStore store = new WorkStore(Options.Create(new WorkOptions { Root = _root.FullName }));
+        store.Create(Example() with { Results = [], Requests = 1, Tokens = 23 });
+        var panel = new TasksViewModel(store, (_, _) => throw new InvalidOperationException());
+        panel.Selected = Assert.Single(panel.Items);
+        var board = panel.Board;
+        board.Page = "Automations";
+        board.Due = "2027-01-04 08:15";
+        board.Frequency = "weekly";
+        await board.Schedule.ExecuteAsync();
+        Assert.Empty(store.Schedules());
+        panel.Confirm = _ => true;
+        await board.Schedule.ExecuteAsync();
+        Assert.Equal("weekly", Assert.Single(board.Schedules).Frequency);
+        await board.Remove.ExecuteAsync("sample");
+        Assert.Empty(store.Schedules());
+        board.Page = "Usage";
+        Assert.Contains("23 tokens", board.Totals);
+        Assert.Contains("1 request ", board.Totals);
+        Assert.Contains("Cost unknown", board.Totals);
+        Assert.Single(board.Runs);
+        await board.Open.ExecuteAsync(panel.Selected);
+        Assert.True(board.Tasks);
+    }
+
     private static WorkItem Example() => new()
     {
         Name = "sample", Goal = "Check", Model = "fixture", Provider = "responses", Limits = new WorkOptions(),

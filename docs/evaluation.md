@@ -12,6 +12,25 @@ Eight [autonomous task checks](autonomous-tasks.md#offline-evaluation) run separ
 For multi-step decisions with conflicting sources, use the separate
 [paired evidence benchmark](conflicting-evidence.md). It keeps the original 30-task set unchanged.
 
+## Autonomous release assessment
+
+The 2.33 release keeps advanced execution opt-in. The [offline task suite](autonomous-tasks.md#offline-evaluation)
+checks orchestration. [Integration tests](../tests/SimpleAgent.Tests/Integration/WorkTests.cs) also cover
+mixed document origins, concurrent branches, one-use MCP decisions, schedule priority, missed periods and
+UTC reservations. These tests use scripted inference and disposable data.
+
+Before a major release, compare the ordinary agent, checked sequential tasks and checked parallel
+tasks on the same held-out document and arithmetic cases. Use one fixed model and equal total request
+allowances per attempt including planning, repairs and review. Score against independent answers and
+source locations. Record wall time, requests, reported tokens, missing usage, rejected drafts and
+incorrectly accepted answers. Keep incomplete attempts in the report. Never repeat a failed attempt
+to select a better answer. Do not run external writes during a model comparison.
+
+A promotion decision needs complete, comparable runs. Check that the candidate preserves previously
+correct answers and improves correctness or latency without increased false acceptance. Also rehearse
+a stopped worker, a changed source, a lost approval and a time-zone change in a disposable profile.
+A real-model comparison and an unattended OS restart rehearsal remain open.
+
 ## Compare two revisions
 
 Complete the [GAIA setup](gaia.md#evaluate-a-gaia-split) once. Run these commands from the repository
