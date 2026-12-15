@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.69.0** adds a [worker restart rehearsal](docs/autonomous-tasks.md#worker-restart-rehearsal) to offline verification.
+
 **v2.68.0** verifies [requested source lines](docs/routing.md#verbatim-citations-in-single) in Single.
 
 **v2.67.0** isolates [checked file extraction](docs/autonomous-tasks.md#extracted-facts) from final synthesis.

@@ -543,6 +543,22 @@ month of dispatch. Unused requests return at settlement. A crash retains the res
 settings are `SimpleAgent__Tasks__DailyRequests` (100) and `SimpleAgent__Tasks__MonthlyRequests`
 (1000). They exclude manual starts and resumes, and do not limit provider fees in dollars.
 
+### Worker restart rehearsal
+
+Run this offline check with a fresh directory. It uses a local model fixture and its own
+SQLite database. The test leaves the database in the selected directory for inspection.
+
+```powershell
+dotnet run --project build/AutonomousPilot -c Release -- --check-restart obj/restart-check
+```
+
+A child process dispatches a one-time schedule and exits during its second model request.
+A fresh host must find one interrupted run, keep the first result and the original reservation,
+and leave the consumed trigger inactive. The test explicitly resumes the interrupted copy.
+It verifies that only one more request runs and that the template remains paused. The interrupted
+request remains in the timeline with unknown token usage. This exercises process recovery.
+Automatic startup after an operating system reboot depends on the deployment scheduler.
+
 ## Agent dashboard
 
 Open the checklist next to **Trace** to reach **Tasks**. Select a reviewed, unexecuted plan and

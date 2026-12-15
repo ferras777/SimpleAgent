@@ -13,6 +13,11 @@ internal static class Program
 {
     private static async Task Main(string[] args)
     {
+        if (args is [RestartCheck.CHECK or RestartCheck.CHILD, var directory])
+        {
+            await RestartCheck.RunAsync(directory, args[0] == RestartCheck.CHILD);
+            return;
+        }
         var cases = args switch
         {
             [CHECK or LIVE, _] => Case.All,
