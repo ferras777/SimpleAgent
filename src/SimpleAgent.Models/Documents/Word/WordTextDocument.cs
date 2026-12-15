@@ -92,6 +92,8 @@ public sealed class WordTextDocument
         return text[start..end];
     }
 
+    internal ImmutableArray<WordPassage> Passages => _passages;
+
     /// <summary>Gets the total number of indexed body paragraphs and table rows.</summary>
     public int PassageCount => _passages.Length;
     private const char WORD_SEPARATOR = ' ';

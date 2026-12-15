@@ -16,6 +16,7 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
         Send = new ChatCommand(_ => SubmitAsync(), () => !ReadOnly && !string.IsNullOrWhiteSpace(Draft));
         Stop = new ChatCommand(_ => Cancel(), () => Busy && !_state.Stopping && !_closing);
         NewChat = new ChatCommand(_ => Reset(), () => Idle);
+        ManageLibrary = new ChatCommand(_ => OpenLibrary(), () => Idle);
         ManageMemory = new ChatCommand(_ => OpenMemory(), () => Idle);
         Attach = new ChatCommand(_ => PickFiles(), () => Idle);
         RemoveFile = new ChatCommand(Remove, () => Idle);
@@ -95,6 +96,28 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
             Draft = text;
             FocusRequested?.Invoke(true);
         }
+    }
+
+    private void OpenLibrary()
+    {
+        ConnectionsOpen = false;
+        LibraryRequested?.Invoke(CreateLibraryEditor(LibraryCatalog.Local()));
+    }
+
+    internal LibraryViewModel CreateLibraryEditor(LibraryCatalog catalog) =>
+        new(catalog, _session.Library?.Entry.Name, ApplyLibrary);
+
+    private bool ApplyLibrary(ChatLibrary? library)
+    {
+        if (!Idle || !Reset())
+        {
+            return false;
+        }
+        _session.Library = library;
+        Notify(nameof(LibraryLabel));
+        Notify(nameof(LibraryHint));
+        Notify(nameof(LibraryActive));
+        return true;
     }
 
     private void OpenMemory()
@@ -247,14 +270,6 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
             if (_state.Connecting)
             {
                 LoadServers();
-        try
-        {
-            _memoryProfile = _session.Memory.ActiveProfile;
-        }
-        catch (Exception ex) when (IsMemoryError(ex))
-        {
-            ReportMemoryError();
-        }
             }
             _running = null;
             _state.Complete();
@@ -281,8 +296,8 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
     private void Refresh()
     {
         Notify(null);
-        foreach (var command in new[] { Send, Stop, NewChat, ManageMemory, Attach, RemoveFile, UseExample, Connect,
-                     ToggleConnections, SwitchTheme })
+        foreach (var command in new[] { Send, Stop, NewChat, ManageMemory, ManageLibrary, Attach, RemoveFile,
+                     UseExample, Connect, ToggleConnections, SwitchTheme })
         {
             command.Refresh();
         }
@@ -303,6 +318,14 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
     internal event Action<bool>? FocusRequested;
     internal event Action? DraftReset;
     internal event Action<MemoryViewModel>? MemoryRequested;
+    internal event Action<LibraryViewModel>? LibraryRequested;
+    public ChatCommand ManageLibrary { get; }
+    public bool LibraryActive => _session.Library is not null;
+    public string LibraryLabel => _session.Library?.Entry.Name ?? "Library";
+    public string LibraryHint => _session.Library is { } library
+        ? $"{library.Entry.Name} · {library.Knowledge.Documents.Length} documents · " +
+            (library.Entry.Skill is null ? "No skill" : Path.GetFileName(Path.GetDirectoryName(library.Entry.Skill)))
+        : "Manage skills and knowledge bases";
     public ChatCommand ManageMemory { get; }
     public bool MemoryEnabled => _memoryProfile is not null;
     public string MemoryHint => MemoryEnabled ? $"Memory · {_memoryProfile}" : "Manage memory";

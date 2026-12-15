@@ -40,6 +40,8 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
 
     private IHost Host => _host ??= AgentHost.Desktop(this, this, Answers.AnswerView.ValidateReview);
 
+    public ChatLibrary? Library { get; set; }
+
     public ResearchMode Mode { get; set; }
 
     /// <inheritdoc/>
@@ -88,7 +90,21 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
         }
 
         var store = host.Services.GetRequiredService<IConversationStore>();
-        var task = AgentTask.ForChat(text, paths.Length == 0 ? _files : files, _previous ?? store.Load());
+        IReadOnlyList<Attachment> current = paths.Length == 0 ? _files : files;
+        var task = Library is { } library
+            ? library.CreateTask(text, current, _previous, token)
+            : AgentTask.ForChat(text, current, _previous ?? store.Load());
+        if (Library is { } active)
+        {
+            Detail("Library", $"{active.Entry.Name} · {task.Passages.Length} matching passages");
+            if (active.Entry.Skill is { } skill)
+            {
+                string directory = Path.GetDirectoryName(skill)!;
+                var client = host.Services.GetRequiredService<Microsoft.Extensions.AI.IChatClient>();
+                task = task.WithSkill(await SelectedSkill.ResolveAsync(directory, active.Preview!, client, token));
+                Detail("Skill", Path.GetFileName(directory));
+            }
+        }
         if (_previousReview is not null)
         {
             task = task.WithPreviousReview(_previousReview);
@@ -108,14 +124,17 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
         var result = await host.Services.GetRequiredService<IAgentRunner>()
             .RunAsync(task.WithMode(Mode), token, connection, this);
         token.ThrowIfCancellationRequested();
-        store.Save(result.ResearchResponse);
+        if (Library is null)
+        {
+            store.Save(result.ResearchResponse);
+        }
         _previousReview = result.Answer != result.ResearchAnswer ? result.Answer : null;
         if (_previousReview is not null)
         {
             Detail("Review", "The next question will include the displayed answer.");
         }
         _previous = result.ResearchResponse;
-        _files = task.Files;
+        _files = current;
         foreach (var source in result.Sources)
         {
             Detail(source.Title, source.Url);

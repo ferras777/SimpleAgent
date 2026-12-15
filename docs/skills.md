@@ -4,7 +4,8 @@
 
 A skill is a reusable set of instructions for one kind of task. Choose one trusted directory
 with `--skill DIR`. The CLI loads it for the research worker in `ask` or each `eval gaia` task,
-or for the planner in `plan`. SealBot does not scan your computer for skills.
+or for the planner in `plan`. In [SealBot Library](library.md), select **Choose SKILL.md** to
+inspect a single skill before using it. SealBot does not scan your computer for skills.
 
 ## Try a sample
 
@@ -44,7 +45,7 @@ cannot be combined with this option.
 The [loader](../src/SimpleAgent.Logic/Skills/SelectedSkill.cs) uses Microsoft Agent Framework's
 [Agent Skills](https://learn.microsoft.com/en-us/agent-framework/agents/skills) API.
 `AgentFileSkillsSource` discovers and validates the manifest with the current agent and session.
-The CLI reads the selected body through `GetContentAsync` and adds it to the worker or planner instructions.
+Both hosts read the selected body through `GetContentAsync` and adds it to the worker or planner instructions.
 This explicit selection keeps the [harness](https://learn.microsoft.com/en-us/agent-framework/concepts/harness)
 skill discovery tools disabled. The reviewer receives its own instructions.
 

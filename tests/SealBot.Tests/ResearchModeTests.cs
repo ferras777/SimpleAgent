@@ -24,6 +24,7 @@ public sealed class ResearchModeTests
         model.SingleMode = true;
         Assert.True(model.TeamMode);
         Assert.False(model.ManageMemory.CanExecute(null));
+        Assert.False(model.ManageLibrary.CanExecute(null));
         await model.Stop.ExecuteAsync();
         await send;
         model.SingleMode = true;

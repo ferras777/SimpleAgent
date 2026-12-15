@@ -89,6 +89,24 @@ public sealed class AgentTask
     /// <summary>Gets the displayed correction associated with the previous response ID.</summary>
     public string? PreviousReviewedAnswer { get; private set; }
 
+    /// <summary>Retrieves untrusted passages from documents already available in this chat.</summary>
+    /// <param name="knowledge">The explicitly activated knowledge base.</param>
+    /// <param name="token">Cancels retrieval before inference.</param>
+    public AgentTask WithKnowledge(KnowledgeBase knowledge, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(knowledge);
+        if (!IsChat || !knowledge.Documents.All(Files.Contains))
+        {
+            throw new InvalidOperationException("Knowledge documents must belong to this chat.");
+        }
+        var copy = (AgentTask)MemberwiseClone();
+        copy.Passages = knowledge.Search(Question, token);
+        return copy;
+    }
+
+    /// <summary>Gets the matching excerpts included as reference data on the initial turn.</summary>
+    public ImmutableArray<KnowledgePassage> Passages { get; private set; } = [];
+
     /// <summary>Copies the task with explicit guidance while retaining all existing tool permissions.</summary>
     /// <param name="instructions">The selected skill instructions.</param>
     public AgentTask WithSkill(string instructions)
@@ -112,6 +130,7 @@ public sealed class AgentTask
         selected.Mode = Mode;
         selected.PreviousReviewedAnswer = PreviousReviewedAnswer;
         selected.SkillInstructions = SkillInstructions;
+        selected.Passages = Passages;
         return selected.WithExternalBindings(ExternalTools);
     }
 
