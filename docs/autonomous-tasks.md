@@ -6,6 +6,20 @@ A task starts with a goal. One structured model request creates a plan. A fresh 
 Framework Harness session runs each step with the original goal, approved inputs and prior results.
 The last step produces the deliverable. Completed steps survive restarts.
 
+## SealBot
+
+Open the checklist icon beside **Trace**. Choose **New task**, give it a unique name, describe the
+deliverable and select any files. **Allow web research** is off by default. **Start task** makes
+a planning request. Leave the review checkbox selected to inspect the plan before execution.
+
+![A paused task in SealBot with two example results and one pending step](sealbot-tasks.png)
+
+Use **Edit plan** to change the remaining steps, one per line. **Save steps** keeps completed results.
+**Resume** advances the task. **Pause** stops after the current step. **Retry** restarts a failed step.
+**Cancel task** requires confirmation and is permanent. **Export Markdown** writes the final answer
+to a new file you select. Closing the task window pauses active work. Select the saved task to resume.
+The CLI and desktop use the same local database. Use **Refresh** to see changes from another process.
+
 ## Try a task
 
 The following example makes live model calls during start and resume. All inspection, editing and

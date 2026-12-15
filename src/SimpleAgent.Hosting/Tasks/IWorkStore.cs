@@ -1,7 +1,3 @@
-using System.Collections.Immutable;
-using System.Text.Json;
-using Microsoft.Data.Sqlite;
-
 namespace SimpleAgent.Hosting;
 
 /// <summary>Serializes state changes in SQLite and excludes duplicate executors across processes.</summary>

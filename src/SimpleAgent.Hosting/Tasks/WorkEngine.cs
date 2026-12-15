@@ -109,6 +109,7 @@ internal sealed class WorkEngine : IWorkEngine
                 throw new TimeoutException("The task time budget is exhausted.");
             }
             deadline.CancelAfter(remaining);
+            work.Save(work.Item);
             var files = new List<Attachment>();
             foreach (var file in item.Files)
             {

@@ -9,6 +9,9 @@ It uses the same `SimpleAgent__*` settings as the CLI. The window keeps one conv
 in memory. Closing it clears the local chat. To continue the provider conversation after closing
 SealBot, opt in to a [named session](running-tasks.md#named-sessions).
 
+Open the checklist in the title bar for [**Research tasks**](autonomous-tasks.md#sealbot).
+A saved task has its own files, progress, controls and Markdown export.
+
 Choose [**Library**](library.md) beside the research modes to save a set of documents,
 review a skill or use both together. The button shows the active library name.
 

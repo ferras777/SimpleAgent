@@ -57,6 +57,8 @@
                                          ToolTip="Inspect timed requests, tool calls and results"/>
                         </StackPanel>
                     </Border>
+                    <Button Command="{Binding ManageTasks}" ToolTip="Research tasks" Padding="8,8"
+                            AutomationProperties.Name="Research tasks" FontFamily="Segoe MDL2 Assets" Content="&#xE9D5;"/>
                     <Button Command="{Binding ManageMemory}" ToolTip="{Binding MemoryHint}" Padding="9,8"
                             AutomationProperties.Name="Manage memory" FontFamily="Segoe MDL2 Assets" Content="&#xE8F1;">
                         <Button.Style>
