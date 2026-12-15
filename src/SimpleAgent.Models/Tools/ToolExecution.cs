@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using SimpleAgent.Models.Documents;
 using SimpleAgent.Models.Entities;
@@ -194,6 +195,23 @@ public sealed class ToolExecution
 
         return new(call, output) { TableSummary = summary };
     }
+
+    /// <summary>Attaches the observed worksheet values before serialization changes their spelling.</summary>
+    /// <param name="cells">Individual cells in the exact range returned by the reader.</param>
+    public ToolExecution WithCells(IEnumerable<string> cells)
+    {
+        ArgumentNullException.ThrowIfNull(cells);
+        if (Call.Name != ToolNames.TABLE_READ || Error is not null)
+        {
+            throw new InvalidOperationException("Only successful table reads can carry cells.");
+        }
+        var copy = (ToolExecution)MemberwiseClone();
+        copy.Cells = [.. cells];
+        return copy;
+    }
+
+    /// <summary>Gets the values read from the selected worksheet range, in row order.</summary>
+    public ImmutableArray<string> Cells { get; private set; } = [];
 
     /// <summary>Records the observed source ranges and the ranked comparison sent to the model.</summary>
     /// <param name="call">The table comparison call.</param>
@@ -451,6 +469,22 @@ public sealed class ToolExecution
         copy.DocumentName = name;
         return copy;
     }
+
+    /// <summary>Reads a physical page and binds its version label to the resulting observation.</summary>
+    /// <param name="call">The page read requested by the model.</param>
+    /// <param name="pdf">Local text snapshot used for both page selection and extraction.</param>
+    /// <param name="page">One-based physical page number.</param>
+    /// <param name="offset">Character offset on that page.</param>
+    public static ToolExecution FromPage(FunctionCall call, PdfTextDocument pdf, int page, int offset)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        var result = FromPdf(call, pdf.ReadPage(page, offset));
+        result.CurrentSignedPage = call.Name == ToolNames.PDF_READ_PAGE && pdf.CurrentSignedPage == page;
+        return result;
+    }
+
+    /// <summary>Gets whether this read targeted the sole page labelled current and signed.</summary>
+    public bool CurrentSignedPage { get; private set; }
 
     /// <summary>Gets the exact input name, independent of punctuation in the page or sheet label.</summary>
     public string? DocumentName { get; private set; }

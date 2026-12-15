@@ -184,6 +184,28 @@ public sealed class DesktopChatTests
         Assert.Contains("file2 = staff.csv", schema.GetProperty("description").GetString());
     }
 
+    [Fact]
+    public async Task RepairsSupersededPdfRecordWithAnObservedCurrentPageAsync()
+    {
+        const string old = "W9 | Maya | approved | 780";
+        const string current = "W12 | Maya | approved | 864";
+        var file = Attachment.FromPdf("credit.pdf",
+            new PdfTextDocument(["Archive - superseded\n" + old, "Current - signed\n" + current]));
+        var transport = new ScriptedHandler(
+            Complete("read", Call("a", "pdf_read_page", """{"page":1,"offset":0}""")),
+            Complete("draft", Message(old)),
+            Complete("new", Call("b", "pdf_read_page", """{"page":2,"offset":0}""")),
+            Complete("fixed", Message(current)));
+        using var session = new Session(transport, maxTurns: 4);
+        var task = AgentTask.ForChat("Give the exact record from credit.pdf using the current signed page.",
+            [file], null);
+        var result = await session.Runner.RunAsync(task, default);
+        Assert.Equal(current, result.Answer);
+        Assert.False(result.Executions[0].CurrentSignedPage);
+        Assert.True(result.Executions[1].CurrentSignedPage);
+        Assert.Contains("page 2 current and signed", transport.Requests[0].GetProperty("tools").ToString());
+    }
+
     [Theory]
     [InlineData("Name | Slot\nStage | Name")]
     [InlineData("Robin | evening\nmain | River")]

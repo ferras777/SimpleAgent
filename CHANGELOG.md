@@ -2,6 +2,16 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.78.0** reports the [paired mixed round](docs/autonomous-pilot.md#mixed-documents-follow-up-on-v2770) and stops conflicting subject selections before a local calculation.
+
+**v2.77.0** combines local comparisons with synthesis and restores exact calculated results from committed inputs.
+The table reader now supplies typed cell values. This fixes the model-layer dependency on JSON
+introduced in v2.75.0 and present in v2.76.0. Use v2.77.0 or later.
+
+**v2.76.0** requires evidence from the unique current signed PDF page for explicit version requests.
+
+**v2.75.0** preserves PDF lines and checks verbatim PDF and spreadsheet records against the observed boundaries.
+
 **v2.74.0** reports the [mixed document round](docs/autonomous-pilot.md#mixed-documents-on-v2730), tests stale PDF evidence
 and proposes [v3.0.0 criteria](docs/evaluation.md#proposed-v300-release-criteria).
 

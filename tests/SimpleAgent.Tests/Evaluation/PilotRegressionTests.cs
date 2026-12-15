@@ -96,6 +96,105 @@ public sealed class PilotRegressionTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("sequential")]
+    [InlineData("parallel")]
+    public async Task BlocksSupersededCreditBeforeCalculatingAsync(string mode)
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == "refund");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var handler = new ScriptedHandler
+        {
+            Respond = request =>
+            {
+                if (request.TryGetProperty("previous_response_id", out var previous)
+                    && previous.GetString() == sample.WestName)
+                {
+                    return Complete("row", Message("""{"facts":["W9 | Maya | approved | 780"]}"""));
+                }
+                return Reply(sample, mode, request, facts: true, pdfPage: 1);
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.Equal(WorkState.NeedsReview, job.State);
+        Assert.Contains("current signed page", job.Error);
+        Assert.DoesNotContain("451", job.Results);
+        Assert.DoesNotContain(job.Evidence.SelectMany(e => e.Sources), s => s.Tool == "calculator");
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("137", true)]
+    [InlineData("138", false)]
+    [InlineData("137 units", false)]
+    [InlineData("0137", false)]
+    public async Task RecoversOnlyTheRecordedDispatchTotalAsync(string number, bool valid)
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == "dispatch");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var handler = new ScriptedHandler
+        {
+            Respond = request => Reply(sample, "parallel", request, facts: true, literalTotal: number)
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = true };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.Equal(valid ? WorkState.Completed : WorkState.NeedsReview, job.State);
+        if (valid)
+        {
+            Assert.Equal(6, job.Requests);
+            Assert.Equal(0, job.Repairs);
+            Assert.True(job.Evidence[^1].RecoveredRows);
+            Assert.Equal(["S3.1", "S1.1", "S2.1"], job.Evidence[^1].Claims.Select(c => c.SourceId));
+            Assert.True(sample.Correct(job.Results[^1]));
+            Assert.True(sample.Located(job.Results[^1], null, job));
+        }
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("sequential")]
+    [InlineData("parallel")]
+    public async Task StopsBeforeSubtractingMayasPaymentFromIvosCreditAsync(string mode)
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == "refund");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var handler = new ScriptedHandler
+        {
+            Respond = request =>
+            {
+                if (request.TryGetProperty("previous_response_id", out var previous)
+                    && previous.GetString() == sample.WestName)
+                {
+                    const string rows = """{"facts":["W10 | Ivo | approved | 925","W12 | Maya | approved | 864"]}""";
+                    return Complete("row", Message(rows));
+                }
+                return Reply(sample, mode, request, facts: true);
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.Equal(WorkState.NeedsReview, job.State);
+        Assert.Contains("subject", job.Error);
+        Assert.Equal(2, job.Tools);
+        Assert.Equal(2, job.Results.Length);
+        Assert.Equal(5, handler.Requests.Count);
+        Assert.True(new WorkFormula(SimpleAgent.Models.Tools.ArithmeticOperation.Subtract,
+            "F1.2", "F2.1").MatchesMeasures(job));
+        Assert.True(new WorkFormula(SimpleAgent.Models.Tools.ArithmeticOperation.Subtract,
+            "F1.1", "F2.1").MatchesMeasures(job with { Goal = "Compare Ivo and Maya" }));
+        await host.StopAsync();
+    }
+
     [Fact]
     public async Task RejectsCorrectDecisionFromSupersededPagesAsync()
     {
@@ -391,10 +490,10 @@ public sealed class PilotRegressionTests : IDisposable
         _ => null
     };
 
-    private static object Read(string id, string file, string? document = null) =>
+    private static object Read(string id, string file, string? document = null, int pdfPage = 2) =>
         Path.GetExtension(file) switch
         {
-            ".pdf" => Call(id, "pdf_read_page", """{"page":2,"offset":0}"""),
+            ".pdf" => Call(id, "pdf_read_page", JsonSerializer.Serialize(new { page = pdfPage, offset = 0 })),
             ".xlsx" => Call(id, "table_read", """{"sheet":"Ledger","range":"A1:E5"}"""),
             _ => Call(id, "read_file", document is null ? "{}" :
                 JsonSerializer.Serialize(new { document, expected_text = (string?)null }))
@@ -402,7 +501,7 @@ public sealed class PilotRegressionTests : IDisposable
 
     private static string Reply(PilotCase sample, string mode, JsonElement request, bool duplicate = false,
         bool facts = false, bool literal = false, string? invoiceOperand = null, string? calculationSource = null,
-        (string West, string East)? supplier = null)
+        (string West, string East)? supplier = null, int pdfPage = 2, string? literalTotal = null)
     {
         if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
         {
@@ -439,7 +538,7 @@ public sealed class PilotRegressionTests : IDisposable
             using var context = JsonDocument.Parse(text.Split('\n')[^1]);
             if (context.RootElement.GetProperty("boundDocument").GetString() is { } file)
             {
-                return Complete(file, Read("read", file));
+                return Complete(file, Read("read", file, pdfPage: pdfPage));
             }
         }
         if (previous == "first")
@@ -472,6 +571,11 @@ public sealed class PilotRegressionTests : IDisposable
             return Submit($"Result: {total}\n{sample.WestLine}\n{sample.EastLine}",
                 [(sample.WestLine, "S1.1", sample.WestLine), (sample.EastLine, "S2.1", sample.EastLine),
                     (total, calculationSource ?? "S3.1", total)], true);
+        }
+        if (literalTotal is not null)
+        {
+            string template = $"Result: {literalTotal}\n{sample.WestLine}\n{sample.EastLine}";
+            return Complete("report", Message(JsonSerializer.Serialize(new { template, fulfilled = true })));
         }
         if (literal)
         {

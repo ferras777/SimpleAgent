@@ -78,7 +78,38 @@ internal static class WorkTemplate
             }
             ids.Add(matches.Single().Id);
         }
-        return BuildDecision(item, lines[0], ids, evidence with { RecoveredRows = true });
+        var recovered = evidence with { RecoveredRows = true };
+        if (lines[0].Any(char.IsDigit))
+        {
+            return RecoverCalculation(item, lines[0], ids, recovered);
+        }
+        return BuildDecision(item, lines[0], ids, recovered);
+    }
+
+    private static WorkDraft? RecoverCalculation(WorkItem item, string line, List<string> ids, WorkEvidence evidence)
+    {
+        var prior = item.Evidence[^1];
+        if (prior.Step < 1 || prior.Step != item.Results.Length
+            || prior.Facts is not [var result]
+            || prior.Sources is not [var source] || source.Tool != SimpleAgent.Models.Tools.ToolNames.CALCULATOR
+            || source.Id != result.SourceId || source.Excerpt != result.Quote
+            || !line.Equals(RESULT + result.Quote, StringComparison.OrdinalIgnoreCase)
+            || WorkFormula.Parse(item, item.Steps, prior.Step - 1) is not { } formula
+            || formula.Left == formula.Right || ids.Count != MIN_SOURCES
+            || !ids.Contains(formula.Left) || !ids.Contains(formula.Right))
+        {
+            return null;
+        }
+        var inputs = item.Evidence.SelectMany(entry => entry.Facts).Where(fact => ids.Contains(fact.Id)).ToArray();
+        if (inputs.Length != MIN_SOURCES || inputs[0].SourceId == inputs[1].SourceId
+            || inputs.Any(input => !item.Evidence.SelectMany(entry => entry.Sources)
+                .Any(origin => origin.Id == input.SourceId && origin.Document)))
+        {
+            return null;
+        }
+        string template = line[..RESULT.Length] + OPEN + result.Id + CLOSE
+            + string.Concat(ids.Select(id => "\n" + OPEN + id + CLOSE));
+        return Expand(item, template, evidence);
     }
 
     private static WorkDraft? BuildDecision(WorkItem item, string line, IEnumerable<string> ids, WorkEvidence evidence)
@@ -160,6 +191,7 @@ internal static class WorkTemplate
         Use wording and line breaks requested by the user. If blocked or missing facts use the regular envelope.
 
         """;
+    private const string RESULT = "Result: ";
     private const string DECISION = "decision";
     private const string SUPPORT = "support";
     private const int MIN_SOURCES = 2;

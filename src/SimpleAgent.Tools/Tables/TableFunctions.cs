@@ -69,12 +69,13 @@ internal static class TableFunctions
                 }
             }
 
-            return Result(call, cells, $"{sheet.Name} · {range} · {cells.Count} cell(s)", corner);
+            return Result(call, cells, $"{sheet.Name} · {range} · {cells.Count} cell(s)", corner, cells.Values);
         }
 
         var values = Enumerable.Range(range.Top, rows).Select(row =>
             Enumerable.Range(range.Left, columns).Select(column => sheet.At(row, column)));
-        return Result(call, values, $"{sheet.Name} · {range} · {rows} rows × {columns} columns", corner);
+        return Result(call, values, $"{sheet.Name} · {range} · {rows} rows × {columns} columns", corner,
+            values.SelectMany(row => row));
     }
 
     internal static (int Matched, object? Data, string Aggregate, TaskCheckpoint? Checkpoint) Aggregate(
@@ -162,9 +163,14 @@ internal static class TableFunctions
         return used;
     }
 
-    private static ToolExecution Result(FunctionCall call, object value, string summary, TaskCheckpoint? check = null)
+    private static ToolExecution Result(FunctionCall call, object value, string summary, TaskCheckpoint? check = null,
+        IEnumerable<string>? cells = null)
     {
         var result = ToolExecution.FromTable(call, SerializeResult(value), summary);
+        if (cells is not null)
+        {
+            result = result.WithCells(cells);
+        }
         return check is null ? result : result.WithCheckpoint(check);
     }
 

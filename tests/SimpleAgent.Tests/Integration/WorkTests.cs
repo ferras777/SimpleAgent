@@ -1212,6 +1212,31 @@ public sealed class WorkTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Compare the night piers", false, true)]
+    [InlineData("Сравни причалы", false, true)]
+    [InlineData("Compare the night piers", true, false)]
+    [InlineData("Find the missing records", false, false)]
+    public void FoldsOnlyTheFinalLocalComparisonIntoTheAnswer(string instruction, bool web, bool combine)
+    {
+        var item = new WorkItem
+        {
+            Name = "typed", Goal = "Run", Model = "m", Provider = "local", Limits = new WorkOptions(),
+            Files = [new("west.pdf", "w"), new("east.pdf", "e")], Validate = true, Parallel = true, Web = web
+        };
+        object[] steps =
+        [
+            new { kind = "read", file = "west.pdf", instruction = "West", parallel = false },
+            new { kind = "read", file = "east.pdf", instruction = "East", parallel = true },
+            new { kind = "research", instruction, parallel = false },
+            new { kind = "answer", instruction = "Report the decision" }
+        ];
+        var plan = WorkPlanner.Parse(item, JsonSerializer.Serialize(new { steps }));
+        Assert.Equal(combine ? 3 : 4, plan.Length);
+        Assert.Equal("+ [file:east.pdf] East", plan[1]);
+        Assert.Equal(combine ? instruction + " Report the decision" : "Report the decision", plan[^1]);
+    }
+
+    [Theory]
     [InlineData("F1.1", "F2.1", null)]
     [InlineData("F1.2", "F2.1", "formula_reference")]
     [InlineData("F1.1", "F2.2", "formula_reference")]

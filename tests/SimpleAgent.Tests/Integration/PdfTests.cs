@@ -39,6 +39,31 @@ public sealed class PdfTests
     }
 
     [Fact]
+    public void RetainsCompleteRecordsWithoutShiftingSearchOffsets()
+    {
+        var pdf = new PdfTextDocument(["  First   entry\r\n\r\nSecond\tentry\nThird"]);
+        Assert.Contains("First entry Second entry", pdf.Search("entry Second"));
+        var page = pdf.ReadPage(1, 0);
+        Assert.Equal(["First entry", "Second entry", "Third"], DocumentRecords.Read(ToolNames.PDF_READ_PAGE, page));
+        Assert.Equal(["Second entry", "Third"], DocumentRecords.Read(ToolNames.PDF_READ_PAGE, pdf.ReadPage(1, 3)));
+        Assert.Empty(DocumentRecords.Read(ToolNames.PDF_READ_PAGE,
+            new PdfTextDocument([new string('x', 1201)]).ReadPage(1, 0)));
+    }
+
+    [Fact]
+    public void DistinguishesUniqueRevisionHeadingsFromMentionsAndAmbiguity()
+    {
+        const string current = "Current - signed\nW1 | 35";
+        Assert.True(DocumentRecords.RequiresCurrentSignedPage("Используй текущую подписанную версию"));
+        Assert.Equal(2, new PdfTextDocument(["Архив", "Актуальная — подписанная"]).CurrentSignedPage);
+        Assert.Null(new PdfTextDocument([current, current]).CurrentSignedPage);
+        Assert.Null(new PdfTextDocument(["Archive\n" + current]).CurrentSignedPage);
+        Assert.Null(new PdfTextDocument(["See current signed page in next report"]).CurrentSignedPage);
+        Assert.Equal(1, new PdfTextDocument([current, "Superseded"]).CurrentSignedPage);
+        Assert.False(DocumentRecords.RequiresCurrentSignedPage("Give the exact row from the archived page."));
+    }
+
+    [Fact]
     public void LocalSnapshotAndEachRunHaveIndependentBounds()
     {
         Assert.Throws<InvalidDataException>(() => new PdfTextDocument(["", "  "]));

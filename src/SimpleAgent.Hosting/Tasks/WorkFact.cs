@@ -17,6 +17,8 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
     internal static string Question(WorkItem item, string step, string document) =>
         FORMAT + "\n" + JsonSerializer.Serialize(new
         {
+            currentSignedPageRequired = document.EndsWith(PDF, StringComparison.OrdinalIgnoreCase)
+                && SimpleAgent.Models.Tools.DocumentRecords.RequiresCurrentSignedPage(item.Goal),
             current = step, boundDocument = document, final = false, decisions = item.Replies,
             repair = item.PendingDraft?.Reason
         }, PromptJson.Options);
@@ -84,8 +86,11 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
         }
     }
 
+    private const string PDF = ".pdf";
     private const string FORMAT = """
         Extract evidence for current only. Read the bound file. For a discovery read use null for expected_text.
+        When currentSignedPageRequired is true, use pdf_read_page directly on the labelled page. Exclude archives.
+        For a PDF copy complete record lines without headings. For a workbook copy exact Record cells when present.
         Return {"facts":["exact decisive line"],"question":"","conflict":"","needsLookup":false}.
         Supply up to eight distinct verbatim passages copied from the
         first 1024 characters of a successful read. Include the label, value and unit together. Avoid guesses,

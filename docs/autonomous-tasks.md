@@ -362,6 +362,28 @@ the template. The host still checks every required file and the result of a calc
 immediately before synthesis. A template cannot establish the truth of surrounding prose.
 Tasks needing other formats or user decisions can use the regular claims envelope.
 
+### Current signed PDF pages
+
+To request a version explicitly, ask for "the exact record from credit.pdf using the current signed page".
+The local text reader looks for a standalone label such as `Current - signed` in the first three
+nonempty lines. A conflicting archive label or multiple matching pages prevents automatic selection.
+English and Russian labels are supported. A label expresses the document's own status. This check
+does not authenticate a signature, infer dates or verify an external revision history.
+
+Single checks these named exact records against a successful page read and can request one repair.
+For checked tasks, an explicit current signed page requirement applies to the cited PDFs.
+The host checks the actual page before committing a lookup and again during synthesis.
+Use a separate request for an archive comparison.
+
+### Record boundaries
+
+For requests such as `the exact record from credit.pdf`, quote one whole line read with
+`pdf_read_page`. A search snippet alone is insufficient. Search still ignores line breaks
+and reports offsets in the same character space as page reads. For an exact spreadsheet
+record, read the cell that holds the record with `table_read`. Neither a substring nor
+text joined across cells qualifies. Use a smaller range when the saved excerpt cuts off
+the table. The checks establish record boundaries. Relevance still needs a separate check.
+
 ### Document citations in final claims
 
 The `source` field of a final claim may point to a saved fact, for example `F1.2`. Quote the
@@ -405,6 +427,22 @@ The comparison ignores case and trims outer whitespace. It checks identity only.
 resolve aliases, parse quoted delimiters or decide whether a status meets the requested
 conditions. Free-form questions retain the existing citation checks.
 
+### Checking the subject before calculation
+
+For records shaped like `code | subject | measure | amount`, the host can stop a wrong-subject
+selection before calling the calculator. Suppose the goal names Maya, the payment row is for
+Maya and the selected credit is for Ivo. If the same read also contains Maya's credit for the
+same measure, the task pauses for review. Select the correct fact ID before resuming.
+The host leaves explicit cross-subject comparisons alone when both subjects appear in the goal.
+This narrow check does not resolve aliases, arbitrary column layouts or missing rows.
+
+### Combining local comparisons
+
+For a new checked plan made entirely of bound local reads followed by a comparison and an answer,
+the host can combine the last two instructions. It preserves the read numbers, parallel markers
+and both instructions. It keeps separate steps for web or connector tasks, replans with committed
+results, and combined instructions longer than the step limit.
+
 ### Recovering literal rows
 
 If a fulfilled template contains a nonnumeric decision followed by two or more copied
@@ -413,6 +451,12 @@ match exactly one saved fact and each fact must come from a different document o
 The same source coverage and calculation checks still apply. The host rejects ambiguous
 matches, altered rows and repeated observations. A template with braces still goes through
 the placeholder parser. Inspect `RecoveredRows` on the final evidence to spot local recovery.
+
+A literal `Result: 137` followed by two exact input records can also be recovered when the
+immediately preceding local formula produced exactly `137`. The host checks both input IDs,
+requires two separate document observations and rebuilds the template with the three references.
+A changed number, added unit, ambiguous quote or unrelated row cannot trigger this shortcut.
+The normal checks on sources, quantities and formula inputs still run.
 
 ## Failure diagnostics
 

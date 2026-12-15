@@ -80,9 +80,36 @@ internal static class WorkValidation
         var required = WorkDocuments.Required(item, item.Results.Length);
         foreach (string name in required)
         {
-            if (!evidence.Claims.Any(claim => sources[claim.SourceId!].Covers(name)))
+            var claims = evidence.Claims.Where(claim => sources[claim.SourceId!].Covers(name)).ToArray();
+            if (claims.Length == 0)
             {
                 return $"Missing evidence from {name}";
+            }
+            if (name.EndsWith(PDF, StringComparison.OrdinalIgnoreCase)
+                && DocumentRecords.RequiresCurrentSignedPage(item.Goal)
+                && claims.Any(claim => !sources[claim.SourceId!].CurrentSignedPage))
+            {
+                return $"Read the unique current signed page of {name} with pdf_read_page";
+            }
+            if (DocumentRecords.Position(item.Goal, name) >= 0)
+            {
+                foreach (var claim in claims)
+                {
+                    var source = sources[claim.SourceId!];
+                    if (source.Tool is ToolNames.PDF_READ_PAGE or ToolNames.TABLE_READ or ToolNames.PDF_SEARCH)
+                    {
+                        var records = source.Tool == ToolNames.TABLE_READ
+                            ? source.Cells : DocumentRecords.Read(source.Tool, source.Excerpt);
+                        if (source.Truncated && source.Tool == ToolNames.PDF_READ_PAGE)
+                        {
+                            records = records.SkipLast(1);
+                        }
+                        if (!records.Contains(claim.Quote, StringComparer.Ordinal))
+                        {
+                            return $"Read and cite a complete PDF line or spreadsheet cell from {name}";
+                        }
+                    }
+                }
             }
         }
         if (evidence.Step == item.Steps.Length && !WorkEntities.Supported(item.Goal, draft, required, sources))
@@ -118,6 +145,7 @@ internal static class WorkValidation
     internal const string ENTITY_MISMATCH =
         "Cite complete rows with the same requested name in each name column or matching unlabelled field";
     internal const string INPUT_MISMATCH = "Cite the exact calculation inputs or review the formula";
+    private const string PDF = ".pdf";
     private const string NUMBER = @"[-+]?\d+(?:[.,]\d+)?";
     private const string CONFLICT = "Conflicting sources";
     internal const string ACCEPT = "accept";

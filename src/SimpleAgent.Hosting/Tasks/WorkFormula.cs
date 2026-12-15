@@ -92,6 +92,10 @@ internal sealed record WorkFormula(ArithmeticOperation Operation, string Left, s
                 {
                     continue;
                 }
+                if (ConflictingSubject(item, fact, source))
+                {
+                    return false;
+                }
                 var matches = source.Excerpt.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries)
                     .Where(row => RequestedMeasure(row, item.Goal)).ToArray();
                 if (matches.Length > 0 && !matches.Contains(fact.Quote.Trim(), StringComparer.Ordinal))
@@ -103,6 +107,44 @@ internal sealed record WorkFormula(ArithmeticOperation Operation, string Left, s
         return true;
     }
 
+    private bool ConflictingSubject(WorkItem item, WorkFact fact, WorkSource source)
+    {
+        // Only compare like records: code | subject | measure | amount.
+        if (Record(fact.Quote) is not { } selected || Mentioned(item.Goal, selected.Subject))
+        {
+            return false;
+        }
+        string counterpart = fact.Id == Left ? Right : Left;
+        var other = item.Evidence.SelectMany(entry => entry.Facts).FirstOrDefault(f => f.Id == counterpart);
+        if (other is null || Record(other.Quote) is not { } requested || !Mentioned(item.Goal, requested.Subject))
+        {
+            return false;
+        }
+
+        IEnumerable<string> records = source.Tool switch
+        {
+            ToolNames.TABLE_READ => source.Cells,
+            ToolNames.PDF_READ_PAGE => DocumentRecords.Read(source.Tool, source.Excerpt),
+            ToolNames.READ_FILE => source.Excerpt.ReplaceLineEndings("\n").Split('\n'),
+            _ => []
+        };
+        return records.Any(row => Record(row) is { } alternative
+            && alternative.Subject.Equals(requested.Subject, StringComparison.OrdinalIgnoreCase)
+            && alternative.Measure.Equals(selected.Measure, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static (string Subject, string Measure)? Record(string row)
+    {
+        var fields = row.Split(DELIMITER, StringSplitOptions.TrimEntries);
+        return fields is [_, var subject, var measure, var amount]
+            && subject.Any(char.IsLetter) && measure.Any(char.IsLetter) && _number.IsMatch(amount)
+            ? (subject, measure) : null;
+    }
+
+    private static bool Mentioned(string goal, string value) =>
+        Regex.IsMatch(goal, $@"(?<![\p{{L}}\p{{N}}_]){Regex.Escape(value)}(?![\p{{L}}\p{{N}}_])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static bool RequestedMeasure(string row, string goal)
     {
         var fields = row.Split(DELIMITER, StringSplitOptions.TrimEntries);
@@ -110,8 +152,7 @@ internal sealed record WorkFormula(ArithmeticOperation Operation, string Left, s
         {
             return false;
         }
-        return Regex.IsMatch(goal, $@"(?<![\p{{L}}\p{{N}}_]){Regex.Escape(measure)}(?![\p{{L}}\p{{N}}_])",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return Mentioned(goal, measure);
     }
 
     internal WorkDraft? Evaluate(WorkItem item)
