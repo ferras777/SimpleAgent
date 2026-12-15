@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace AutonomousPilot;
 
-/// <summary>Simulates two model replies and exits the isolated child during its second request.</summary>
+/// <summary>Simulates model replies and exits the isolated child during its second request.</summary>
 /// <param name="interrupt">Whether this is the disposable worker process.</param>
 internal sealed class RestartTransport(bool interrupt) : HttpMessageHandler
 {
@@ -15,11 +15,11 @@ internal sealed class RestartTransport(bool interrupt) : HttpMessageHandler
         {
             Environment.Exit(INTERRUPTED);
         }
-        if (++Calls != 1)
+        if (++Calls > RECOVERY_CALLS)
         {
             throw new InvalidOperationException("The restarted engine attempted to repeat a completed step.");
         }
-        string text = interrupt ? FIRST : LAST;
+        string text = interrupt ? FIRST : Calls == 1 ? CATCH_UP : LAST;
         var content = new[] { new { type = "output_text", text } };
         var output = new[] { new { type = "message", content } };
         var response = new { id = "fixture", output, usage = new { total_tokens = TOKENS } };
@@ -33,6 +33,8 @@ internal sealed class RestartTransport(bool interrupt) : HttpMessageHandler
 
     internal int Calls { get; private set; }
 
+    internal const int RECOVERY_CALLS = 2;
+    internal const string CATCH_UP = "queued-result";
     internal const int INTERRUPTED = 73;
     internal const string FIRST = "prior-result";
     internal const string LAST = "resumed-result";
