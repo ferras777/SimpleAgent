@@ -7,6 +7,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Logic;
 using SimpleAgent.Mcp;
@@ -68,6 +71,21 @@ public static class AgentHost
         }
 
         builder.Logging.AddDebug();
+        if (builder.Configuration[OTLP_ENDPOINT] is { Length: > 0 } address)
+        {
+            if (!Uri.TryCreate(address, UriKind.Absolute, out var endpoint) ||
+                (endpoint.Scheme != Uri.UriSchemeHttps && !(endpoint.Scheme == Uri.UriSchemeHttp && endpoint.IsLoopback))
+                || endpoint.UserInfo.Length != 0)
+            {
+                throw new ArgumentException("Use an HTTPS or loopback HTTP endpoint for OTLP.");
+            }
+            builder.Services.AddOpenTelemetry()
+                .ConfigureResource(resource => resource.AddService("SimpleAgent"))
+                .WithTracing(tracing => tracing.AddSource("SimpleAgent", "SimpleAgentPlanner", OPERATIONS)
+                    .AddOtlpExporter(exporter => exporter.Endpoint = endpoint))
+                .WithMetrics(metrics => metrics.AddMeter(OPERATIONS)
+                    .AddOtlpExporter(exporter => exporter.Endpoint = endpoint));
+        }
         builder.Services.AddSingleton<IModelConnection>(_ => new ModelConnection(transport()));
         builder.Services.AddSingleton(sp => ResponsesClient.CreateProvider(
             sp.GetRequiredService<IModelConnection>().Http, sp.GetRequiredService<IOptions<OpenAiOptions>>(),
@@ -184,6 +202,8 @@ public static class AgentHost
             }) : null);
 
     private const string SECTION = "SimpleAgent";
+    private const string OTLP_ENDPOINT = "OTEL_EXPORTER_OTLP_ENDPOINT";
+    private const string OPERATIONS = "SimpleAgent.Operations";
     private const string API_KEY_VARIABLE = "OPENAI_API_KEY";
     private static readonly JsonSerializerOptions _mcpJson = new(JsonSerializerDefaults.Web)
     {

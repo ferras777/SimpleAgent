@@ -61,7 +61,11 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     {
         _usage = new RunUsage();
         var host = _host ??= AgentHost.Desktop(this, this);
-        host.Services.GetRequiredService<IStartupValidator>().Validate();
+        if (!_started)
+        {
+            await host.StartAsync(token);
+            _started = true;
+        }
         var options = host.Services.GetRequiredService<IOptions<RunOptions>>().Value;
         Trace("Run configuration", $"Turn limit: {options.MaxTurns}\nConnected MCP servers: {Servers?.Count ?? 0}");
         List<Attachment> files = [];
@@ -176,7 +180,14 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
             ClearContext();
             var host = _host;
             _host = null;
-            host?.Dispose();
+            using (host)
+            {
+                if (_started && host is not null)
+                {
+                    _started = false;
+                    await host.StopAsync();
+                }
+            }
         }
     }
 
@@ -189,4 +200,5 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     private RunUsage _usage = new();
     private IReadOnlyList<Attachment> _files = [];
     private IHost? _host;
+    private bool _started;
 }

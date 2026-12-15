@@ -71,7 +71,7 @@ public sealed class AgentFrameworkTests
         var spans = new ConcurrentQueue<Activity>();
         using var listener = new ActivityListener
         {
-            ShouldListenTo = source => source.Name == "SimpleAgent",
+            ShouldListenTo = source => source.Name is "SimpleAgent" or "SimpleAgent.Operations",
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
             ActivityStopped = activity =>
             {
@@ -90,6 +90,9 @@ public sealed class AgentFrameworkTests
             new AgentTask("private-question", false, Attachment.FromUtf8("a.txt", "private-file"u8)), default);
 
         Assert.Contains(spans, span => span.GetTagItem("gen_ai.operation.name") as string == "invoke_agent");
+        Assert.Single(spans, span => span.OperationName == "research.run");
+        Assert.Single(spans, span => span.OperationName == "tool.invoke");
+        Assert.Equal(2, spans.Count(span => span.OperationName == "model.request"));
         foreach (var span in spans)
         {
             var tags = span.TagObjects.Concat(span.Events.SelectMany(item => item.Tags));

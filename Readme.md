@@ -21,6 +21,25 @@ Install the .NET 10 SDK and run either command from the repository root. Set `OP
 | **SealBot UI** (Windows) | `dotnet run --project src/SealBot` | A WPF chat with file attachments, MCP connections and a live view of each step. |
 | **SimpleAgent CLI** | `dotnet run --project src/SimpleAgent -- demo` | An offline terminal demo. Use `ask "your question"` in place of `demo` for a live run. |
 
+## Local diagnostics
+
+The CLI and SealBot export traces and metrics only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+Start a [standalone Aspire Dashboard](https://learn.microsoft.com/en-us/dotnet/aspire/fundamentals/dashboard/standalone)
+with its OTLP gRPC port mapped to localhost port 4317. Then launch the application from that shell.
+
+```powershell
+$env:OTEL_EXPORTER_OTLP_ENDPOINT = 'http://localhost:4317'
+dotnet run --project src/SimpleAgent -- demo
+Remove-Item Env:OTEL_EXPORTER_OTLP_ENDPOINT
+```
+
+In the dashboard, select **SimpleAgent**. Inspect `research.run`, `plan.run`, `model.request` and
+`tool.invoke` spans. The `SimpleAgent.Operations` meter records `agent.duration` in seconds,
+reported `agent.tokens`, `agent.tools` outcomes and `agent.recoveries`. A tool can return a domain
+error even when its invocation completes. Check the tool outcome counter for those failures.
+These instruments omit prompts, file data, arguments and results. Keep sensitive data collection
+disabled. Use HTTPS for a remote collector. The separate CLI recording option can include content.
+
 ## Plan a task
 
 ```powershell

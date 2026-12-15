@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v1.6.0** adds opt-in OTLP export for CLI and desktop operations, token usage, tool outcomes and recoveries. See [local diagnostics](Readme.md#local-diagnostics).
+
 **v1.5.0** moves research prompts, user messages, date guidance and recovery instructions into a per-request `AIContextProvider`. Tool results retain their original call IDs.
 
 **v1.4.0** adds function invocation middleware and the optional `SimpleAgent__MaxTokens` allowance to research and planning.
