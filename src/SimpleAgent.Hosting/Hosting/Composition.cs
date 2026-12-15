@@ -47,11 +47,12 @@ public static class AgentHost
         builder.Services.AddOptions<SessionOptions>().Bind(section)
             .Validate(o => o.IsValid, "Use 1–64 ASCII letters, digits, hyphens or underscores for the session.")
             .ValidateOnStart();
+        // Resetting the desktop conversation before host startup must not resolve live credentials.
+        bool localHistory = !demo && !string.IsNullOrEmpty(section[nameof(OpenAiOptions.ChatEndpoint)]);
         builder.Services.AddSingleton<IConversationStore>(sp =>
         {
             var sessions = sp.GetRequiredService<IOptions<SessionOptions>>();
-            var provider = sp.GetRequiredService<IOptions<OpenAiOptions>>().Value;
-            if (provider.ChatEndpoint is not null && sessions.Value.SessionName is not null)
+            if (localHistory && sessions.Value.SessionName is not null)
             {
                 throw new InvalidOperationException("Chat history is in memory. Omit the named research session.");
             }

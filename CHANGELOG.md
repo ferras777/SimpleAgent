@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.2.1** restores offline conversation reset in SealBot before model credentials are available.
+
 **v2.2.0** adds an optional [Chat Completions provider](docs/providers.md) with local research history,
 a separate credential and the same planner, tool dispatcher and evaluation pipeline.
 
