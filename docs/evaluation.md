@@ -14,8 +14,9 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
-The [live comparison on v2.39.0](autonomous-pilot.md#follow-up-on-v2390) found no accepted
-answers with missing evidence. The checked modes completed only three of eight attempts.
+In the [v2.45.0 live round](autonomous-pilot.md#fresh-cases-on-v2450) the ordinary agent
+passed three of four new cases. Checked sequential execution passed two and parallel execution
+passed one. All four checked arithmetic attempts stopped during planning.
 Keep checked execution opt-in and defer v3.0.0.
 
 The [offline task suite](autonomous-tasks.md#offline-evaluation)
@@ -33,10 +34,10 @@ to select a better answer. Do not run external writes during a model comparison.
 A promotion decision needs complete, comparable runs. Check that the candidate preserves previously
 correct answers and improves correctness or latency without increased false acceptance. Also rehearse
 a stopped worker, a changed source, a lost approval and a time-zone change in a disposable profile.
-[Regression tests](autonomous-pilot.md#regression-coverage) exercise the four cases in all three modes.
-Two live rounds on the original fixtures are complete. The [second set](autonomous-pilot.md#second-set-of-cases)
-is available for offline checks. A live comparison on these new cases and an unattended OS restart
-rehearsal remain open.
+[Regression tests](autonomous-pilot.md#regression-coverage) exercise eight cases in all three modes.
+Two live rounds on the original fixtures and one on the [second set](autonomous-pilot.md#second-set-of-cases)
+are complete. Use the same cases for a paired comparison after fixing planning. An unattended
+OS restart rehearsal remains open.
 
 ## Compare two revisions
 
