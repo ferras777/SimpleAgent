@@ -15,10 +15,11 @@ a planning request. Leave the review checkbox selected to inspect the plan befor
 ![A paused task in SealBot with two example results and one pending step](sealbot-tasks.png)
 
 Open **Plan** and use **Edit plan** to change the remaining steps, one per line. **Save steps** keeps completed results.
-**Resume** advances the task. **Pause** stops after the current step. **Retry** restarts a failed step.
+**Resume** advances the task. **Pause** stops after the current step or active group. **Retry** restarts a failed step.
 **Cancel task** requires confirmation and is permanent. **Export Markdown** writes the final answer
 to a new file you select. Close the task window to continue chatting while the task runs. The checklist button is highlighted
 during execution. Open it again to follow progress. SealBot runs one background task at a time.
+The [dashboard](#agent-dashboard) also shows tasks from the independent [schedule worker](#schedule-worker).
 Exiting the app requests a pause and waits for the worker. No separate Windows service is installed.
 The CLI and desktop use the same local database. Use **Refresh** to see changes from another process.
 
@@ -317,3 +318,20 @@ Before dispatch, SQLite reserves the entire per-run request limit against the wo
 month of dispatch. Unused requests return at settlement. A crash retains the reservation. The
 settings are `SimpleAgent__Tasks__DailyRequests` (100) and `SimpleAgent__Tasks__MonthlyRequests`
 (1000). They exclude manual starts and resumes, and do not limit provider fees in dollars.
+
+## Agent dashboard
+
+Open the checklist next to **Trace** to reach **Tasks**. Select a reviewed, unexecuted plan and
+switch to **Automations**. Enter the first UTC run, frequency and priority. Confirming authorizes
+future model calls by the [separate worker](#schedule-worker). SealBot does not install or start it.
+
+![Planning repeat runs in SealBot with illustrative data](sealbot-automations.png)
+
+**Approvals** lists live requests from the desktop and the worker. Use **Refresh** to see changes
+from another process. **Knowledge** and **Skills** show saved library selections. **Connectors**
+opens chat connection settings. The task MCP allowlist is configured separately. **Usage** combines
+manual and scheduled tasks. Open a row for per-request timing. **Back to chat** leaves active runs alone.
+
+![Reviewing a simulated external tool call](sealbot-approvals.png)
+
+![Example request counts and partial cost estimates](sealbot-usage.png)

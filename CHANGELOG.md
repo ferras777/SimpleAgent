@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.33.0** brings [Agent dashboard](docs/autonomous-tasks.md#agent-dashboard) to SealBot for schedules, approvals, resources and usage.
+
 **v2.32.0** adds a [persistent UTC queue and schedule worker](docs/autonomous-tasks.md#schedule-worker) with request budgets.
 
 **v2.31.0** runs [independent research steps](docs/autonomous-tasks.md#parallel-research) with a shared budget and individual checkpoints.
