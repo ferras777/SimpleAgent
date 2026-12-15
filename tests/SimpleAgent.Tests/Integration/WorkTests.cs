@@ -596,6 +596,48 @@ public sealed class WorkTests : IDisposable
         await host.StopAsync();
     }
 
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 1)]
+    public async Task CorrectsMalformedCheckedPlansOnceWithinBudgetAsync(bool repair, int budget)
+    {
+        string broken = PLAN.Replace("Compute", "private-malformed").Replace("{\\\"steps", "[\\\"steps");
+        var handler = new ScriptedHandler(broken, PLAN);
+        using var host = Build(handler, budget);
+        await host.StartAsync();
+        var result = await host.Services.GetRequiredService<IWorkEngine>()
+            .StartValidatedAsync("checked", "Compute", [], false, true, null, default);
+        Assert.Equal(repair ? WorkState.Paused : WorkState.NeedsReview, result.State);
+        Assert.Equal(budget, result.Requests);
+        Assert.Equal(budget, handler.Requests.Count);
+        Assert.Equal(budget * 7, result.Tokens);
+        Assert.Equal(repair ? 1 : 0, result.Repairs);
+        Assert.All(result.Timeline, row => Assert.True(row.Planning));
+        var format = handler.Requests[0].GetProperty("text").GetProperty("format");
+        Assert.Equal("research_steps", format.GetProperty("name").GetString());
+        Assert.True(format.GetProperty("strict").GetBoolean());
+        if (repair)
+        {
+            Assert.DoesNotContain("private-malformed", handler.Requests[1].ToString());
+            Assert.Equal(["Compute", "Explain"], result.Steps.ToArray());
+        }
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public void ReadsOneFencedPlanAndRejectsExtraInstructions()
+    {
+        var item = new WorkItem
+        {
+            Name = "check", Goal = "Run", Model = "m", Provider = "local", Limits = new WorkOptions()
+        };
+        const string plan = "```json\n{\"steps\":[\"Read\"]}\n```";
+        Assert.Equal("Read", Assert.Single(WorkPlanner.Parse(item, plan)));
+        Assert.ThrowsAny<JsonException>(() => WorkPlanner.Parse(item, plan + "\nExtra"));
+        Assert.Throws<InvalidDataException>(() =>
+            WorkPlanner.Parse(item, """{"steps":["Read"],"steps":["Change"]}"""));
+    }
+
     [Fact]
     public async Task InvalidPlanCanBeRetriedWithoutLosingUsageAsync()
     {

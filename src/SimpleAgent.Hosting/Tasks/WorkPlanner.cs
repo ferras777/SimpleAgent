@@ -25,17 +25,54 @@ internal static class WorkPlanner
             previousPlan = item.Steps.Skip(item.Results.Length),
             completed = item.History()
         });
+        string answer = await RequestAsync(client, work, context, INSTRUCTIONS, token);
+        try
+        {
+            return Parse(item, answer);
+        }
+        catch (Exception error) when (error is JsonException or InvalidDataException or ArgumentException
+            && item.Validate && work.Item.State == WorkState.Planning && WorkValidation.HasBudget(work.Item)
+            && (item.ReviewPlan || work.Item.Requests + 1 < item.Limits.MaxRequests)
+            && IsPlanAttempt(answer))
+        {
+            work.Save(work.Item with
+            {
+                Rejections = work.Item.Rejections + 1, Repairs = work.Item.Repairs + 1
+            });
+            string corrected = await RequestAsync(client, work, context, INSTRUCTIONS + CORRECTION, token);
+            return Parse(item, corrected);
+        }
+    }
+
+    private static async Task<string> RequestAsync(PlanningChatClient client, WorkExecution work, string context,
+        string instructions, CancellationToken token)
+    {
         var request = new ChatOptions { ResponseFormat = _schema, MaxOutputTokens = OUTPUT_LIMIT };
         work.BeginRequest(planning: true);
         var reply = await client.GetResponseAsync(
-            [new ChatMessage(ChatRole.System, INSTRUCTIONS), new ChatMessage(ChatRole.User, context)], request, token);
+            [new ChatMessage(ChatRole.System, instructions), new ChatMessage(ChatRole.User, context)], request, token);
         work.Record(reply.Usage?.TotalTokenCount, reply.Usage?.InputTokenCount, reply.Usage?.OutputTokenCount, 0, 0);
         if (reply.FinishReason is { } reason && reason != ChatFinishReason.Stop
             || reply.Messages.SelectMany(message => message.Contents).OfType<FunctionCallContent>().Any())
         {
             throw new InvalidDataException("The planner returned an incomplete response or a tool call.");
         }
-        using var json = JsonDocument.Parse(reply.Text);
+        return reply.Text;
+    }
+
+    private static bool IsPlanAttempt(string answer) =>
+        answer.TrimStart().StartsWith(OBJECT) || answer.TrimStart().StartsWith(ARRAY)
+        || answer.TrimStart().StartsWith(JSON_FENCE, StringComparison.OrdinalIgnoreCase);
+
+    internal static ImmutableArray<string> Parse(WorkItem item, string answer)
+    {
+        string text = answer.Trim();
+        if (text.StartsWith(JSON_FENCE, StringComparison.OrdinalIgnoreCase)
+            && text.EndsWith(FENCE, StringComparison.Ordinal))
+        {
+            text = text[JSON_FENCE.Length..^FENCE.Length].Trim();
+        }
+        using var json = JsonDocument.Parse(text);
         var root = json.RootElement;
         if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 1
             || !root.TryGetProperty(STEPS, out var steps) || steps.ValueKind != JsonValueKind.Array)
@@ -50,10 +87,19 @@ internal static class WorkPlanner
         return plan;
     }
 
+    private const char OBJECT = '{';
+    private const char ARRAY = '[';
+    private const string FENCE = "```";
+    private const string JSON_FENCE = FENCE + "json";
+    private const string CORRECTION =
+        " The previous structure was invalid. Generate a fresh plan from the original inputs. " +
+        "Use non-empty strings, exact filenames and a separate final step without a parallel marker.";
     private const int OUTPUT_LIMIT = 2_048;
     private const string STEPS = "steps";
     private const string INSTRUCTIONS =
         "Plan a short sequence of research steps in the user's language. Return only pending steps. " +
+        "Return a single JSON object with one key \"steps\" containing an array of strings. " +
+        "No Markdown fences, commentary or extra keys. Place any + inside its quoted step string. " +
         "Adapt the previous plan to the completed evidence. Never repeat a completed step. " +
         "Use 1 to 5 steps within remainingCapacity, each at most 600 characters. " +
         "When parallel is true, prefix a step with '+ ' to run alongside the preceding step. " +

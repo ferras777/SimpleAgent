@@ -269,6 +269,15 @@ before **Allow once** or **Deny**. CLI users can inspect `task show NAME` and us
 executor and consumes task time. A crash after sending a request can leave its effects unknown.
 Check the remote system before approving a similar action again. Arguments may be stored locally.
 
+## Plan recovery
+
+The planner requests a strict JSON object. The host checks the full response, including the step
+count, file bindings and dependency markers. It also accepts a single JSON Markdown block.
+A checked task can spend one additional planning request on malformed JSON-shaped plans within
+its existing task budget. The planner receives the original input and format instructions.
+The invalid text stays out of the correction request. A second invalid response stops the run.
+Provider exceptions, tool calls and plain text refusals do not trigger this correction.
+
 ## Step documents
 
 Use the approved filename to bind a lookup in the plan editor or `task edit`. The planner can
