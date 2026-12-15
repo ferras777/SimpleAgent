@@ -18,6 +18,7 @@ internal sealed class GaiaOptions
                 case "--no-web": options.Web = false; break;
                 case "--dataset": options.Dataset = Value(args, flag); break;
                 case "--report": options.Report = new OutputFile(Value(args, flag), ".jsonl"); break;
+                case "--evaluation-store": options.EvaluationStore = Path.GetFullPath(Value(args, flag)); break;
                 case "--output": options.Output = Value(args, flag); break;
                 case "--limit": options.Limit = Positive(Value(args, flag), flag); break;
                 case "--max-requests": options.MaxRequests = Positive(Value(args, flag), flag); break;
@@ -27,6 +28,10 @@ internal sealed class GaiaOptions
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(options.Dataset, "--dataset");
+        if (options.EvaluationStore is not null && options.Report is null)
+        {
+            throw new ArgumentException("--evaluation-store requires --report.");
+        }
         var pathComparison = OperatingSystem.IsWindows()
             ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (options.Report is { } report && Path.GetFullPath(options.Output).Equals(report.FullPath, pathComparison))
@@ -52,6 +57,7 @@ internal sealed class GaiaOptions
 
     internal string Dataset { get; private set; } = string.Empty;
     internal OutputFile? Report { get; private set; }
+    internal string? EvaluationStore { get; private set; }
     internal string Output { get; private set; } = "gaia-answers.jsonl";
     internal bool Web { get; private set; } = true;
     internal bool Plain { get; private set; }

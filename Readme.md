@@ -1012,6 +1012,17 @@ On the reserved final turn with `gpt-5.4-mini`, the provider adapter requests on
 
 ### Inspect a GAIA evaluation report
 
+To keep [Microsoft evaluation records](https://learn.microsoft.com/en-us/dotnet/ai/evaluation/evaluate-with-reporting),
+pass `--evaluation-store obj/evaluation` together with `--report metrics.jsonl`. Each batch receives a
+unique execution ID. Scenario names use a SHA-256 digest of the task ID. The local store includes
+model answers and evaluation metrics. It omits the original question and the reference answer.
+Treat the output directory as private. Keep it outside the repository or inside the ignored `obj` directory.
+
+CI checks the [offline baseline](build/evaluation-baseline.json) and uploads an `agent-evaluation`
+artifact containing only synthetic results. It compares tool selection, answer correctness, tool
+success, turn count and fixture tokens. The scripted arithmetic case checks the evaluation and tool
+pipeline. Measuring live model quality requires a separate run against a labeled dataset.
+
 Pass `--report` with a fresh JSONL filename to see how each task reached its answer. The submission and report have separate paths. This example evaluates the rack audit with the same eight-turn budget used in the range comparison.
 
 ```powershell
