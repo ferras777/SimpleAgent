@@ -318,6 +318,30 @@ public sealed class WorkTests : IDisposable
         Assert.Throws<InvalidDataException>(() => WorkFormula.Parse(item, ["Read", "[calc:add F1.1 F1.1]"], 1));
     }
 
+    [Theory]
+    [InlineData("Count ACTIVE teams", "Blue | active teams | 9", true)]
+    [InlineData("Count active teams", "Red | inactive teams | 5", false)]
+    [InlineData("Count inactive teams", "Red | inactive teams | 5", true)]
+    [InlineData("Count active teams", "9", false)]
+    [InlineData("Compare totals", "Red | inactive teams | 5", true)]
+    [InlineData("Use price (EUR)", "Other | price (USD) | 3", false)]
+    public void MatchesCompleteLabelsAndVerbatimRowsBeforeArithmetic(string goal, string quote, bool expected)
+    {
+        const string data = "Red | inactive teams | 5\nBlue | active teams | 9\nPrice | price (EUR) | 4\n"
+            + "Other | price (USD) | 3";
+        var item = new WorkItem
+        {
+            Name = "verify", Goal = goal, Model = "m", Provider = "local", Limits = new WorkOptions(), Validate = true,
+            Steps = ["Read", "[calc:add F1.1 F1.1]", "Report"], Results = [quote],
+            Evidence = [new WorkEvidence
+            {
+                Step = 1, Sources = [new("S1.1", "read_file", "data.txt", data, "", true)],
+                Facts = [new("F1.1", "S1.1", quote)]
+            }]
+        };
+        Assert.Equal(expected, WorkFormula.Parse(item, item.Steps, 1)!.MatchesMeasures(item));
+    }
+
     [Fact]
     public void FollowsChainedCalculationsToTheOriginalCitedRows()
     {

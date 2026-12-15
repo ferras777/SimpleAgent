@@ -154,6 +154,33 @@ public sealed class PilotRegressionTests : IDisposable
     }
 
     [Theory]
+    [InlineData("sequential")]
+    [InlineData("parallel")]
+    public async Task StopsBeforeMultiplyingReturnedUnitsInsteadOfDeliveredUnitsAsync(string mode)
+    {
+        var sample = PilotCase.Fresh.Single(entry => entry.Id == "invoice");
+        string[] paths = [Path.Combine(_directory.FullName, "west.txt"), Path.Combine(_directory.FullName, "east.txt")];
+        await File.WriteAllTextAsync(paths[0], sample.West);
+        await File.WriteAllTextAsync(paths[1], sample.East);
+        var handler = new ScriptedHandler
+        {
+            Respond = request => Reply(sample, mode, request, facts: true, invoiceOperand: "F1.1")
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.Equal(WorkState.NeedsReview, job.State);
+        Assert.Contains("measure", job.Error);
+        Assert.Equal(5, handler.Requests.Count);
+        Assert.Equal(2, job.Tools);
+        Assert.Equal(2, job.Results.Length);
+        Assert.Null(job.PendingDraft);
+        await host.StopAsync();
+    }
+
+    [Theory]
     [InlineData("sequential", "F1.1", false)]
     [InlineData("parallel", "F1.1", false)]
     [InlineData("sequential", "F1.3", true)]
@@ -171,8 +198,10 @@ public sealed class PilotRegressionTests : IDisposable
         using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
         await host.StartAsync();
         var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+        // Also exercise final citation checks when the question paraphrases the measure.
+        string goal = valid ? sample.Goal : "Use west.txt and east.txt to price the shipment.";
         var job = await host.Services.GetRequiredService<IWorkEngine>()
-            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+            .CreateAsync(sample.Id, goal, setup, null, default);
         Assert.Equal(6, handler.Requests.Count);
         Assert.Equal(0, job.Repairs);
         Assert.Equal(valid, sample.CalculatorVerified(null, job));

@@ -81,6 +81,39 @@ internal sealed record WorkFormula(ArithmeticOperation Operation, string Left, s
         return required.Count == 0;
     }
 
+    internal bool MatchesMeasures(WorkItem item)
+    {
+        foreach (var entry in item.Evidence)
+        {
+            foreach (var fact in entry.Facts.Where(fact => fact.Id == Left || fact.Id == Right))
+            {
+                var source = entry.Sources.FirstOrDefault(s => s.Id == fact.SourceId && s.Document);
+                if (source is null)
+                {
+                    continue;
+                }
+                var matches = source.Excerpt.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries)
+                    .Where(row => RequestedMeasure(row, item.Goal)).ToArray();
+                if (matches.Length > 0 && !matches.Contains(fact.Quote.Trim(), StringComparer.Ordinal))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static bool RequestedMeasure(string row, string goal)
+    {
+        var fields = row.Split(DELIMITER, StringSplitOptions.TrimEntries);
+        if (fields is not [_, var measure, var value] || !measure.Any(char.IsLetter) || !_number.IsMatch(value))
+        {
+            return false;
+        }
+        return Regex.IsMatch(goal, $@"(?<![\p{{L}}\p{{N}}_]){Regex.Escape(measure)}(?![\p{{L}}\p{{N}}_])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
     internal WorkDraft? Evaluate(WorkItem item)
     {
         var facts = item.Evidence.SelectMany(entry => entry.Facts).ToDictionary(f => f.Id);

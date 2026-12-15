@@ -308,6 +308,18 @@ Each calculation consumes one task tool slot and no model request. The final syn
 still needs its own request. Missing facts, ambiguous formats, overflow, zero divisors
 and exhausted tool budgets stop for review. Edit the remaining plan to recover.
 
+### Measure labels
+
+Before a local calculation, the host checks the document excerpt behind each operand.
+For rows shaped like `Plum | delivered units | 27`, an exact mention of `delivered units`
+in the goal restricts that input to a matching full row. Selecting `returned units` instead
+pauses the task before consuming a calculator slot. Edit the pending formula to use the
+correct fact ID. Labels are matched as whole phrases without regard to case.
+
+This check cannot interpret synonyms or negation, or decide between several requested
+measures. When no label in the excerpt matches, the existing number and citation checks
+still apply. Inspect the selected rows when reviewing a calculation.
+
 ### Calculation citations
 
 When reporting a local formula result, include the exact saved input rows in the answer
