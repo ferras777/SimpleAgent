@@ -59,10 +59,7 @@ internal static class WorkValidation
             {
                 return "Unmatched claim or quote";
             }
-            string scalar = claim.Claim.Trim();
-            if (_numbers.Match(scalar).Value == scalar
-                && (!ContainsNumber(claim.Quote, scalar) || !ContainsNumber(source.Excerpt, scalar)
-                    || !ContainsNumber(draft.Answer, scalar)))
+            if (!WorkQuantities.Supported(claim, source))
             {
                 return "Numeric claim differs from evidence";
             }
@@ -70,6 +67,10 @@ internal static class WorkValidation
             {
                 return "Calculation mismatch";
             }
+        }
+        if (!WorkQuantities.Covered(draft.Answer, evidence.Claims))
+        {
+            return "Unreported numerical statement";
         }
         if (item.Results.Length + 1 == item.Steps.Length && !item.Files.IsEmpty
             && !evidence.Claims.Any(claim => sources[claim.SourceId!].Document))

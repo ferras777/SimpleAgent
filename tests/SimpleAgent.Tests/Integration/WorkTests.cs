@@ -128,6 +128,50 @@ public sealed class WorkTests : IDisposable
         await other.StopAsync();
     }
 
+    [Theory]
+    [InlineData("Sent 71 crates", "Crates = 17", false)]
+    [InlineData("Sent 17 crates", "Crates = 17", true)]
+    [InlineData("Mass 17 kg", "Mass 17 mg", false)]
+    [InlineData("Rate 10%", "Rate 10", false)]
+    [InlineData("Mass 1,5 kg", "Mass 1.5 kg", true)]
+    [InlineData("Mass 1 kg", "Mass 11 kg", false)]
+    public void ChecksNumbersAndUnitsInsideClaims(string text, string quote, bool valid)
+    {
+        var source = new WorkSource("S1.1", "read_file", "a.txt", quote, "");
+        Assert.Equal(valid, WorkQuantities.Supported(new WorkClaim(text, quote, source.Id), source));
+    }
+
+    [Fact]
+    public void ChecksUnreportedNumbersAndPartialMatches()
+    {
+        var claim = new WorkClaim("17", "17", "S1.1");
+        Assert.False(WorkQuantities.Covered("117", [claim]));
+        Assert.False(WorkQuantities.Covered("17 kg", [claim]));
+        Assert.False(WorkQuantities.Covered("17 crates and 9 boxes", [claim]));
+        Assert.True(WorkQuantities.Covered("17 crates", [claim]));
+    }
+
+    [Fact]
+    public async Task RecordsTheSelectedFileForEachReadAsync()
+    {
+        string[] files = ["a.txt", "b.txt"];
+        files = files.Select(name => Path.Combine(_root.FullName, name)).ToArray();
+        foreach (var file in files)
+        {
+            await File.WriteAllTextAsync(file, Path.GetFileName(file));
+        }
+        var handler = new ScriptedHandler(PLAN, Complete("one", Call("a", "read_file", "{}"),
+            Call("switch", "select_attachment", """{"number":2}""")),
+            Complete("two", Call("b", "read_file", "{}")), Complete("done", Message("Read")),
+            Complete("report", Message("Summary")));
+        using var host = Build(handler);
+        await host.StartAsync();
+        var result = await host.Services.GetRequiredService<IWorkEngine>()
+            .StartAsync("multi", "read both", files, false, false, null, default);
+        Assert.Equal(["a.txt", "b.txt"], result.Evidence[0].Sources.Select(s => s.Origin).ToArray());
+        await host.StopAsync();
+    }
+
     private static string Calculate() => Complete("calc", Call("calc", SimpleAgent.Models.Tools.ToolNames.CALCULATOR,
         """{"operation":"multiply","left":2,"right":3}"""));
 
