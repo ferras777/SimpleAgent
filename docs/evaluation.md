@@ -14,11 +14,12 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
-In the [v2.61.0 follow-up](autonomous-pilot.md#paired-follow-up-on-v2610), checked parallel
-execution passed all four cases. Single and checked sequential execution passed three each.
-All six calculator traces matched. One sequential draft stopped for review because its
-calculation citation could not be resolved. All plans parsed successfully. The sample is
-small and has informed changes to the agent. Keep checked execution opt-in and defer v3.0.0.
+On the [structured records in v2.65.0](autonomous-pilot.md#structured-records-on-v2650),
+checked parallel execution passed all four new cases with 27 requests. Single passed two
+with 10 requests. Checked sequential execution passed two with 28 requests and stopped
+twice for review when a lookup returned a final answer. The checked modes accepted no
+incorrect answers. Keep checked execution opt-in and defer v3.0.0 until the sequential
+failures and the remaining restart rehearsal are addressed.
 
 The [offline task suite](autonomous-tasks.md#offline-evaluation)
 checks orchestration. [Integration tests](../tests/SimpleAgent.Tests/Integration/WorkTests.cs) also cover
@@ -36,7 +37,7 @@ A promotion decision needs complete, comparable runs. Check that the candidate p
 correct answers and improves correctness or latency without increased false acceptance. Also rehearse
 a stopped worker, a changed source, a lost approval and a time-zone change in a disposable profile.
 [Regression tests](autonomous-pilot.md#regression-coverage) exercise sixteen cases in all three modes.
-The first three sets have two, three and two live rounds respectively. Keep them for regression testing and
+The four sets have two, three, two and one live rounds respectively. Keep them for regression testing and
 reserve new inputs for a generalization check. An unattended OS restart rehearsal remains open.
 
 ## Compare two revisions

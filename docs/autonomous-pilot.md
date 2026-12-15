@@ -2,9 +2,52 @@
 
 [Evaluation guide](evaluation.md#autonomous-release-assessment) · [Cases and keys](../build/AutonomousPilot/Case.cs)
 
-**Checked parallel execution passed all four cases.** Single and checked sequential execution
-each passed three. Both checked modes chose the correct studio and completed planning without
-errors. Keep Single as the default until the result holds on independent inputs.
+**Checked parallel execution passed all four new cases.** Single and checked sequential
+execution each passed two. Parallel used 27 requests compared with 10 for Single. Keep
+the default unchanged while we investigate early answers during sequential lookups.
+
+## Structured records on v2.65.0
+
+On 15 December 2026 we ran `gpt-5.4-mini` once on [four new cases](#records-with-explicit-headers).
+Each mode saw the same eight files. The order of modes rotated across cases. We counted all
+12 attempts, including two review stops, with up to ten requests each. The round used
+65 of 120 requests and 229,487 reported tokens. Usage was complete. No attempt was rerun.
+
+| Mode | Completed | Answer and sources | With tools | Requests | Reported tokens | Total time | Rejections | Repairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Single | 4/4 | 2/4 | 2/4 | 10 | 34,015 | 17.075 s | 0 | 0 |
+| Checked sequential | 2/4 | 2/4 | 2/4 | 28 | 99,586 | 40.949 s | 4 | 2 |
+| Checked parallel | 4/4 | 4/4 | 4/4 | 27 | 95,886 | 28.695 s | 2 | 2 |
+
+| Case | Single | Checked sequential | Checked parallel |
+| --- | --- | --- | --- |
+| Supplier selection | Source mismatch (2) | Pass (6) | Pass (7) |
+| Packing fee | Pass (3) | Review (9) | Pass (7) |
+| Festival booking | Wrong result (2) | Review (7) | Pass (7) |
+| Fellow stipend | Pass (3) | Pass (6) | Pass (6) |
+
+Numbers in parentheses count requests. A pass requires a completed answer with the right
+result and both decisive rows backed by the corresponding file reads. The tool check also
+requires matching arithmetic in the recorded evidence. Times include stops for review.
+
+- **Parallel** matched Indigo across reordered supplier columns and Robin across tab and
+  pipe records. It verified the packing fee and stipend. Requests overlapped on every case.
+  Two drafts needed repairs. There were no planning errors in either checked mode.
+- **Single** returned the right supplier but cited the two column headers. On the festival
+  question it chose River and quoted a nonexistent main-stage clearance. River had clearance
+  for the side stage only. Both arithmetic tasks passed.
+- **Sequential** passed supplier selection and the stipend calculation. Both other tasks
+  stopped at the second file read after one repair. The model produced a final answer while
+  the step still required structured facts. Its festival draft repeated the east row for
+  Raven. The packing draft contained the correct result and rows, including a calculator
+  observation of 38 times 17. That observation belonged to the rejected draft. The planned
+  calculation step never ran, so the grader counted no verified calculation for that attempt.
+
+Both checked modes avoided accepting a wrong answer. The grader verified five of six
+arithmetic attempts. This round used different inputs from the [v2.61.0 follow-up](#paired-follow-up-on-v2610).
+The two perfect parallel scores come from small samples. They do not establish a general
+advantage or isolate the effect of any single change. Reproduce the two early answers offline
+before testing stricter separation between evidence extraction and synthesis.
 
 ## Paired follow-up on v2.61.0
 
