@@ -98,6 +98,36 @@ public sealed class PilotRegressionTests : IDisposable
     [Theory]
     [InlineData("sequential")]
     [InlineData("parallel")]
+    public async Task RecoversLiteralCarrierRowsWithoutAnotherRequestAsync(string mode)
+    {
+        var sample = PilotCase.Fresh.Single(entry => entry.Id == "route");
+        string[] paths = [Path.Combine(_directory.FullName, "west.txt"), Path.Combine(_directory.FullName, "east.txt")];
+        await File.WriteAllTextAsync(paths[0], sample.West);
+        await File.WriteAllTextAsync(paths[1], sample.East);
+        var handler = new ScriptedHandler
+        {
+            Respond = request => Reply(sample, mode, request, facts: true, literal: true)
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.Equal(WorkState.Completed, job.State);
+        Assert.Equal(6, handler.Requests.Count);
+        Assert.Equal(0, job.Repairs);
+        Assert.True(job.Evidence[^1].RecoveredRows);
+        Assert.True(sample.Correct(job.Results[^1]));
+        Assert.True(sample.Located(job.Results[^1], job.Evidence.SelectMany(e => e.Sources)
+            .Select(s => ((string?)s.Origin, s.Excerpt))));
+        Assert.Equal(["S1.1", "S2.1"], job.Evidence[^1].Claims.Where(c => c.Claim == "Result: Lark")
+            .Select(c => c.SourceId));
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("sequential")]
+    [InlineData("parallel")]
     public async Task RejectsTheRepeatedWestRowFromTheLivePilotAsync(string mode)
     {
         var sample = PilotCase.All.Single(entry => entry.Id == "venue");
@@ -133,7 +163,7 @@ public sealed class PilotRegressionTests : IDisposable
     };
 
     private static string Reply(PilotCase sample, string mode, JsonElement request, bool duplicate = false,
-        bool facts = false)
+        bool facts = false, bool literal = false)
     {
         if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
         {
@@ -179,6 +209,11 @@ public sealed class PilotRegressionTests : IDisposable
             Assert.Contains(line, request.GetProperty("input").ToString());
             return facts ? Complete("row", Message(JsonSerializer.Serialize(new { facts = new[] { line } })))
                 : Submit(line, [(line, "read_file", line)], false);
+        }
+        if (literal)
+        {
+            const string template = "Result: Lark\nReed | night approved | Lark\nQuartz | cold insured | Lark";
+            return Complete("report", Message(JsonSerializer.Serialize(new { template, fulfilled = true })));
         }
         if (facts)
         {

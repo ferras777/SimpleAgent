@@ -116,6 +116,7 @@ internal static class Program
             Milliseconds = elapsed, Tokens = run?.Tokens ?? job?.Tokens, MissingUsage = missing,
             Status = failure ?? job?.State.ToString() ?? "Completed", Answer = answer,
             Correct = completed && sample.Correct(answer), Located = completed && sample.Located(answer, readings),
+            RecoveredRows = job?.Evidence.Any(step => step.RecoveredRows) ?? false,
             CalculatorVerified = sample.CalculatorVerified(run, job),
             Rejected = job?.Rejections ?? 0, Repairs = job?.Repairs ?? 0, Graph = job?.Graph,
             PlanIssues = job?.Timeline.Where(r => r.PlanIssue != null).Select(r => new { r.Number, r.PlanIssue }),
