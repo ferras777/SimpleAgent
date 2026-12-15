@@ -18,5 +18,7 @@ public enum WorkState
     /// <summary>Every step has a durable result.</summary>
     Completed,
     /// <summary>A rejected draft is awaiting an explicit decision.</summary>
-    NeedsReview
+    NeedsReview,
+    /// <summary>The current step requires user input before another model call.</summary>
+    WaitingForInput
 }

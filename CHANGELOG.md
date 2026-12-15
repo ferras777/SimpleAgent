@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.25.0** allows [task questions](docs/autonomous-tasks.md#answer-a-question) across restarts in the CLI and SealBot.
+
 **v2.24.0** adds [optional task validation](docs/autonomous-tasks.md#checked-tasks), bounded repair
 and a review stop for conflicting or unsupported drafts.
 

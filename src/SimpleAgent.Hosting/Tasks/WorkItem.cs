@@ -75,6 +75,13 @@ public sealed record WorkItem
     public bool Validate { get; init; }
     /// <summary>Gets the rejected draft of the pending step, separate from approved history.</summary>
     public WorkDraft? PendingDraft { get; init; }
+    /// <summary>Gets explicit user decisions in chronological order.</summary>
+    public ImmutableArray<WorkReply> Replies { get; init; } = [];
+    /// <summary>Gets a single set of questions awaiting an answer.</summary>
+    [JsonIgnore]
+    public string? Question => State == WorkState.WaitingForInput && PendingDraft is { } draft
+        ? string.Join(Environment.NewLine, draft.Evidence.Questions) : null;
+
     /// <summary>Gets the total number of validation failures across attempts.</summary>
     public int Rejections { get; init; }
     /// <summary>Gets the number of automatic corrections attempted across all steps.</summary>

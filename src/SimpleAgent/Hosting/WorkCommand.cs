@@ -40,7 +40,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         }
         return (action, values.Length) switch
         {
-            ("show" or "evidence" or "stats" or "pause" or "cancel" or "resume" or "retry" or "replan", 0) or ("edit", > 0) or ("export", 1)
+            ("show" or "evidence" or "stats" or "pause" or "cancel" or "resume" or "retry" or "replan", 0) or ("edit", > 0) or ("export" or "answer", 1)
                 => new(action, name, values),
             _ => throw new ArgumentException(USAGE)
         };
@@ -74,6 +74,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
             "start" => await engine!.StartAsync(Name, Values.Single(), Files, Web, PlanOnly, Observe, token),
             "resume" or "retry" => await engine!.ContinueAsync(Name, Action == "retry", Observe, token),
             "replan" => await engine!.ReplanAsync(Name, Observe, token),
+            "answer" => store.Answer(store.Get(Name), Values.Single()),
             "edit" => store.Edit(Name, Values),
             "pause" => store.Pause(Name),
             "cancel" => store.Cancel(Name),
@@ -95,7 +96,12 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         }
         Print(item);
         Console.WriteLine(RunTrace.Clean(item.Goal));
-        if (item.PendingDraft is { } draft)
+        if (item.Question is { } question)
+        {
+            Console.WriteLine(RunTrace.Clean($"Input requested by the model · {question}"));
+            Console.WriteLine("Use task answer NAME TEXT, then task resume NAME. Do not share secrets.");
+        }
+        else if (item.PendingDraft is { } draft)
         {
             Console.WriteLine(RunTrace.Clean($"Pending review · {draft.Reason}\n{draft.Answer}"));
         }

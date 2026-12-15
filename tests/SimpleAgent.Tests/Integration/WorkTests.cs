@@ -92,6 +92,42 @@ public sealed class WorkTests : IDisposable
         await host.StopAsync();
     }
 
+    [Fact]
+    public async Task PersistsClarificationAndResumesOnlyAfterExplicitAnswerAsync()
+    {
+        var question = Complete("ask", Message("""
+            {"answer":"Clarify","claims":[],"questions":["Which period?"],"assumptions":[],"conflicts":[]}
+            """));
+        var scripted = new ScriptedHandler(PLAN, question);
+        using var host = Build(scripted);
+        await host.StartAsync();
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        var waiting = await engine.StartAsync("guide", "Compute", [], false, false, null, default);
+        Assert.Equal(WorkState.WaitingForInput, waiting.State);
+        Assert.Empty(waiting.Results);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => engine.ContinueAsync("guide", false, null, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => engine.ReplanAsync("guide", null, default));
+        await host.StopAsync();
+        var next = new ScriptedHandler(Complete("a", Message("42")), Complete("b", Message("Done")));
+        using var other = Build(next);
+        await other.StartAsync();
+        var store = other.Services.GetRequiredService<IWorkStore>();
+        Assert.Equal("Which period?", store.Get("guide").Question);
+        Assert.Throws<ArgumentException>(() => store.Answer(waiting, " "));
+        Assert.Throws<InvalidOperationException>(() => store.Answer(waiting with { Requests = 0 }, "stale"));
+        var saved = store.Answer(waiting, "December");
+        Assert.Equal(WorkState.Paused, saved.State);
+        Assert.Empty(next.Requests);
+        Assert.Throws<InvalidOperationException>(() => store.Answer(waiting, "later"));
+        var result = await other.Services.GetRequiredService<IWorkEngine>()
+            .ContinueAsync("guide", false, null, default);
+        Assert.Equal(WorkState.Completed, result.State);
+        Assert.Equal(4, result.Requests);
+        Assert.Contains("December", next.Requests[0].ToString());
+        Assert.DoesNotContain("December", WorkCommand.Statistics(result));
+        await other.StopAsync();
+    }
+
     private static string Calculate() => Complete("calc", Call("calc", SimpleAgent.Models.Tools.ToolNames.CALCULATOR,
         """{"operation":"multiply","left":2,"right":3}"""));
 

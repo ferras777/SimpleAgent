@@ -153,3 +153,20 @@ trigger one revised plan, which stops for review. Both use the original remainin
 draft stays outside the committed results. Inspect it with `task show NAME`. Use `task edit`, `task replan`
 or `task resume` after reviewing the issue. An exhausted budget requires a new task. A live command that
 stops for review returns exit code 3. No rejected draft can be exported as a completed report.
+
+## Answer a question
+
+If the worker reports a blocking question, a task enters `WaitingForInput` in either mode.
+The current draft is held back. The normal live exit code for a pause is 3. In SealBot, type a
+decision and choose **Save answer**. In the CLI, inspect the question and save a reply offline.
+
+```powershell
+dotnet run --project src/SimpleAgent -- task show sales
+dotnet run --project src/SimpleAgent -- task answer sales "Use the audited report for revenue. Compare both sources."
+dotnet run --project src/SimpleAgent -- task resume sales
+```
+
+Saving a reply leaves the task paused. Resume starts the unfinished step again, sharing saved
+decisions with the model. The same file permissions and remaining budget apply. Replanning also sees
+your decisions. Questions can contain untrusted text. Keep secrets out of replies, the local database
+and shell history. Cancel the task if you do not want to answer.

@@ -87,6 +87,27 @@ public sealed class TasksTests : IDisposable
         Assert.True(worker.Cancelled);
     }
 
+    [Fact]
+    public async Task AnsweringAQuestionLeavesTaskPausedAsync()
+    {
+        IWorkStore store = new WorkStore(Options.Create(new WorkOptions { Root = _root.FullName }));
+        store.Create(Example() with
+        {
+            State = WorkState.WaitingForInput,
+            PendingDraft = new WorkDraft("Draft", new WorkEvidence { Questions = ["Which year?"] }, "Input")
+        });
+        var panel = new TasksViewModel(store, (_, _) => throw new InvalidOperationException());
+        panel.Selected = Assert.Single(panel.Items);
+        Assert.False(panel.Resume.CanExecute(null));
+        Assert.False(panel.Answer.CanExecute(null));
+        Assert.Equal("Which year?", panel.Question);
+        panel.Reply = "2024";
+        await panel.Answer.ExecuteAsync();
+        Assert.True(panel.Resume.CanExecute(null));
+        Assert.False(panel.Waiting);
+        Assert.Equal("2024", Assert.Single(store.Get("sample").Replies).Answer);
+    }
+
     private static WorkItem Example() => new()
     {
         Name = "sample", Goal = "Check", Model = "fixture", Provider = "responses", Limits = new WorkOptions(),

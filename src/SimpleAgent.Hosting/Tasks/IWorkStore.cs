@@ -23,6 +23,12 @@ public interface IWorkStore
     /// <param name="pending">All remaining steps, in their new order.</param>
     WorkItem Edit(string name, IEnumerable<string> pending);
 
+    /// <summary>Answers the displayed question offline and leaves the task paused.</summary>
+    /// <param name="snapshot">Displayed task including the pending question.</param>
+    /// <param name="answer">User decision to include on the next explicit resume.</param>
+    WorkItem Answer(WorkItem snapshot, string answer) =>
+        throw new NotSupportedException("This store does not support task questions.");
+
     internal FileStream Acquire(string name);
     internal WorkItem Create(WorkItem item);
     internal WorkItem Change(string name, Func<WorkItem, WorkItem> change);

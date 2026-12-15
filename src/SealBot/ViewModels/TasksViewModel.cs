@@ -18,6 +18,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         Clear = new ChatCommand(_ => ClearFiles(), () => Idle && Creating && _files.Length > 0);
         Start = new ChatCommand(_ => RunAsync(), () => Idle && Creating
             && !string.IsNullOrWhiteSpace(_goal) && MemoryOptions.IsProfileName(_name.Trim()));
+        Answer = new ChatCommand(_ => Try(SaveReply), () => Idle && Waiting && !string.IsNullOrWhiteSpace(_reply));
         Resume = new ChatCommand(_ => RunAsync(), () => CanContinue);
         Replan = new ChatCommand(_ => RunAsync(true), () => CanContinue);
         Pause = new ChatCommand(_ => Try(() => Select(_store.Pause(_item!.Name))),
@@ -28,6 +29,13 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
             && _item?.State is WorkState.Paused or WorkState.Failed or WorkState.NeedsReview);
         Export = new ChatCommand(_ => Try(ExportAnswer), () => Idle && _item?.State == WorkState.Completed);
         Reload();
+    }
+
+    private void SaveReply()
+    {
+        Select(_store.Answer(_item!, _reply));
+        Reload();
+        Message = "Answer saved. Resume when ready.";
     }
 
     private void Pick()
@@ -86,6 +94,10 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         if (_item?.Name != item?.Name)
         {
             _showMetrics = false;
+        }
+        if (_item?.Name != item?.Name || _item?.Question != item?.Question)
+        {
+            _reply = string.Empty;
         }
         _item = item;
         _name = item?.Name ?? string.Empty;
@@ -196,7 +208,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
         foreach (var command in new[] { New, Refresh, Attach, Clear, Start, Resume, Replan, Pause, Cancel,
-                     Edit, Export })
+                     Edit, Export, Answer })
         {
             command.Refresh();
         }
@@ -212,6 +224,18 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     public ChatCommand Clear { get; }
     public ChatCommand Start { get; }
     public ChatCommand Replan { get; }
+    public ChatCommand Answer { get; }
+    public bool Waiting => _item?.State == WorkState.WaitingForInput;
+    public string Question => _item?.Question ?? string.Empty;
+    public string Reply
+    {
+        get => _reply;
+        set
+        {
+            _reply = value;
+            Answer.Refresh();
+        }
+    }
     public ChatCommand Resume { get; }
     public ChatCommand Pause { get; }
     public ChatCommand Cancel { get; }
@@ -313,6 +337,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     private readonly IWorkStore _store;
     private readonly Func<Func<IWorkEngine, Task<WorkItem>>, CancellationToken, Task<WorkItem>> _schedule;
     private string _name = string.Empty;
+    private string _reply = string.Empty;
     private string _goal = string.Empty;
     private string[] _files = [];
     private bool _showMetrics;
