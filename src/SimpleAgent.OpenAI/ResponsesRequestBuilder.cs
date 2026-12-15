@@ -84,7 +84,8 @@ internal static class ResponsesRequestBuilder
         {
             messages.Add(new ChatMessage(ChatRole.Tool, continuation.Outputs.Select(result =>
                 (AIContent)new FunctionResultContent(result.Call.Id.Value,
-                    local && result.Image is not null ? IMAGE_FOLLOWS : ToolOutput(result))).ToList()));
+                    local && result.Image is not null ? IMAGE_FOLLOWS :
+                        ToolOutput(result, task.Question, options.ResultLimit, trace))).ToList()));
             if (local)
             {
                 foreach (var result in continuation.Outputs.Where(result => result.Image is not null))
@@ -98,11 +99,20 @@ internal static class ResponsesRequestBuilder
         return (messages, chat);
     }
 
-    private static object ToolOutput(ToolExecution result)
+    private static object ToolOutput(ToolExecution result, string question, int? limit, IResponseProgress trace)
     {
+        string output = result.Output;
+        if (limit is { } tokens && result.Image is null)
+        {
+            output = ResearchWindow.Excerpt(output, question, tokens);
+            if (output != result.Output)
+            {
+                trace.Detail("Context", $"Condensed {result.Call.Name} output to at most {tokens} text tokens.");
+            }
+        }
         if (result.Checkpoint is { Verified: true } check)
         {
-            return JsonSerializer.Serialize(new { result = result.Output, checkpoint = new
+            return JsonSerializer.Serialize(new { result = output, checkpoint = new
             {
                 requirement = check.Requirement, source = check.Source, evidence = check.Evidence
             } });
@@ -110,7 +120,7 @@ internal static class ResponsesRequestBuilder
 
         if (result.Image is not { } image)
         {
-            return result.Output;
+            return output;
         }
 
         string url = "data:image/jpeg;base64," + Convert.ToBase64String(image.Jpeg.AsSpan());

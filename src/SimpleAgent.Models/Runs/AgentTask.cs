@@ -109,6 +109,22 @@ public sealed class AgentTask
         return WithExternalBindings(ExternalTools.AddRange(external));
     }
 
+    /// <summary>Narrows the external permissions for a single request without changing the source task.</summary>
+    /// <param name="names">The subset of currently available external tools to retain.</param>
+    public AgentTask RestrictExternalTools(IEnumerable<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        var selected = names.ToImmutableHashSet(StringComparer.Ordinal);
+        if (!selected.IsSubsetOf(ExternalTools.Keys))
+        {
+            throw new ArgumentException("Cannot grant an unregistered external tool.", nameof(names));
+        }
+        var turn = (AgentTask)MemberwiseClone();
+        turn.ExternalTools = ExternalTools.RemoveRange(ExternalTools.Keys.Except(selected));
+        turn._tools = _tools.RemoveAll(name => ExternalTools.ContainsKey(name) && !selected.Contains(name));
+        return turn;
+    }
+
     private AgentTask WithExternalBindings(ImmutableDictionary<string, ExternalToolDefinition> external)
     {
         if (external.IsEmpty)

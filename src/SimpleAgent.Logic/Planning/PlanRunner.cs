@@ -24,6 +24,7 @@ public sealed class PlanRunner : IPlanRunner
         _store = store;
         _maxTurns = options.Value.MaxTurns;
         _maxTokens = options.Value.MaxTokens;
+        _contextTokens = options.Value.PlanContextTokens;
     }
 
     /// <inheritdoc/>
@@ -79,8 +80,8 @@ public sealed class PlanRunner : IPlanRunner
             MaximumIterationsPerRequest = _maxTurns,
 #pragma warning disable MAAI001
             AgentModeProviderOptions = new AgentModeProviderOptions { DisableModeSetTool = true },
-            MaxContextWindowTokens = CONTEXT_TOKENS,
-            MaxOutputTokens = OUTPUT_TOKENS,
+            MaxContextWindowTokens = _contextTokens,
+            MaxOutputTokens = RunOptions.PLAN_OUTPUT_TOKENS,
 #pragma warning restore MAAI001
             DisableFileMemory = true,
             DisableAgentSkillsProvider = true,
@@ -109,8 +110,7 @@ public sealed class PlanRunner : IPlanRunner
     }
 
     // Application limits for the harness's ContextWindowCompactionStrategy.
-    private const int CONTEXT_TOKENS = 32_768;
-    private const int OUTPUT_TOKENS = 4_096;
+    private readonly int _contextTokens;
     private readonly IChatClient _client;
     private readonly IAgentSessionStore? _store;
     private readonly int _maxTurns;

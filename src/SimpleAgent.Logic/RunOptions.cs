@@ -7,12 +7,22 @@ public sealed class RunOptions
     public int MaxTurns { get; init; } = DEFAULT_TURNS;
 
     /// <summary>Gets whether the configured budget is within the supported range.</summary>
-    public bool IsValid => MaxTurns is >= 1 and <= MAX_TURNS && MaxTokens is null or > 0;
+    public bool IsValid => MaxTurns is >= 1 and <= MAX_TURNS && MaxTokens is null or > 0
+        && MaxExternalTools is null or > 0 && PlanContextTokens >= MIN_PLAN_CONTEXT;
+
+    /// <summary>Gets the optional number of external functions to offer on each model turn.</summary>
+    public int? MaxExternalTools { get; init; }
+
+    /// <summary>Gets the planning harness context window, including its response reserve.</summary>
+    public int PlanContextTokens { get; init; } = DEFAULT_PLAN_CONTEXT;
 
     /// <summary>Gets the optional total usage limit checked between requests.</summary>
     public long? MaxTokens { get; init; }
 
     /// <summary>The largest supported turn budget.</summary>
     public const int MAX_TURNS = 20;
+    internal const int PLAN_OUTPUT_TOKENS = 4_096;
+    private const int MIN_PLAN_CONTEXT = 2 * PLAN_OUTPUT_TOKENS;
+    private const int DEFAULT_PLAN_CONTEXT = 32_768;
     private const int DEFAULT_TURNS = 6;
 }
