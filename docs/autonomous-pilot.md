@@ -366,7 +366,9 @@ format failures. Use fresh cases for the next release decision.
 
 The [recovery tests](../tests/SimpleAgent.Tests/Integration/WorkTests.cs) use temporary stores.
 They cover changed input, loss of a running executor with pending approval and reopening the
-schedule across a simulated UTC offset change. A real unattended OS restart remains untested.
+schedule across a simulated UTC offset change. The [worker restart rehearsal](autonomous-tasks.md#worker-restart-rehearsal)
+also checks a real interruption and manual resume in separate processes. Automatic startup
+after an OS reboot remains untested.
 
 ## Regression coverage
 

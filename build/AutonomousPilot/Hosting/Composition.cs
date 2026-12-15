@@ -10,7 +10,11 @@ namespace AutonomousPilot;
 /// <summary>Isolates each attempt from chat settings, saved tasks, web access and external tools.</summary>
 internal static class Composition
 {
-    internal static IHost Build(string root, Meter meter, bool live)
+    internal static IHost Build(string root, Meter meter, bool live) => Create(root, meter, live);
+
+    internal static IHost RestartHost(string root, RestartTransport transport) => Create(root, transport, false);
+
+    private static IHost Create(string root, HttpMessageHandler transport, bool live)
     {
         var settings = new MemoryConfigurationSource
         {
@@ -28,7 +32,7 @@ internal static class Composition
         return SimpleAgent.Hosting.Composition.Build(Command.Parse(["ask", "Pilot", "--no-web", "--plain"]),
             settings, services =>
             {
-                services.AddSingleton<IModelConnection>(_ => new ModelConnection(new EvaluationBudget(LIMIT, meter)));
+                services.AddSingleton<IModelConnection>(_ => new ModelConnection(new EvaluationBudget(LIMIT, transport)));
                 services.AddSingleton<IOptions<WorkOptions>>(Options.Create(new WorkOptions
                 {
                     Root = root, MaxRequests = LIMIT
