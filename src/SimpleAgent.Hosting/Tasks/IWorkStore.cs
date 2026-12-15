@@ -36,6 +36,19 @@ public interface IWorkStore
     WorkItem Decide(string name, Guid id, bool approve) =>
         throw new NotSupportedException("The store has no pending approvals.");
 
+    /// <summary>Schedules an isolated copy of a reviewed plan.</summary>
+    /// <param name="schedule">UTC trigger for the selected template.</param>
+    void Schedule(WorkSchedule schedule);
+
+    /// <summary>Returns upcoming schedule entries in due order.</summary>
+    IReadOnlyList<WorkSchedule> Schedules();
+
+    /// <summary>Removes future runs without interrupting an active instance.</summary>
+    /// <param name="name">Name of the scheduled template.</param>
+    void Unschedule(string name);
+
+    internal WorkItem? Take(DateTimeOffset now);
+    internal void Settle(WorkItem result);
     internal FileStream Acquire(string name);
     internal WorkItem Create(WorkItem item);
     internal WorkItem Change(string name, Func<WorkItem, WorkItem> change);

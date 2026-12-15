@@ -161,6 +161,9 @@ internal static class Program
           task start NAME --parallel GOAL        Run independent reads together
           task start NAME --mcp GOAL             Connect task-specific MCP tools
           task approve|deny NAME ID              Decide a pending tool invocation from another terminal
+          task schedule NAME UTC once|daily|weekly PRIORITY   Queue a reviewed plan (UTC yyyy-MM-ddTHH:mmZ)
+          task schedules | task unschedule NAME   Inspect or remove future triggers
+          task worker                            Run the independent schedule worker until Ctrl+C
           task answer NAME TEXT                  Save a clarification offline and pause
           task evidence NAME                     Inspect step sources and claims as JSON
           task stats NAME                        Print content-free JSON usage and timing data

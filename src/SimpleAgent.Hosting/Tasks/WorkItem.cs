@@ -53,6 +53,8 @@ public sealed record WorkItem
         }
     }
 
+    /// <summary>Gets the template that scheduled this independent run.</summary>
+    public string? ScheduledBy { get; init; }
     /// <summary>Gets the unique local task name.</summary>
     public required string Name { get; init; }
     /// <summary>Gets the original user goal.</summary>

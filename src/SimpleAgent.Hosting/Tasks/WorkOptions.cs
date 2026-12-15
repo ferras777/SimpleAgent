@@ -3,6 +3,10 @@ namespace SimpleAgent.Hosting;
 /// <summary>Limits shared across planning, all steps and retries of a saved task.</summary>
 public sealed class WorkOptions
 {
+    /// <summary>Gets the maximum worker request reservation per UTC day.</summary>
+    public int DailyRequests { get; init; } = DAILY_REQUESTS;
+    /// <summary>Gets the maximum worker request reservation per UTC month.</summary>
+    public int MonthlyRequests { get; init; } = MONTHLY_REQUESTS;
     /// <summary>Gets the number of concurrent workers per independent group.</summary>
     public int MaxParallelism { get; init; } = DEFAULT_PARALLELISM;
     /// <summary>Gets the maximum number of model requests started across all steps.</summary>
@@ -31,10 +35,14 @@ public sealed class WorkOptions
 
     internal string Root { get; init; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SimpleAgent", "tasks");
-    internal bool IsValid => MaxParallelism is > 0 and <= WorkItem.MAX_STEPS && MaxRequests > 0 && MaxTokens > 0 && MaxTools > 0 && MaxMinutes is > 0 and <= DAY_MINUTES
+    internal bool IsValid => DailyRequests > 0 && MonthlyRequests > 0
+        && MaxParallelism is > 0 and <= WorkItem.MAX_STEPS && MaxRequests > 0 && MaxTokens > 0
+        && MaxTools > 0 && MaxMinutes is > 0 and <= DAY_MINUTES
         && ((InputUsdPerMillion is null && OutputUsdPerMillion is null)
             || (InputUsdPerMillion is >= 0 and <= MILLION && OutputUsdPerMillion is >= 0 and <= MILLION));
     private const decimal MILLION = 1_000_000m;
+    private const int DAILY_REQUESTS = 100;
+    private const int MONTHLY_REQUESTS = 1_000;
     private const int DEFAULT_PARALLELISM = 3;
     private const int DEFAULT_REQUESTS = 24;
     private const int DEFAULT_TOKENS = 100_000;

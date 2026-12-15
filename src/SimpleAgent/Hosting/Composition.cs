@@ -112,6 +112,12 @@ internal static class Composition
         }
 
         builder.Services.AddSingleton<IResponseProgress>(sp => sp.GetRequiredService<IRunTrace>());
+        if (command.Work?.Action == "worker")
+        {
+            builder.Services.AddHostedService(sp => new ScheduleWorker(sp.GetRequiredService<IWorkStore>(),
+                sp.GetRequiredService<IWorkEngine>(), sp.GetRequiredService<ILogger<ScheduleWorker>>(),
+                TimeProvider.System));
+        }
         if (command.Clarify)
         {
             builder.Services.AddSingleton<IUserClarification>(_ =>

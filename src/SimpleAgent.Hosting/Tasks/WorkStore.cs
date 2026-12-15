@@ -14,6 +14,7 @@ internal sealed class WorkStore : IWorkStore
     {
         ArgumentNullException.ThrowIfNull(options);
         _root = options.Value.Root;
+        _limits = options.Value;
     }
 
     /// <inheritdoc/>
@@ -173,6 +174,139 @@ internal sealed class WorkStore : IWorkStore
         command.Parameters.AddWithValue("$updated", item.Updated.UtcTicks);
     }
 
+    /// <inheritdoc/>
+    public void Schedule(WorkSchedule schedule)
+    {
+        ArgumentNullException.ThrowIfNull(schedule);
+        schedule.Validate();
+        using var lease = Acquire(schedule.Name);
+        var template = GetForSchedule(schedule.Name);
+        Execute(command =>
+        {
+            command.CommandText = """
+                INSERT INTO schedules(name,due,frequency,priority,body) VALUES($name,$due,$frequency,$priority,$body)
+                ON CONFLICT(name) DO UPDATE SET due=excluded.due,frequency=excluded.frequency,
+                priority=excluded.priority,body=excluded.body
+                """;
+            command.Parameters.AddWithValue("$name", schedule.Name);
+            command.Parameters.AddWithValue("$due", schedule.Due.UtcTicks);
+            command.Parameters.AddWithValue("$frequency", schedule.Frequency);
+            command.Parameters.AddWithValue("$priority", schedule.Priority);
+            command.Parameters.AddWithValue("$body", JsonSerializer.Serialize(template));
+            return command.ExecuteNonQuery();
+        });
+    }
+
+    private WorkItem GetForSchedule(string name)
+    {
+        var item = Get(name);
+        if (item.State != WorkState.Paused || item.Steps.IsEmpty || !item.Results.IsEmpty || !item.Buffered.IsEmpty
+            || item.PendingDraft is not null || item.ScheduledBy is not null || item.MissingUsage)
+        {
+            throw new InvalidOperationException("Schedule a paused plan before executing its first step.");
+        }
+        if (item.Limits.MaxRequests > Math.Min(_limits.DailyRequests, _limits.MonthlyRequests))
+        {
+            throw new InvalidOperationException("The task reservation exceeds the configured worker budget.");
+        }
+        return item;
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<WorkSchedule> Schedules() => Execute(command =>
+    {
+        command.CommandText = "SELECT name,due,frequency,priority FROM schedules ORDER BY due,name";
+        using var reader = command.ExecuteReader();
+        var rows = new List<WorkSchedule>();
+        while (reader.Read())
+        {
+            rows.Add(Trigger(reader));
+        }
+        return rows;
+    });
+
+    private static WorkSchedule Trigger(SqliteDataReader row) => new(row.GetString(row.GetOrdinal("name")),
+        new DateTimeOffset(row.GetInt64(row.GetOrdinal("due")), TimeSpan.Zero),
+        row.GetString(row.GetOrdinal("frequency")), row.GetInt32(row.GetOrdinal("priority")));
+
+    /// <inheritdoc/>
+    public void Unschedule(string name) => Execute(command =>
+    {
+        command.CommandText = "DELETE FROM schedules WHERE name=$name";
+        command.Parameters.AddWithValue("$name", name);
+        return command.ExecuteNonQuery();
+    });
+
+    WorkItem? IWorkStore.Take(DateTimeOffset now) => Execute<WorkItem?>(command =>
+    {
+        using var transaction = command.Connection!.BeginTransaction();
+        command.Transaction = transaction;
+        var day = now.UtcDateTime.Date;
+        var month = day.AddDays(1 - day.Day);
+        command.CommandText = """
+            SELECT MIN($daily - COALESCE(SUM(CASE WHEN started >= $day THEN calls ELSE 0 END),0),
+                       $monthly - COALESCE(SUM(calls),0)) FROM reservations WHERE started >= $month
+            """;
+        command.Parameters.AddWithValue("$daily", _limits.DailyRequests);
+        command.Parameters.AddWithValue("$monthly", _limits.MonthlyRequests);
+        command.Parameters.AddWithValue("$day", day.Ticks);
+        command.Parameters.AddWithValue("$month", month.Ticks);
+        long available = (long)command.ExecuteScalar()!;
+        command.Parameters.Clear();
+        command.CommandText = """
+            SELECT * FROM schedules WHERE due <= $now AND json_extract(body,'$.Limits.MaxRequests') <= $available
+            ORDER BY priority DESC,due,name LIMIT 1
+            """;
+        command.Parameters.AddWithValue("$now", now.UtcTicks);
+        command.Parameters.AddWithValue("$available", available);
+        WorkSchedule trigger;
+        WorkItem template;
+        using (var row = command.ExecuteReader())
+        {
+            if (!row.Read())
+            {
+                return null;
+            }
+            trigger = Trigger(row);
+            template = Decode(row.GetString(row.GetOrdinal("body")));
+        }
+        var item = template with
+        {
+            Name = $"run-{Guid.NewGuid():N}", ScheduledBy = trigger.Name, Updated = now,
+            Requests = 0, Tokens = 0, Tools = 0, Timeline = [], Elapsed = TimeSpan.Zero,
+            Repairs = 0, Replans = 0, Rejections = 0, ReviewPlan = false, Error = null
+        };
+        var next = trigger.Next(now);
+        command.Parameters.Clear();
+        command.CommandText = next.HasValue
+            ? "UPDATE schedules SET due=$due WHERE name=$template" : "DELETE FROM schedules WHERE name=$template";
+        command.Parameters.AddWithValue("$template", trigger.Name);
+        if (next.HasValue)
+        {
+            command.Parameters.AddWithValue("$due", next.Value.UtcTicks);
+        }
+        command.ExecuteNonQuery();
+        command.Parameters.Clear();
+        command.CommandText = """
+            INSERT INTO jobs(name,body,updated) VALUES($name,$body,$updated);
+            INSERT INTO reservations(name,started,calls) VALUES($name,$updated,$calls);
+            """;
+        command.Parameters.AddWithValue("$name", item.Name);
+        command.Parameters.AddWithValue("$calls", item.Limits.MaxRequests);
+        Bind(command, item);
+        command.ExecuteNonQuery();
+        transaction.Commit();
+        return item;
+    });
+
+    void IWorkStore.Settle(WorkItem result) => Execute(command =>
+    {
+        command.CommandText = "UPDATE reservations SET calls=$calls WHERE name=$name";
+        command.Parameters.AddWithValue("$calls", result.Requests);
+        command.Parameters.AddWithValue("$name", result.Name);
+        return command.ExecuteNonQuery();
+    });
+
     private T Execute<T>(Func<SqliteCommand, T> operation)
     {
         Directory.CreateDirectory(_root);
@@ -185,7 +319,10 @@ internal sealed class WorkStore : IWorkStore
             db.Open();
             using var command = db.CreateCommand();
             command.CommandText = """
-                CREATE TABLE IF NOT EXISTS jobs(name TEXT PRIMARY KEY,body TEXT NOT NULL,updated INTEGER NOT NULL)
+                CREATE TABLE IF NOT EXISTS jobs(name TEXT PRIMARY KEY,body TEXT NOT NULL,updated INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS schedules(name TEXT PRIMARY KEY,due INTEGER NOT NULL,
+                    frequency TEXT NOT NULL,priority INTEGER NOT NULL,body TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS reservations(name TEXT PRIMARY KEY,started INTEGER NOT NULL,calls INTEGER NOT NULL);
                 """;
             command.ExecuteNonQuery();
             return operation(command);
@@ -196,5 +333,6 @@ internal sealed class WorkStore : IWorkStore
         }
     }
 
+    private readonly WorkOptions _limits;
     private readonly string _root;
 }

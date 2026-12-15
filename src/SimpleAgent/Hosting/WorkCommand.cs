@@ -11,6 +11,10 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
 {
     internal static WorkCommand Parse(string[] args)
     {
+        if (args is ["worker"] or ["schedules"])
+        {
+            return new(args[0], string.Empty, []);
+        }
         if (args is ["list"])
         {
             return new("list", string.Empty, []);
@@ -57,6 +61,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         }
         return (action, values.Length) switch
         {
+            ("schedule", SCHEDULE_ARGUMENTS) or ("unschedule", 0) => new(action, name, values),
             ("show" or "evidence" or "stats" or "pause" or "cancel" or "resume" or "retry" or "replan", 0) or ("edit", > 0) or ("export" or "answer" or "approve" or "deny", 1)
                 => new(action, name, values),
             _ => throw new ArgumentException(USAGE)
@@ -66,6 +71,34 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
     internal async Task<WorkState?> ExecuteAsync(IServiceProvider services, CancellationToken token)
     {
         var store = services.GetRequiredService<IWorkStore>();
+        if (Action == "worker")
+        {
+            Console.WriteLine("Watching scheduled tasks. Press Ctrl+C to stop.");
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                return null;
+            }
+        }
+        if (Action is "schedules" or "schedule" or "unschedule")
+        {
+            if (Action == "schedule")
+            {
+                var culture = System.Globalization.CultureInfo.InvariantCulture;
+                var due = DateTimeOffset.ParseExact(Values[0], UTC_FORMAT, culture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal);
+                store.Schedule(new WorkSchedule(Name, due, Values[1], int.Parse(Values[PRIORITY_INDEX], culture)));
+            }
+            else if (Action == "unschedule")
+            {
+                store.Unschedule(Name);
+            }
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(store.Schedules()));
+            return null;
+        }
         if (Action == "list")
         {
             foreach (var task in store.List())
@@ -170,7 +203,10 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         $"{item.Name} · {item.State} · {item.Results.Length}/{item.Steps.Length} steps · " +
         $"{item.Requests} requests · {item.Tools} tools · {item.Tokens} tokens · {item.Error}"));
 
-    internal bool Live => Action is "start" or "resume" or "retry" or "replan";
+    internal bool Live => Action is "worker" or "start" or "resume" or "retry" or "replan";
     private WorkSetup Setup { get; init; } = new();
+    private const int SCHEDULE_ARGUMENTS = 3;
+    private const int PRIORITY_INDEX = SCHEDULE_ARGUMENTS - 1;
+    private const string UTC_FORMAT = "yyyy-MM-dd'T'HH:mm'Z'";
     private const string USAGE = "Use task start NAME [--web] [--file path] [--plan-only] GOAL or task list. See --help.";
 }
