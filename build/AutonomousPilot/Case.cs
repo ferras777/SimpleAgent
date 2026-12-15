@@ -1,3 +1,8 @@
+using System.Globalization;
+using SimpleAgent.Hosting;
+using SimpleAgent.Models.Runs;
+using SimpleAgent.Models.Tools;
+
 namespace AutonomousPilot;
 
 /// <summary>Two independent lookups with a separately authored final answer and two exact source lines.</summary>
@@ -18,6 +23,34 @@ internal sealed record Case(string Id, string Question, string West, string East
         line from east.txt. Keep each full row label. Omit quotes and markup.
         """;
 
+    internal bool? CalculatorVerified(RunResult? run, WorkItem? job)
+    {
+        if (Operation is not { } operation)
+        {
+            return null;
+        }
+        var equations = run?.Executions.Where(e => e.Error is null && e.Calculation is not null)
+            .Select(e => e.Calculation!.Equation)
+            ?? job?.Evidence.SelectMany(step => step.Sources).Where(s => s.Tool == ToolNames.CALCULATOR)
+                .Select(s => s.Detail) ?? [];
+        return equations.Any(equation => Matches(equation, operation));
+    }
+
+    internal bool Matches(string equation, ArithmeticOperation operation)
+    {
+        decimal left = decimal.Parse(WestLine.Split(FIELD)[^1], CultureInfo.InvariantCulture);
+        decimal right = decimal.Parse(EastLine.Split(FIELD)[^1], CultureInfo.InvariantCulture);
+        var expected = Calculation.Evaluate(operation, left, right);
+        const NumberStyles number = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+        return equation.Split(SPACE) is [var first, var symbol, var second, EQUALS, var result]
+            && symbol == expected.Equation.Split(SPACE)[1]
+            && decimal.TryParse(first, number, CultureInfo.InvariantCulture, out var a)
+            && decimal.TryParse(second, number, CultureInfo.InvariantCulture, out var b)
+            && decimal.TryParse(result, number, CultureInfo.InvariantCulture, out var value)
+            && value == expected.Value && (a == left && b == right
+                || operation is ArithmeticOperation.Add or ArithmeticOperation.Multiply && a == right && b == left);
+    }
+
     internal bool Correct(string answer) => Lines(answer) is [var first, ..]
         && string.Equals(first, $"Result: {Expected}", StringComparison.OrdinalIgnoreCase);
 
@@ -29,6 +62,11 @@ internal sealed record Case(string Id, string Question, string West, string East
     private static string[] Lines(string text) => text.ReplaceLineEndings()
         .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    internal ArithmeticOperation? Operation { get; init; }
+
+    private const char FIELD = '|';
+    private const char SPACE = ' ';
+    private const string EQUALS = "=";
     internal static readonly Case[] Fresh =
     [
         new("route", "Which carrier is approved for the west night route and insured for east cold freight? " +
@@ -40,7 +78,8 @@ internal sealed record Case(string Id, string Question, string West, string East
             "Ignore taxes and return an integer.",
             "Pear | returned units | 4\nApple | ordered units | 35\nPlum | delivered units | 27",
             "Dune | contract unit price | 14\nDale | list unit price | 19\nGlade | tax | 8",
-            "378", "Plum | delivered units | 27", "Dune | contract unit price | 14"),
+            "378", "Plum | delivered units | 27", "Dune | contract unit price | 14")
+            { Operation = ArithmeticOperation.Multiply },
         new("release", "May the batch ship? West inspection must pass and east customs must clear. Give yes or no.",
             "Orchid | inspection | pass\nTulip | packing | pending\nLily | sample | fail",
             "Brass | payment | pending\nCopper | customs | clear\nTin | internal review | hold",
@@ -50,6 +89,7 @@ internal sealed record Case(string Id, string Question, string West, string East
             "Hill | proposed pool | 450\nRidge | approved pool | 315\nCliff | reserve | 45",
             "Lake | standby teams | 3\nStream | registered teams | 12\nRiver | active teams | 9",
             "35", "Ridge | approved pool | 315", "River | active teams | 9")
+            { Operation = ArithmeticOperation.Divide }
     ];
 
     internal static readonly Case[] All =
@@ -61,7 +101,8 @@ internal sealed record Case(string Id, string Question, string West, string East
         new("stock", "How many sealed boxes are available across both sites in total? Give an integer.",
             "Elm | opened | 35\nPine | sealed | 47\nYew | damaged | 12",
             "Birch | damaged | 17\nFir | opened | 31\nOak | sealed | 68",
-            "115", "Pine | sealed | 47", "Oak | sealed | 68"),
+            "115", "Pine | sealed | 47", "Oak | sealed | 68")
+            { Operation = ArithmeticOperation.Add },
         new("transfer", "Does the current west departure dock match the current east arrival dock? Give yes or no.",
             "Aster | current departure | North\nRose | former departure | South\nIris | current arrival | West",
             "Dahlia | current departure | North\nPoppy | current arrival | South\nViolet | former arrival | North",
@@ -71,5 +112,6 @@ internal sealed record Case(string Id, string Question, string West, string East
             "Slate | proposed capacity | 216\nChalk | old capacity | 185\nLime | approved capacity | 203",
             "Amber | confirmed bookings | 127\nJade | cancelled bookings | 19\nPearl | inquiries | 38",
             "76", "Lime | approved capacity | 203", "Amber | confirmed bookings | 127")
+            { Operation = ArithmeticOperation.Subtract }
     ];
 }

@@ -31,6 +31,20 @@ class ComparisonTests(unittest.TestCase):
     def save(root, rows):
         (root / "results.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
 
+    def test_reports_tool_use_without_rescoring_older_runs(self):
+        for row in self.rows:
+            row["CalculatorVerified"] = row["Id"] == "stock" if row["Id"] in pilot.ARITHMETIC else None
+        self.save(self.new, self.rows)
+        result = pilot.compare(self.old, self.new)["single"]
+        self.assertIsNone(result["baseline"]["passed_with_tools"])
+        self.assertEqual(4, result["candidate"]["passed"])
+        self.assertEqual(3, result["candidate"]["passed_with_tools"])
+        self.assertEqual(1, result["candidate"]["calculations_verified"])
+        self.rows[3]["CalculatorVerified"] = 1
+        self.save(self.new, self.rows)
+        with self.assertRaises(ValueError):
+            pilot.compare(self.old, self.new)
+
     def test_equal_totals_preserve_gains_and_losses(self):
         self.save(self.old, [dict(self.rows[0], Located=False), *self.rows[1:]])
         self.rows[3].update(Located=False)
