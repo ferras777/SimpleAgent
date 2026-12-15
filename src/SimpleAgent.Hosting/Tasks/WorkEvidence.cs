@@ -8,9 +8,9 @@ namespace SimpleAgent.Hosting;
 /// <summary>Findings and provenance for one committed step, independent of the display text.</summary>
 public sealed record WorkEvidence
 {
-    internal static (string Answer, WorkEvidence Evidence) Collect(WorkItem item, RunResult result)
+    internal static (string Answer, WorkEvidence Evidence) Collect(WorkItem item, RunResult result, int? number = null)
     {
-        int step = item.Results.Length + 1;
+        int step = number ?? item.Results.Length + 1;
         var sources = ObserveSources(item, result, step);
         var evidence = new WorkEvidence { Step = step, Sources = sources };
         var draft = Parse(result.Answer);

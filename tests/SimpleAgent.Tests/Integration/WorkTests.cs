@@ -271,6 +271,73 @@ public sealed class WorkTests : IDisposable
         await host.StopAsync();
     }
 
+    [Fact]
+    public async Task JoinsIndependentStepsAndPreservesOrderedCheckpointsAsync()
+    {
+        var handler = new ScriptedHandler(PLAN, Complete("one", Message("First")),
+            Complete("two", Message("Second")), Complete("last", Message("Merged")));
+        using var host = Build(handler);
+        await host.StartAsync();
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        var store = host.Services.GetRequiredService<IWorkStore>();
+        await engine.CreateAsync("multi", "collect", new WorkSetup { Parallel = true, PlanOnly = true }, null, default);
+        Assert.Throws<InvalidDataException>(() => store.Edit("multi", ["read", "+ report"]));
+        var plan = store.Edit("multi", ["read A", "+ read B", "merge"]);
+        Assert.Equal("1 + 2 → 3", plan.Graph);
+        var stopped = await engine.ContinueAsync("multi", false, item =>
+        {
+            if (item.Buffered.Length == 1 && item.State == WorkState.Running)
+            {
+                store.Pause(item.Name);
+            }
+        }, default);
+        Assert.Equal(WorkState.Paused, stopped.State);
+        Assert.Single(stopped.Results);
+        Assert.Single(stopped.Buffered);
+        var item = await engine.ContinueAsync("multi", false, null, default);
+        Assert.Equal(WorkState.Completed, item.State);
+        Assert.Equal(4, item.Requests);
+        Assert.Equal(28, item.Tokens);
+        Assert.Equal([1, 2, 3], item.Evidence.Select(e => e.Step).ToArray());
+        Assert.Empty(item.Buffered);
+        Assert.Contains("First", handler.Requests[^1].ToString());
+        Assert.Contains("Second", handler.Requests[^1].ToString());
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public async Task SimultaneousBranchesUseSeparateTimelineSlotsAsync()
+    {
+        IWorkStore store = new WorkStore(Options.Create(new WorkOptions { Root = _root.FullName }));
+        using var lease = store.Acquire("graph");
+        var item = store.Create(new WorkItem
+        {
+            Name = "graph", Goal = "Compare", Model = "m", Provider = "local",
+            Steps = ["Read A", "+ Read B", "Compare"], Parallel = true, State = WorkState.Running,
+            Limits = new WorkOptions { MaxRequests = 2, MaxTools = 5 }
+        });
+        var parent = new WorkExecution(store, item, null);
+        var both = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int started = 0;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await WorkGraph.GatherAsync(parent, async (child, token) =>
+        {
+            child.BeginRequest();
+            if (Interlocked.Increment(ref started) == 2)
+            {
+                both.SetResult();
+            }
+            await both.Task.WaitAsync(token);
+            child.Record(child.Number, 0, child.Number, 0, 0);
+            return (child.ToolAllowance.ToString()!, new WorkEvidence { Step = child.Number!.Value });
+        }, timeout.Token);
+        Assert.Equal(3, parent.Item.Tokens);
+        Assert.Equal(2, parent.Item.Buffered.Length);
+        Assert.Equal(5, parent.Item.Buffered.Sum(draft => int.Parse(draft.Answer)));
+        Assert.All(parent.Item.Timeline, row => Assert.Equal(row.Step, row.Total));
+        Assert.Throws<InvalidOperationException>(() => parent.BeginRequest());
+    }
+
     private static string Calculate() => Complete("calc", Call("calc", SimpleAgent.Models.Tools.ToolNames.CALCULATOR,
         """{"operation":"multiply","left":2,"right":3}"""));
 

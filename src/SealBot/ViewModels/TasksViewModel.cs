@@ -141,6 +141,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         _goal = item?.Goal ?? string.Empty;
         _files = item?.Files.Select(file => file.Path).ToArray() ?? [];
         Web = item?.Web ?? false;
+        Parallel = item?.Parallel ?? false;
         Mcp = item?.ConnectorId is not null;
         PlanOnly = true;
         Validate = item?.Validate ?? false;
@@ -179,7 +180,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         string? profile = string.IsNullOrWhiteSpace(Profile) ? null : Profile.Trim();
         var setup = new WorkSetup
         {
-            Files = files, Mcp = Mcp, Web = web, PlanOnly = planOnly, Validate = validate, Profile = profile,
+            Parallel = Parallel, Files = files, Mcp = Mcp, Web = web, PlanOnly = planOnly, Validate = validate, Profile = profile,
             Knowledge = selection?.Entry.Documents ?? [], Preview = selection?.Preview,
             Skill = selection?.Entry.Skill is { } path ? Path.GetDirectoryName(path) : null
         };
@@ -205,7 +206,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         try
         {
             var result = await _schedule(engine => selected is null
-                ? selection is not null || profile is not null || setup.Mcp
+                ? selection is not null || profile is not null || setup.Mcp || setup.Parallel
                     ? engine.CreateAsync(name, goal, setup, Show, stop.Token)
                     : validate ? engine.StartValidatedAsync(name, goal, files, web, planOnly, Show, stop.Token)
                     : engine.StartAsync(name, goal, files, web, planOnly, Show, stop.Token)
@@ -278,6 +279,8 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     public ChatCommand Replan { get; }
     public ChatCommand Approve { get; }
     public ChatCommand Deny { get; }
+    public bool Parallel { get; set; }
+    public string Graph => _item is { Parallel: true } item ? $"Dependencies   {item.Graph}" : string.Empty;
     public bool Mcp { get; set; }
     public bool ApprovalPending => _item is { Active: true, Approval.Granted: null };
     public string ApprovalText => _item?.Approval is { } action
@@ -422,7 +425,8 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     private static string Count(int value, string label) => value == 1 ? $"1 {label}" : $"{value} {label}s";
 
     private static string Cost(decimal? value) => value.HasValue ? $"~${value.Value:F5}" : "Cost unknown";
-    public string Details => _item is null ? string.Empty : Review + string.Join("\n\n",
+    public string Details => _item is null ? string.Empty
+        : (Parallel ? Graph + "\n\n" : string.Empty) + Review + string.Join("\n\n",
         _item.Steps.Select((step, index) => index < _item.Results.Length
             ? $"✓  {index + 1}. {step}\n{_item.Results[index]}"
             : $"{(_item.Active && index == _item.Results.Length ? "●" : "○")}  {index + 1}. {step}"));

@@ -267,3 +267,23 @@ before **Allow once** or **Deny**. CLI users can inspect `task show NAME` and us
 `task approve NAME ID` or `task deny NAME ID` from another terminal. Approval expires with the live
 executor and consumes task time. A crash after sending a request can leave its effects unknown.
 Check the remote system before approving a similar action again. Arguments may be stored locally.
+
+## Parallel research
+
+Use `--parallel --plan-only` or select **Run independent steps together** and review the plan.
+In the plan editor, a leading `+ ` groups a step with the preceding one. For example, enter these lines.
+
+```text
+Read the January sales table.
++ Read the supplier memo.
++ Look up returns in the ledger.
+Compare the three results and write a report.
+```
+
+SealBot displays `1 + 2 + 3 → 4`. The first and final steps cannot start with a plus sign.
+Microsoft Agent Framework Workflows coordinates each group and the join. A group runs in batches
+of up to `SimpleAgent__Tasks__MaxParallelism` workers (default 3, range 1–8). Each gets a share
+of the remaining tool budget. Requests share a synchronized counter. In-flight replies can cross
+the reported token budget. Completed branches are checkpointed independently, then processed in plan
+order. Editing, replanning or answering a blocking question may invalidate pending work.
+MCP-enabled tasks stay sequential. Ordinary tasks remain sequential unless explicitly enabled.

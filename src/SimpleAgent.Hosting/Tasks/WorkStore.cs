@@ -73,13 +73,15 @@ internal sealed class WorkStore : IWorkStore
         {
             var steps = item.Steps.Take(item.Results.Length).Concat(pending).ToImmutableArray();
             WorkItem.ValidateSteps(steps);
+            WorkGraph.Validate(item, steps);
             if (item.State is not (WorkState.Paused or WorkState.Failed or WorkState.NeedsReview) || steps.Length <= item.Results.Length)
             {
                 throw new InvalidOperationException("Edit a stopped task with at least one pending step.");
             }
             return item with
             {
-                Steps = steps, State = WorkState.Paused, ReviewPlan = false, Error = null, PendingDraft = null
+                Steps = steps, State = WorkState.Paused, ReviewPlan = false, Error = null, PendingDraft = null,
+                Buffered = []
             };
         });
     }

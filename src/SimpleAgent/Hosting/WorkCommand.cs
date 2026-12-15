@@ -26,6 +26,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
             string? skill = null;
             string? profile = null;
             bool web = false;
+            bool parallel = false;
             bool mcp = false;
             bool planOnly = false;
             bool validate = false;
@@ -38,6 +39,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
                     case "--skill" when skill is null && i + 1 < values.Length - 1: skill = values[++i]; break;
                     case "--profile" when profile is null && i + 1 < values.Length - 1: profile = values[++i]; break;
                     case "--mcp" when !mcp: mcp = true; break;
+                    case "--parallel" when !parallel: parallel = true; break;
                     case "--web" when !web: web = true; break;
                     case "--plan-only" when !planOnly: planOnly = true; break;
                     case "--file" when i + 1 < values.Length - 1: files.Add(values[++i]); break;
@@ -49,7 +51,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
                 Setup = new WorkSetup
                 {
                     Files = [.. files], Knowledge = [.. knowledge], Skill = skill, Profile = profile,
-                    Web = web, PlanOnly = planOnly, Validate = validate, Mcp = mcp
+                    Web = web, PlanOnly = planOnly, Validate = validate, Mcp = mcp, Parallel = parallel
                 }
             };
         }
@@ -114,6 +116,10 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         }
         Print(item);
         Console.WriteLine(RunTrace.Clean(item.Goal));
+        if (item.Parallel)
+        {
+            Console.WriteLine(item.Graph);
+        }
         if (item.Approval is { } approval)
         {
             Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(approval));

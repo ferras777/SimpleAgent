@@ -11,14 +11,36 @@ internal sealed class WorkExecution : IRunObserver
     internal WorkExecution(IWorkStore store, WorkItem item, Action<WorkItem>? progress)
     {
         _store = store;
-        Item = item;
+        _item = item;
+        _owner = this;
         _elapsed = item.Elapsed;
         _progress = progress;
     }
 
+    internal WorkExecution(WorkExecution parent, int number, int allowance)
+        : this(parent._store, parent.Item, null)
+    {
+        _owner = parent;
+        Number = number;
+        ToolAllowance = allowance;
+        Library = parent.Library;
+    }
+
+    internal void Buffer(WorkDraft result)
+    {
+        lock (_owner)
+        {
+            _owner.Save(Item with { Buffered = Item.Buffered.Add(result) });
+        }
+    }
+
     internal WorkItem Save(WorkItem next, bool boundary = false)
     {
-        Item = _store.Change(Item.Name, saved =>
+        if (_owner != this)
+        {
+            return _owner.Save(next, boundary);
+        }
+        _item = _store.Change(Item.Name, saved =>
         {
             if (saved.State == WorkState.Cancelled)
             {
@@ -38,22 +60,39 @@ internal sealed class WorkExecution : IRunObserver
 
     internal void BeginRequest(bool planning = false)
     {
+        lock (_owner)
+        {
+            Reserve(planning);
+        }
+    }
+
+    private void Reserve(bool planning)
+    {
         if (Item.MissingUsage || Item.Requests >= Item.Limits.MaxRequests || Item.Tokens >= Item.Limits.MaxTokens)
         {
             throw new InvalidOperationException("The saved request or token budget is exhausted.");
         }
         var request = new WorkRequest
         {
-            Number = Item.Requests + 1, Step = Item.Results.Length + 1, Planning = planning
+            Number = Item.Requests + 1, Step = Number ?? Item.Results.Length + 1, Planning = planning
         };
         Save(Item with { Requests = request.Number, Timeline = Item.Timeline.Add(request) });
+        _position = Item.Timeline.Length - 1;
         _started = Stopwatch.GetTimestamp();
         WorkTelemetry.Started();
     }
 
     internal void Record(long? tokens, long? input, long? output, int searches, int errors)
     {
-        var request = Item.Timeline[^1] with
+        lock (_owner)
+        {
+            RecordUsage(tokens, input, output, searches, errors);
+        }
+    }
+
+    private void RecordUsage(long? tokens, long? input, long? output, int searches, int errors)
+    {
+        var request = Item.Timeline[_position] with
         {
             Duration = Stopwatch.GetElapsedTime(_started), Input = input, Output = output, Total = tokens,
             EstimatedUsd = Item.Limits.Estimate(input, output, tokens), Tools = searches, ToolErrors = errors
@@ -62,7 +101,7 @@ internal sealed class WorkExecution : IRunObserver
         bool missing = tokens is null or < 0;
         Save(Update(request) with
         {
-            MissingUsage = missing, Tokens = missing ? Item.Tokens : checked(Item.Tokens + tokens!.Value),
+            MissingUsage = Item.MissingUsage || missing, Tokens = missing ? Item.Tokens : checked(Item.Tokens + tokens!.Value),
             Tools = checked(Item.Tools + searches)
         });
         if (missing)
@@ -72,7 +111,7 @@ internal sealed class WorkExecution : IRunObserver
     }
 
     private WorkItem Update(WorkRequest request) =>
-        Item with { Timeline = Item.Timeline.SetItem(Item.Timeline.Length - 1, request) };
+        Item with { Timeline = Item.Timeline.SetItem(_position, request) };
 
     /// <inheritdoc/>
     public void ModelStarted(int turn) => BeginRequest();
@@ -85,28 +124,49 @@ internal sealed class WorkExecution : IRunObserver
     /// <inheritdoc/>
     public void ToolStarted(FunctionCall call)
     {
+        lock (_owner)
+        {
+            StartTool();
+        }
+    }
+
+    private void StartTool()
+    {
         if (Item.Tools >= Item.Limits.MaxTools)
         {
             throw new InvalidOperationException("The saved tool budget is exhausted.");
         }
-        var last = Item.Timeline[^1];
+        var last = Item.Timeline[_position];
         Save(Update(last with { Tools = last.Tools + 1 }) with { Tools = Item.Tools + 1 });
     }
 
     /// <inheritdoc/>
     public void ToolFinished(ToolExecution result)
     {
+        lock (_owner)
+        {
+            FinishTool(result);
+        }
+    }
+
+    private void FinishTool(ToolExecution result)
+    {
         if (result.Error is not null)
         {
             WorkTelemetry.ToolError();
-            var last = Item.Timeline[^1];
+            var last = Item.Timeline[_position];
             Save(Update(last with { ToolErrors = last.ToolErrors + 1 }));
         }
     }
 
     internal IExternalTools? External { get; set; }
     internal SimpleAgent.Models.Documents.KnowledgeBase? Library { get; set; }
-    internal WorkItem Item { get; private set; }
+    internal WorkItem Item => _owner._item;
+    internal int? Number { get; }
+    internal int? ToolAllowance { get; }
+    private WorkItem _item;
+    private readonly WorkExecution _owner;
+    private int _position;
     private long _started;
     private readonly IWorkStore _store;
     private readonly TimeSpan _elapsed;
