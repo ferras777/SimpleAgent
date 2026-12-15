@@ -143,6 +143,24 @@ public sealed class WorkTests : IDisposable
     }
 
     [Fact]
+    public void RejectsACopiedAmountWhenTheGoalRequiresCalculation()
+    {
+        var item = new WorkItem
+        {
+            Name = "verify", Goal = "Use the calculator", Model = "m", Provider = "local",
+            Limits = new WorkOptions(), Validate = true, Steps = ["Report"]
+        };
+        var evidence = new WorkEvidence
+        {
+            Step = 1, Structured = true, Fulfilled = true,
+            Sources = [new("S1.1", "read_file", "total.txt", "137", "", true)],
+            Claims = [new WorkClaim("137", "137", "S1.1")]
+        };
+        var draft = new WorkDraft("Result: 137", evidence, string.Empty);
+        Assert.Contains("calculator", WorkValidation.Check(item, draft));
+    }
+
+    [Fact]
     public void ChecksInteriorQuantitiesOnFlattenedPdfPages()
     {
         const string page = "Page 2/2 · offset=0 · end of page\nHarbour access - night crew Current - signed " +

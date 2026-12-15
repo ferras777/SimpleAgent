@@ -435,6 +435,15 @@ The comparison ignores case and trims outer whitespace. It checks identity only.
 resolve aliases, parse quoted delimiters or decide whether a status meets the requested
 conditions. Free-form questions retain the existing citation checks.
 
+### Requested calculator evidence
+
+For an explicit instruction such as "use the calculator", Single verifies a numeric first-line
+answer against a successful calculation. If two requested records each end with a decimal field
+separated by a pipe or tab, both operands must match those amounts in either order. The check
+does not infer the intended operator. Single can retry once within the existing budget. A checked
+task must cite the matching calculator observation. A conditional instruction for arithmetic
+does not require a tool call for a name or yes/no answer.
+
 ### Checking the subject before calculation
 
 For records shaped like `code | subject | measure | amount`, the host can stop a wrong-subject

@@ -4,15 +4,11 @@ using SimpleAgent.Models.Tools;
 
 namespace SimpleAgent.Logic;
 
-/// <summary>Verifies standalone verbatim lines requested from named text attachments.</summary>
+/// <summary>Verifies standalone verbatim lines requested from named attachments.</summary>
 internal static class RequestedLines
 {
-    internal static bool Supported(AgentTask task, RunResult draft)
+    internal static bool Supported(AgentTask task, RunResult draft, List<string> records)
     {
-        if (task.HostValidatesEvidence || task.ExtractFacts || task.AnswerOnly)
-        {
-            return true;
-        }
         var files = task.Files.IsEmpty && task.Attachment is { } one ? [one] : task.Files;
         var requests = files.Where(file => file.HasText || file.Pdf is not null || !file.Sheets.IsEmpty)
             .Select(file => (file.Name, Index: DocumentRecords.Position(task.Question, file.Name)))
@@ -43,6 +39,7 @@ internal static class RequestedLines
             {
                 return false;
             }
+            records.Add(answer[found]);
             next = found + 1;
         }
         return true;
