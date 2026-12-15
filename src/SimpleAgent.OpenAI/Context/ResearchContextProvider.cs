@@ -1,6 +1,7 @@
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using SimpleAgent.Models.Runs;
+using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
 using SimpleAgent.Presentation;
 
@@ -50,7 +51,14 @@ internal sealed class ResearchContextProvider(AgentTask task, ToolContinuation? 
         {
             messages.Add(new ChatMessage(new ChatRole(DEVELOPER), guidance));
         }
-        return new AIContext { Instructions = prompt.Instructions, Messages = messages };
+        var advertised = task.Tools.Where(name =>
+            name != ToolNames.WEB || canSearch || task.ExternalTools.ContainsKey(name));
+        return new AIContext
+        {
+            Instructions = prompt.Instructions,
+            Messages = messages,
+            Tools = ToolSchemaMapper.Declarations(task, advertised)
+        };
     }
 
     private const string DEVELOPER = "developer";

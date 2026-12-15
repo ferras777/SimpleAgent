@@ -7,10 +7,10 @@ using Microsoft.Extensions.AI;
 
 namespace SimpleAgent.OpenAI;
 
-/// <summary>Maps task permissions, conversation state and results to a Responses payload.</summary>
+/// <summary>Maps a research turn to standard chat messages, tool declarations and model options.</summary>
 internal static class ResponsesRequestBuilder
 {
-    internal static async Task<(Dictionary<string, object> Payload, bool StructuredAnswer)> BuildAsync(
+    internal static async Task<(IList<ChatMessage> Messages, ChatOptions Options)> BuildAsync(
         AgentTask task, ToolContinuation? continuation, OpenAiOptions options, IResponseProgress trace,
         TimeProvider timeProvider, CancellationToken token)
     {
@@ -22,92 +22,59 @@ internal static class ResponsesRequestBuilder
         bool readingDocument = continuation?.Outputs.Any(result => result.DocumentSource is not null) == true;
         bool canSearchWeb = task.OffersBuiltInTool(ToolNames.WEB)
             && !(directDocument || linkedPage || readingDocument);
-        var advertised = task.Tools.Where(name =>
-            name != ToolNames.WEB || canSearchWeb || task.ExternalTools.ContainsKey(name));
         var provider = new ResearchContextProvider(task, continuation, canSearchWeb, timeProvider);
         var prompt = await provider.ResolveAsync(token);
-        var payload = new Dictionary<string, object>
+        var settings = new ResearchSettings(task.ExternalTools.Keys.ToHashSet(StringComparer.Ordinal),
+            canSearchWeb && !task.IsFinalTurn && !directDocument ? MAX_HOSTED_CALLS_PER_TURN : null,
+            options.Model == OpenAiOptions.DEFAULT_MODEL &&
+            (task.CompletedTurns >= REASONING_THRESHOLD || task.PendingChecks > 0)
+                ? task.CanQueryAcrossFiles ? "medium" : "low" : null);
+        var chat = new ChatOptions
         {
-            ["model"] = options.Model,
-            ["instructions"] = prompt.Instructions ?? throw new InvalidDataException("Missing task instructions."),
-            ["input"] = TurnInput(prompt.Messages ?? [], continuation),
-            ["tools"] = ToolSchemaMapper.Definitions(task, advertised),
-            ["max_output_tokens"] = MAX_OUTPUT_TOKENS,
-            ["stream"] = true,
-            ["store"] = true
+            ModelId = options.Model,
+            ConversationId = continuation?.Origin.Id.Value ?? task.PreviousResponse?.Value,
+            Instructions = prompt.Instructions,
+            MaxOutputTokens = MAX_OUTPUT_TOKENS,
+            Tools = prompt.Tools?.ToList() ?? [],
+            ToolMode = task.IsFinalTurn ? ChatToolMode.None
+                : directDocument ? ChatToolMode.RequireSpecific(ToolNames.OPEN_DOCUMENT) : null,
+            AllowMultipleToolCalls = task.PreferSequentialOpens ? false : null,
+            AdditionalProperties = new() { [ResearchSettings.KEY] = settings }
         };
-        if (options.Model == OpenAiOptions.DEFAULT_MODEL &&
-            (task.CompletedTurns >= REASONING_THRESHOLD || task.PendingChecks > 0))
+        if (task.IsFinalTurn && task.AnswerOnly && options.Model == OpenAiOptions.DEFAULT_MODEL)
         {
-            payload["reasoning"] = new { effort = task.CanQueryAcrossFiles ? "medium" : "low" };
+            var format = JsonSerializer.SerializeToElement(EvaluationAnswerFormat.Text).GetProperty("format");
+            chat.ResponseFormat = ChatResponseFormat.ForJsonSchema(
+                format.GetProperty("schema"), format.Required("name"));
         }
 
-        if (task.PreferSequentialOpens)
+        if (continuation?.IsSearchRetry == true)
         {
-            payload["parallel_tool_calls"] = false;
+            trace.Detail("Web search", "Retrying after a provider failure");
         }
-
-        bool structuredAnswer = task.IsFinalTurn && task.AnswerOnly && options.Model == OpenAiOptions.DEFAULT_MODEL;
-        if (structuredAnswer)
+        else if (continuation?.IsCheckpointRetry == true)
         {
-            payload["text"] = EvaluationAnswerFormat.Text;
-        }
-
-        if (task.IsFinalTurn)
-        {
-            payload["tool_choice"] = "none";
-        }
-        else if (directDocument)
-        {
-            payload["tool_choice"] = new { type = "function", name = ToolNames.OPEN_DOCUMENT };
-        }
-        else if (canSearchWeb)
-        {
-            payload["max_tool_calls"] = MAX_HOSTED_CALLS_PER_TURN;
-        }
-
-        if (continuation is not null)
-        {
-            payload["previous_response_id"] = continuation.Origin.Id.Value;
-            if (continuation.IsSearchRetry)
-            {
-                trace.Detail("Web search", "Retrying after a provider failure");
-            }
-            else if (continuation.IsCheckpointRetry)
-            {
-                trace.Detail("Checkpoint", "Retrying after an unverified answer");
-            }
-        }
-
-        if (continuation is null && task.PreviousResponse is { } previous)
-        {
-            payload["previous_response_id"] = previous.Value;
+            trace.Detail("Checkpoint", "Retrying after an unverified answer");
         }
 
         if (trace is IResponseDiagnostics diagnostics)
         {
-            var choice = JsonSerializer.Serialize(payload.GetValueOrDefault("tool_choice", "auto"));
+            var advertised = chat.Tools.Select(tool => tool is HostedWebSearchTool ? ToolNames.WEB : tool.Name);
+            string choice = task.IsFinalTurn ? "none" : directDocument ? ToolNames.OPEN_DOCUMENT : "auto";
             int outputs = continuation?.Outputs.Length ?? 0;
             diagnostics.Trace("HTTP request", $"POST {ResponsesClient.Endpoint}\nModel: {options.Model} · " +
                 $"timeout: {options.TimeoutSeconds}s · output limit: {MAX_OUTPUT_TOKENS} tokens\n" +
-                $"Previous response: {payload.GetValueOrDefault("previous_response_id", "none")} · " +
+                $"Previous response: {chat.ConversationId ?? "none"} · " +
                 $"tool results submitted: {outputs}\nTool choice: {choice}\nTools: {string.Join(", ", advertised)}");
         }
 
-        return (payload, structuredAnswer);
-    }
-
-    private static object TurnInput(IEnumerable<ChatMessage> messages, ToolContinuation? continuation)
-    {
-        if (continuation is null || continuation.Outputs.IsEmpty)
+        var messages = prompt.Messages?.ToList() ?? [];
+        if (continuation is { Outputs.IsEmpty: false })
         {
-            var input = messages.ToArray();
-            return input is [var first] && first.Role == ChatRole.User ? first.Text
-                : input.Select(message => new { role = message.Role.Value, content = message.Text });
+            messages.Add(new ChatMessage(ChatRole.Tool, continuation.Outputs.Select(result =>
+                (AIContent)new FunctionResultContent(result.Call.Id.Value, ToolOutput(result))).ToList()));
         }
-
-        return continuation.Outputs.Select(result =>
-            new { type = "function_call_output", call_id = result.Call.Id.Value, output = ToolOutput(result) });
+        return (messages, chat);
     }
 
     private static object ToolOutput(ToolExecution result)

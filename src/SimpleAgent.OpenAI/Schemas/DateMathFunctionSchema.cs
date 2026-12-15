@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Text.Json;
 using SimpleAgent.Models.Time;
 using SimpleAgent.Models.Tools;
@@ -8,7 +9,7 @@ namespace SimpleAgent.OpenAI;
 /// <summary>Describes the DateMathFunction arguments accepted by the provider.</summary>
 internal static class DateMathFunctionSchema
 {
-    internal static object Definition()
+    internal static AIFunctionDeclaration Definition()
     {
         var text = new { type = "string" };
         return ToolSchemaMapper.Function(ToolNames.DATE_MATH,

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Text.Json;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Models.Documents;
@@ -10,7 +11,7 @@ namespace SimpleAgent.OpenAI;
 /// <summary>Describes the OcrFunctions arguments accepted by the provider.</summary>
 internal static class OcrFunctionsSchema
 {
-    internal static object Definition(OcrSource source)
+    internal static AIFunctionDeclaration Definition(OcrSource source)
     {
         var integer = new { type = "integer" };
         var region = new

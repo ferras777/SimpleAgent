@@ -32,7 +32,7 @@ public sealed class ResponsesClient : IModelClient
         TimeProvider timeProvider) : this(CreateProvider(http, options, trace), options, trace, timeProvider) { }
 
     /// <summary>Creates a streaming client for a single run.</summary>
-    /// <param name="provider">The host's OpenAI Responses chat client.</param>
+    /// <param name="provider">The host's chat client supporting stateful tool continuations.</param>
     /// <param name="options">The validated credentials, model and deadline.</param>
     /// <param name="trace">The sink for visible protocol events.</param>
     /// <param name="timeProvider">The clock supplying the local date for each chat request.</param>
@@ -65,27 +65,21 @@ public sealed class ResponsesClient : IModelClient
             NetworkTimeout = TimeSpan.FromSeconds(options.Value.TimeoutSeconds)
         };
         settings.AddPolicy(new ResponseDiagnosticsPolicy(trace), PipelinePosition.PerCall);
-        return new Provider(new ApiKeyCredential(options.Value.ApiKey), settings).AsIChatClient(options.Value.Model);
+        var sdk = new Provider(new ApiKeyCredential(options.Value.ApiKey), settings);
+        return new ResearchChatClient(sdk, options.Value.Model, trace);
     }
 
     /// <inheritdoc/>
     public async Task<ModelTurn> SendAsync(AgentTask task, ToolContinuation? continuation, CancellationToken token)
     {
-        var (request, structured) = await ResponsesRequestBuilder.BuildAsync(task, continuation, _options,
+        var (messages, options) = await ResponsesRequestBuilder.BuildAsync(task, continuation, _options,
             _trace, _timeProvider, token);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds));
         try
         {
-            // The typed SDK normalizes absent usage to zero and rejects some hosted search statuses.
-            // Use its protocol overload for turns where the original events drive evidence and recovery.
-            var client = _provider.GetRequiredService<Provider>();
-            using var body = BinaryContent.Create(BinaryData.FromObjectAsJson(request));
-            var options = new RequestOptions { BufferResponse = false, CancellationToken = deadline.Token };
-            using var response = (await client.CreateResponseAsync(body, options)).GetRawResponse();
-            var stream = response.ContentStream ?? throw new EndOfStreamException("Missing response stream.");
-            var reader = new ResponsesStreamReader(_trace, new ResponseParser(structured));
-            return await reader.ReadStreamAsync(stream, deadline.Token);
+            var response = await _provider.GetResponseAsync(messages, options, deadline.Token);
+            return ResearchTurn.FromResponse(response, options.ResponseFormat is ChatResponseFormatJson);
         }
         catch (ClientResultException ex) when (ex.Status > 0)
         {
