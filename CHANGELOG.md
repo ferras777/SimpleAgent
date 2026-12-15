@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.50.1** shows [research modes](Readme.md#choose-a-research-mode) and [MCP and Skills demos](Readme.md#connect-mcp-and-add-skills) in the README.
+
 **v2.50.0** reports the [paired live comparison](docs/autonomous-pilot.md#paired-follow-up-on-v2490) and calculator checks.
 
 **v2.49.0** checks [calculator use](docs/autonomous-pilot.md#calculator-verification) separately from answer quality.

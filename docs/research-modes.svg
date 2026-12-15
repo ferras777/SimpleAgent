@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="336" viewBox="0 0 1000 336" role="img" aria-labelledby="title description">
+  <title id="title">Four ways to run a question in SealBot</title>
+  <desc id="description">Single uses one agent. Auto selects a mode with local rules. Workflow checks evidence and can repair once. Team adds an independent reviewer.</desc>
+  <defs>
+    <style>
+      text { font-family: "Segoe UI", Arial, sans-serif; fill: #f0faf9 }
+      .name { font-size: 24px; font-weight: 650 }
+      .note { font-size: 17px; fill: #b7ced2 }
+      .stage { font-size: 18px; font-weight: 600; text-anchor: middle }
+      .end { fill: #81ead2 }
+      .icon { stroke: #81ead2; stroke-width: 2.4; fill: none; stroke-linecap: round; stroke-linejoin: round }
+    </style>
+    <g id="arrow" fill="none" stroke="#7ea6ab" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 0h38m-7 -7 7 7-7 7"/>
+    </g>
+    <g id="flow">
+      <rect width="146" height="44" rx="11" fill="#20424d"/>
+      <use href="#arrow" x="158" y="22"/>
+      <rect x="208" width="194" height="44" rx="11" fill="#20424d"/>
+      <use href="#arrow" x="414" y="22"/>
+      <rect x="464" width="148" height="44" rx="11" fill="#113f41" stroke="#35746e"/>
+    </g>
+  </defs>
+  <rect width="1000" height="336" rx="18" fill="#0c2830"/>
+  <path d="M26 84H974M26 168H974M26 252H974" stroke="#24434b"/>
+  <g transform="translate(0 42)">
+    <g class="icon" transform="translate(43 0)">
+      <circle cy="-7" r="6"/><path d="M-12 12c0-14 24-14 24 0"/>
+    </g>
+    <text class="name" x="80" y="-2">Single</text>
+    <text class="note" x="80" y="22">One agent by default</text>
+    <use href="#flow" x="359" y="-22"/>
+    <g class="stage"><text x="432" y="6">Question</text><text x="664" y="6">Research agent</text><text class="end" x="897" y="6">Answer</text></g>
+  </g>
+  <g transform="translate(0 126)">
+    <g class="icon" transform="translate(43 0)">
+      <path d="M-14 0h28m-5-5 5 5-5 5M-10 0Q-5 0-3-7t8-6h5M-10 0Q-5 0-3 7t8 6h5"/>
+    </g>
+    <text class="name" x="80" y="-2">Auto</text>
+    <text class="note" x="80" y="22">No extra model call to route</text>
+    <use href="#flow" x="359" y="-22"/>
+    <g class="stage"><text x="432" y="6">Task details</text><text x="664" y="6">Local rules</text><text class="end" x="897" y="6">Chosen mode</text></g>
+  </g>
+  <g transform="translate(0 210)">
+    <g class="icon" transform="translate(43 0)">
+      <path d="M-11-12h14l7 7v17h-21zM3-12v7h7M-6 2l4 4 7-7"/>
+    </g>
+    <text class="name" x="80" y="-2">Workflow</text>
+    <text class="note" x="80" y="22">One repair if needed</text>
+    <use href="#flow" x="359" y="-22"/>
+    <g class="stage"><text x="432" y="6">Research</text><text x="664" y="6">Evidence check</text><text class="end" x="897" y="6">Answer</text></g>
+  </g>
+  <g transform="translate(0 294)">
+    <g class="icon" transform="translate(43 0)">
+      <circle cx="-5" cy="-6" r="5"/><path d="M-15 11c0-12 20-12 20 0M5-11a5 5 0 0 1 0 10M8 3q7 1 7 8"/>
+    </g>
+    <text class="name" x="80" y="-2">Team</text>
+    <text class="note" x="80" y="22">Experimental second opinion</text>
+    <use href="#flow" x="359" y="-22"/>
+    <g class="stage"><text x="432" y="6">Draft</text><text x="664" y="6">Independent review</text><text class="end" x="897" y="6">Answer</text></g>
+  </g>
+</svg>
