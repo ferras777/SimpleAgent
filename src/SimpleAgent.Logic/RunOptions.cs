@@ -3,12 +3,16 @@ namespace SimpleAgent.Logic;
 /// <summary>Limits the number of model requests in one run.</summary>
 public sealed class RunOptions
 {
+    /// <summary>Gets restrictions shared by research, evaluation and desktop runs.</summary>
+    public AgentPolicies AgentPolicies { get; init; } = new();
+
     /// <summary>Gets the maximum number of model turns.</summary>
     public int MaxTurns { get; init; } = DEFAULT_TURNS;
 
     /// <summary>Gets whether the configured budget is within the supported range.</summary>
     public bool IsValid => MaxTurns is >= 1 and <= MAX_TURNS && MaxTokens is null or > 0
-        && MaxExternalTools is null or > 0 && PlanContextTokens >= MIN_PLAN_CONTEXT;
+        && MaxExternalTools is null or > 0 && PlanContextTokens >= MIN_PLAN_CONTEXT
+        && AgentPolicies is { IsValid: true };
 
     /// <summary>Gets the optional number of external functions to offer on each model turn.</summary>
     public int? MaxExternalTools { get; init; }

@@ -7,7 +7,7 @@ The CLI, GAIA evaluator and SealBot run on **Microsoft Agent Framework** using `
 Research and planning use a shared `IChatClient` pipeline. See the
 [provider substitution test](tests/SimpleAgent.Tests/OpenAI/ResearchProviderTests.cs) and
 [architecture guide](docs/architecture.md) for the extension points.
-Try [local memory](docs/memory.md), [context budgets](docs/context.md), [planning](#plan-a-task), [named sessions](#named-sessions),
+Try [tool policies](docs/policies.md), [local memory](docs/memory.md), [context budgets](docs/context.md), [planning](#plan-a-task), [named sessions](#named-sessions),
 [local diagnostics](#local-diagnostics) or [evaluation reports](#inspect-a-gaia-evaluation-report).
 
 ![SealBot with one MCP server connected plots monthly order counts from the attached orders.csv file.](docs/sealbot-csv-chart.png)
@@ -1234,6 +1234,7 @@ Provider retention and account access determine whether an old ID still works.
 | --- | --- | --- |
 | `OPENAI_API_KEY` | Required for `ask`, `plan`, live evaluation and SealBot | OpenAI project key. The demo uses an in-memory replay transport. |
 | `SimpleAgent__SessionName` | Unset | Optional SealBot conversation name. CLI sessions require `--session`. |
+| `SimpleAgent__AgentPolicies__*` | task defaults | [Consent rules and tool call budget](docs/policies.md) for all research hosts. |
 | `SimpleAgent__MemoryProfile` | unset | Optional SealBot profile for explicit [memory](docs/memory.md). The CLI uses `ask --memory PROFILE`. |
 | `SimpleAgent__ChatEndpoint` | unset | Optional Chat Completions base URI including the trailing slash. |
 | `SimpleAgent__ChatApiKey` | unset | Dedicated chat credential, optional on loopback. |

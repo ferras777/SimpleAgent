@@ -36,6 +36,7 @@ public sealed class AgentRunner : IAgentRunner
         _maxTurns = options.Value.MaxTurns;
         _maxTokens = options.Value.MaxTokens;
         _maxExternalTools = options.Value.MaxExternalTools;
+        _policies = options.Value.AgentPolicies;
         _logger = logger;
     }
 
@@ -66,7 +67,7 @@ public sealed class AgentRunner : IAgentRunner
         ArgumentNullException.ThrowIfNull(task);
         token.ThrowIfCancellationRequested();
         await using var run = new RunContext(task, _client, _observer, _tools, externalTools, clarification,
-            _maxTurns, _maxTokens, _maxExternalTools);
+            _maxTurns, _maxTokens, _maxExternalTools, _policies);
         var chat = new RunChatClient(run);
         var agent = CreateHarness(chat, _maxTurns);
         using var telemetry = agent.GetService<OpenTelemetryAgent>();
@@ -146,6 +147,7 @@ public sealed class AgentRunner : IAgentRunner
     private readonly IRunObserver _observer;
     private readonly int _maxTurns;
     private readonly long? _maxTokens;
+    private readonly AgentPolicies _policies;
     private readonly int? _maxExternalTools;
     private readonly ILogger<AgentRunner> _logger;
 }

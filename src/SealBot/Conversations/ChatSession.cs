@@ -23,7 +23,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     public async Task<bool> ApproveAsync(FunctionCall call, CancellationToken token)
     {
         string args = System.Text.Json.JsonSerializer.Serialize(call.Arguments);
-        var prompt = $"Allow MCP tool {call.Name} with arguments {args}? Type yes to allow once.";
+        var prompt = $"Allow tool {call.Name} with arguments {args}? Type yes to allow once.";
         string reply = await _feedback.AskAsync(prompt, token);
         return string.Equals(reply.Trim(), "yes", StringComparison.OrdinalIgnoreCase);
     }

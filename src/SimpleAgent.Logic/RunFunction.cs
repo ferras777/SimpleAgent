@@ -29,7 +29,7 @@ internal static class RunFunction
                 ExcludeResultSchema = true,
                 MarshalResult = static (result, _, _) => ValueTask.FromResult(result)
             });
-            functions.Add(turn.ExternalTools.TryGetValue(name, out var tool) && tool.RequiresApproval
+            functions.Add(run.RequiresApproval(name)
                 ? new ApprovalRequiredAIFunction(function) : function);
         }
     }

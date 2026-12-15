@@ -12,7 +12,7 @@ internal sealed class ConsoleClarification : IUserClarification, IToolApproval
     public async Task<bool> ApproveAsync(FunctionCall call, CancellationToken token)
     {
         string args = System.Text.Json.JsonSerializer.Serialize(call.Arguments);
-        await _output.WriteLineAsync($"Allow MCP tool {call.Name} with arguments {args}? Type yes to allow once.");
+        await _output.WriteLineAsync($"Allow tool {call.Name} with arguments {args}? Type yes to allow once.");
         await _output.FlushAsync(token);
         string? reply = await Task.Run(() => _input.ReadLineAsync(token).AsTask(), token).WaitAsync(token);
         return string.Equals(reply?.Trim(), "yes", StringComparison.OrdinalIgnoreCase);
