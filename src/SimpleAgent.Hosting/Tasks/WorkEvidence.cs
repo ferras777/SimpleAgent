@@ -50,10 +50,16 @@ public sealed record WorkEvidence
                         : source.Excerpt.Contains(assertion.Quote, StringComparison.Ordinal)))
                 .Take(MAX_MATCHES).ToArray();
             string? id = matches.Length == 1 ? matches[0].Id : null;
-            if (matches.Length == 0 && item.Validate && step == item.Steps.Length
-                && !sources.Any(source => source.Tool == ToolNames.CALCULATOR))
+            if (matches.Length == 0 && item.Validate && step == item.Steps.Length)
             {
-                id = SavedCalculation(item.Evidence, assertion);
+                if (!sources.Any(source => source.Tool == assertion.Source))
+                {
+                    id = SavedDocument(item.Evidence, assertion);
+                }
+                if (id is null && !sources.Any(source => source.Tool == ToolNames.CALCULATOR))
+                {
+                    id = SavedCalculation(item.Evidence, assertion);
+                }
             }
             return new WorkClaim(assertion.Claim, assertion.Quote, id);
         });
@@ -64,6 +70,20 @@ public sealed record WorkEvidence
             Claims = [.. claims], Conflicts = [.. draft.Conflicts],
             Assumptions = [.. draft.Assumptions], Questions = [.. draft.Questions]
         });
+    }
+
+    internal static string? SavedDocument(ImmutableArray<WorkEvidence> previous, WorkAssertion assertion)
+    {
+        var matches = from entry in previous
+                      from fact in entry.Facts
+                      where fact.Quote == assertion.Quote
+                      from source in entry.Sources
+                      where source.Document && source.Id == fact.SourceId
+                          && (assertion.Source == fact.Id || source.Covers(assertion.Source)
+                              || assertion.Source == source.Tool)
+                          && source.Excerpt.Contains(fact.Quote, StringComparison.Ordinal)
+                      select source.Id;
+        return matches.Take(MAX_MATCHES).ToArray() is [var match] ? match : null;
     }
 
     internal static string? SavedCalculation(ImmutableArray<WorkEvidence> previous, WorkAssertion assertion)
@@ -174,6 +194,7 @@ public sealed record WorkEvidence
         "stepComplete":true,"needsLookup":false,"conflicts":[],"assumptions":[],"questions":[]}
         Each factual claim must be a literal part of the answer and cite a unique exact excerpt from the first
         1024 characters of a successful tool output. Use its tool name or a prior source ID like S1.1.
+        For a saved document fact cite its fact ID (e.g. F1.2) with the full quote, or its source ID (e.g. S1.1).
         Include every numeric statement in claims, preserving the number and unit from the quote.
         Match the user's requested final format exactly inside answer, including line breaks.
         Avoid extra headings, bullet markers or numeric source labels unless requested.

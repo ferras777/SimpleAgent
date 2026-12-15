@@ -362,6 +362,14 @@ the template. The host still checks every required file and the result of a calc
 immediately before synthesis. A template cannot establish the truth of surrounding prose.
 Tasks needing other formats or user decisions can use the regular claims envelope.
 
+### Document citations in final claims
+
+The `source` field of a final claim may point to a saved fact, for example `F1.2`. Quote the
+whole saved passage exactly. The host resolves it to the observation that produced the fact,
+which might be `S1.1` when a single read supplied several rows. A filename or reader tool name
+can also identify a unique saved passage. Ambiguous matches, invented IDs and mismatched
+quotes remain unresolved. The host still checks document coverage and entity identity.
+
 ## Decisions from multiple sources
 
 For a nonnumeric conclusion followed by exact supporting rows, the final step can return
