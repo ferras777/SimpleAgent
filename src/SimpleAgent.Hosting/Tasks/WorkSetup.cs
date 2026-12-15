@@ -15,6 +15,8 @@ public sealed record WorkSetup
     public string? Profile { get; init; }
     /// <summary>Gets whether to use the task-only allowlist of MCP tools.</summary>
     public bool Mcp { get; init; }
+    /// <summary>Gets whether independent steps may execute concurrently.</summary>
+    public bool Parallel { get; init; }
     /// <summary>Gets whether web research is permitted.</summary>
     public bool Web { get; init; }
     /// <summary>Gets whether to stop after planning.</summary>

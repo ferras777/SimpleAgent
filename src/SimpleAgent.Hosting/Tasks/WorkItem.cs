@@ -99,6 +99,17 @@ public sealed record WorkItem
     /// <summary>Gets the number of revised plans generated after the original plan.</summary>
     public int Replans { get; init; }
 
+    /// <summary>Gets whether the plan can contain independent groups.</summary>
+    public bool Parallel { get; init; }
+    /// <summary>Gets independently finished steps awaiting ordered publication.</summary>
+    public ImmutableArray<WorkDraft> Buffered { get; init; } = [];
+
+    /// <summary>Gets the dependency stages of the current plan in order.</summary>
+    [JsonIgnore]
+    public string Graph => string.Concat(Steps.Select((step, index) =>
+        (index == 0 ? string.Empty : Parallel && WorkGraph.Concurrent(step) ? " + " : " → ")
+        + (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
     /// <summary>Gets the ordered plan.</summary>
     public ImmutableArray<string> Steps { get; init; } = [];
     /// <summary>Gets the committed step results.</summary>

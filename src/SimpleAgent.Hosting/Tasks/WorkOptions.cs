@@ -3,6 +3,8 @@ namespace SimpleAgent.Hosting;
 /// <summary>Limits shared across planning, all steps and retries of a saved task.</summary>
 public sealed class WorkOptions
 {
+    /// <summary>Gets the number of concurrent workers per independent group.</summary>
+    public int MaxParallelism { get; init; } = DEFAULT_PARALLELISM;
     /// <summary>Gets the maximum number of model requests started across all steps.</summary>
     public int MaxRequests { get; init; } = DEFAULT_REQUESTS;
     /// <summary>Gets the cumulative reported token limit checked before another request.</summary>
@@ -29,10 +31,11 @@ public sealed class WorkOptions
 
     internal string Root { get; init; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SimpleAgent", "tasks");
-    internal bool IsValid => MaxRequests > 0 && MaxTokens > 0 && MaxTools > 0 && MaxMinutes is > 0 and <= DAY_MINUTES
+    internal bool IsValid => MaxParallelism is > 0 and <= WorkItem.MAX_STEPS && MaxRequests > 0 && MaxTokens > 0 && MaxTools > 0 && MaxMinutes is > 0 and <= DAY_MINUTES
         && ((InputUsdPerMillion is null && OutputUsdPerMillion is null)
             || (InputUsdPerMillion is >= 0 and <= MILLION && OutputUsdPerMillion is >= 0 and <= MILLION));
     private const decimal MILLION = 1_000_000m;
+    private const int DEFAULT_PARALLELISM = 3;
     private const int DEFAULT_REQUESTS = 24;
     private const int DEFAULT_TOKENS = 100_000;
     private const int DEFAULT_TOOLS = 48;

@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.31.0** runs [independent research steps](docs/autonomous-tasks.md#parallel-research) with a shared budget and individual checkpoints.
+
 **v2.30.0** adds [task MCP permissions](docs/autonomous-tasks.md#task-mcp-permissions) and single-use tool approvals.
 
 **v2.29.0** connects [task resources](docs/autonomous-tasks.md#task-resources) to planning and execution.

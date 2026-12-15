@@ -90,6 +90,7 @@ internal sealed class WorkEngine : IWorkEngine
         var item = _store.Create(new WorkItem
         {
             Name = name, Goal = goal, Model = _model.Value.Model, Provider = Provider, Limits = _limits,
+            Parallel = setup.Parallel && !setup.Mcp,
             Validate = setup.Validate, UseWorkflow = _run.UseWorkflow, ReviewPlan = setup.PlanOnly,
             Files = inputs.ToImmutable(), Web = setup.Web, KnowledgeCount = setup.Knowledge.Length,
             Skill = skill, Notes = [.. notes], ConnectorId = setup.Mcp ? ConnectorId() : null,
@@ -202,23 +203,29 @@ internal sealed class WorkEngine : IWorkEngine
                 work.Save(work.Item with
                 {
                     Steps = steps, ReviewPlan = false, State = planOnly ? WorkState.Paused : WorkState.Running,
-                    Replans = item.Replans + (item.Steps.IsEmpty ? 0 : 1), PendingDraft = null
+                    Replans = item.Replans + (item.Steps.IsEmpty ? 0 : 1), PendingDraft = null, Buffered = []
                 }, boundary: true);
             }
             while (work.Item.Active)
             {
                 deadline.Token.ThrowIfCancellationRequested();
-                if (work.Item.Validate && !WorkValidation.HasBudget(work.Item))
+                if (work.Item.Validate && !WorkValidation.HasBudget(work.Item)
+                    && !work.Item.Buffered.Any(draft => draft.Evidence.Step == work.Item.Results.Length + 1))
                 {
                     work.Save(work.Item with { State = WorkState.NeedsReview, Error = "Budget exhausted" });
                     break;
                 }
-                var result = await WorkTelemetry.MeasureAsync("step", () => StepAsync(work, files, deadline.Token));
+                await WorkGraph.GatherAsync(work, (child, ct) => StepAsync(child, files, ct), deadline.Token);
+                var buffered = work.Item.Buffered.FirstOrDefault(entry =>
+                    entry.Evidence.Step == work.Item.Results.Length + 1);
+                var result = buffered is null
+                    ? await WorkTelemetry.MeasureAsync("step", () => StepAsync(work, files, deadline.Token))
+                    : (buffered.Answer, buffered.Evidence);
                 if (!result.Evidence.Questions.IsEmpty)
                 {
                     work.Save(work.Item with
                     {
-                        State = WorkState.WaitingForInput,
+                        State = WorkState.WaitingForInput, Buffered = [],
                         PendingDraft = new WorkDraft(result.Answer, result.Evidence, "Answer required"),
                         Error = null
                     });
@@ -233,7 +240,8 @@ internal sealed class WorkEngine : IWorkEngine
                 work.Save(work.Item with
                 {
                     Results = results, Evidence = work.Item.Evidence.Add(result.Evidence), State = state,
-                    PendingDraft = null, Error = null
+                    PendingDraft = null, Error = null,
+                    Buffered = work.Item.Buffered.RemoveAll(entry => entry.Evidence.Step == results.Length)
                 }, boundary: true);
             }
             return work.Item;
@@ -275,6 +283,7 @@ internal sealed class WorkEngine : IWorkEngine
         work.Save(item with
         {
             PendingDraft = draft, Error = draft.Reason, Rejections = item.Rejections + 1,
+            Buffered = replan ? [] : item.Buffered.RemoveAll(entry => entry.Evidence.Step == evidence.Step),
             Repairs = item.Repairs + (repair ? 1 : 0),
             State = repair ? WorkState.Running : replan ? WorkState.Planning : WorkState.NeedsReview
         }, boundary: true);
@@ -297,7 +306,8 @@ internal sealed class WorkEngine : IWorkEngine
         var item = work.Item;
         int requests = item.Limits.MaxRequests - item.Requests;
         long tokens = item.Limits.MaxTokens - item.Tokens;
-        int tools = item.Limits.MaxTools - item.Tools;
+        int tools = work.ToolAllowance ?? item.Limits.MaxTools - item.Tools;
+        int index = work.Number is { } number ? number - 1 : item.Results.Length;
         if (requests <= 0 || tokens <= 0 || tools < 0)
         {
             throw new InvalidOperationException("Task budget exhausted.");
@@ -320,8 +330,8 @@ internal sealed class WorkEngine : IWorkEngine
             _services.GetRequiredService<ILogger<AgentRunner>>());
         string context = JsonSerializer.Serialize(new
         {
-            goal = item.Goal, current = item.Steps[item.Results.Length],
-            final = item.Results.Length + 1 == item.Steps.Length,
+            goal = item.Goal, current = item.Steps[index],
+            final = index + 1 == item.Steps.Length,
             preferences = item.Notes,
             rejected = item.PendingDraft,
             decisions = item.Replies,
@@ -355,7 +365,7 @@ internal sealed class WorkEngine : IWorkEngine
         {
             throw new InvalidDataException("The step result exceeded the saved answer limit.");
         }
-        return WorkEvidence.Collect(item, result);
+        return WorkEvidence.Collect(item, result, work.Number);
     }
 
     private string Provider => _model.Value.ChatEndpoint?.AbsoluteUri ?? "responses";

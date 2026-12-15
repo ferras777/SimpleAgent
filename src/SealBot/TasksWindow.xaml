@@ -99,6 +99,8 @@
                                Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"/>
                     <CheckBox Content="Connect configured task MCP servers" IsChecked="{Binding Mcp}"
                               Margin="0,0,0,10" Foreground="{DynamicResource Ink}"/>
+                    <CheckBox Content="Run independent steps together (disabled with MCP)" IsChecked="{Binding Parallel}"
+                              Margin="0,0,0,10" Foreground="{DynamicResource Ink}"/>
                     <CheckBox Content="Allow web research" IsChecked="{Binding Web}" Foreground="{DynamicResource Ink}"/>
                     <CheckBox Content="Require quoted evidence and allow one repair per step"
                               IsChecked="{Binding Validate}" Foreground="{DynamicResource Ink}" Margin="0,10,0,0"/>
@@ -170,6 +172,8 @@
                                     <TextBlock Text="{Binding Summary}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
+                            <TextBlock Text="{Binding Graph}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource Accent}" Margin="0,8,0,0"/>
                             <TextBlock Text="{Binding Checks}" FontWeight="SemiBold" Margin="0,16,0,6"/>
                             <TextBlock Text="{Binding Budget}" TextWrapping="Wrap"/>
                             <TextBlock Text="Latest result" Margin="0,16,0,6" FontWeight="SemiBold"/>
