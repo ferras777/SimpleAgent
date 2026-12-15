@@ -69,6 +69,8 @@ public static class AgentHost
                 }
                 o.ApiKey = demo ? "offline" : o.ChatEndpoint is null ? apiKey ?? string.Empty : string.Empty;
             })
+            .Validate(o => o.IsValidContext, "SimpleAgent__ResearchContextTokens must be at least 2048 " +
+                "and SimpleAgent__MaxToolResultTokens must be at least 128 when supplied.")
             .Validate(o => o.IsValidChatEndpoint, "SimpleAgent__ChatEndpoint requires an HTTPS base ending in / " +
                 "and SimpleAgent__ChatApiKey. Loopback also allows HTTP and an omitted key.")
             .Validate(o => o.ChatEndpoint is not null || !string.IsNullOrWhiteSpace(o.ApiKey),
@@ -83,7 +85,8 @@ public static class AgentHost
         builder.Services.AddOptions<RunOptions>()
             .Bind(section)
             .Validate(o => o.IsValid, $"SimpleAgent__MaxTurns must be between 1 and {RunOptions.MAX_TURNS}. " +
-                "SimpleAgent__MaxTokens must be positive when supplied.")
+                "SimpleAgent__MaxTokens and SimpleAgent__MaxExternalTools must be positive when supplied. " +
+                "SimpleAgent__PlanContextTokens must be at least 8192.")
             .ValidateOnStart();
 
         if (mcpPath is not null)

@@ -279,6 +279,9 @@ Recheck the recovery tests when upgrading the package.
 
 ### Choose where history lives
 
+See [context budgets](context.md) for sizing and examples. The planning settings below are defaults.
+
+
 The [CLI planner](../src/SimpleAgent.Logic/Planning/PlanRunner.cs) is a small example of a native
 harness session. Try `dotnet run --project src/SimpleAgent -- plan "Design a release checklist"`.
 The shared provider is an OpenAI Responses client adapted with `AsIChatClient`.

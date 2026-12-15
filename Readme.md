@@ -7,7 +7,7 @@ The CLI, GAIA evaluator and SealBot run on **Microsoft Agent Framework** using `
 Research and planning use a shared `IChatClient` pipeline. See the
 [provider substitution test](tests/SimpleAgent.Tests/OpenAI/ResearchProviderTests.cs) and
 [architecture guide](docs/architecture.md) for the extension points.
-Try [planning](#plan-a-task), [named sessions](#named-sessions),
+Try [context budgets](docs/context.md), [planning](#plan-a-task), [named sessions](#named-sessions),
 [local diagnostics](#local-diagnostics) or [evaluation reports](#inspect-a-gaia-evaluation-report).
 
 ![SealBot with one MCP server connected plots monthly order counts from the attached orders.csv file.](docs/sealbot-csv-chart.png)
@@ -1238,6 +1238,10 @@ Provider retention and account access determine whether an old ID still works.
 | `SimpleAgent__ChatApiKey` | unset | Dedicated chat credential, optional on loopback. |
 | `SimpleAgent__Model` | `gpt-5.4-mini` | Model or deployment ID. Live runs need function calling, image input for pictures and hosted web search when enabled. |
 | `SimpleAgent__TranscriptionModel` | `gpt-transcribe` | Audio model for a voice note. Uses the same project key. |
+| `SimpleAgent__ResearchContextTokens` | 32768 for Chat, unset for Responses | Estimated outbound text budget including 1024 output tokens, minimum 2048. |
+| `SimpleAgent__MaxToolResultTokens` | 4096 with a context budget, otherwise unset | Text excerpt size per tool, minimum 128. |
+| `SimpleAgent__MaxExternalTools` | unset | Positive limit on MCP functions per turn. Built-in tools stay available. |
+| `SimpleAgent__PlanContextTokens` | 32768 | Harness planning window, minimum 8192. |
 | `SimpleAgent__MaxTurns` | `6` | Maximum model requests per task, from 1 to 20. The last request is reserved for the answer. |
 | `SimpleAgent__MaxTokens` | Unset | Positive cumulative reported token allowance per task. Exhaustion stops new calls and tools. Missing usage fails a metered run. An in-flight response can exceed the threshold. |
 | `SimpleAgent__TimeoutSeconds` | `120` | Deadline for each Responses or transcription request, including the response body, from 1 to 600 seconds. |

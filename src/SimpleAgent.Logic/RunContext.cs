@@ -9,12 +9,14 @@ namespace SimpleAgent.Logic;
 internal sealed class RunContext : IAsyncDisposable
 {
     internal RunContext(AgentTask task, IModelClient client, IRunObserver observer, ILocalTools tools,
-        IExternalTools? externalTools, IUserClarification? clarification, int maxTurns, long? maxTokens = null)
+        IExternalTools? externalTools, IUserClarification? clarification, int maxTurns, long? maxTokens = null,
+        int? maxExternalTools = null)
     {
         _task = task;
         _client = client;
         _observer = observer;
         _maxTurns = maxTurns;
+        _maxExternalTools = maxExternalTools;
         _budget = new TokenBudget(maxTokens);
         _dispatcher = new RunToolDispatcher(tools, externalTools, clarification);
         _allowance = new AttachmentAllowance(task.OffersBuiltInTool(ToolNames.OPEN_DOCUMENT));
@@ -48,6 +50,10 @@ internal sealed class RunContext : IAsyncDisposable
         _observer.ModelStarted(History.Count + 1);
         var available = _task.WithUserClarification(_dispatcher.CanClarify && Remaining > 1);
         var turn = _allowance.PrepareTurn(available).WithTurnBudget(Remaining, History.Count, History.PendingChecks);
+        if (_maxExternalTools is { } limit && !turn.IsFinalTurn && turn.ExternalTools.Count > limit)
+        {
+            turn = ExternalToolSelection.Select(turn, limit, History.Last);
+        }
         var response = await AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL,
             () => _client.SendAsync(turn, History.Last, token));
         AgentTelemetry.RecordUsage(response.Tokens);
@@ -110,5 +116,6 @@ internal sealed class RunContext : IAsyncDisposable
     private readonly AttachmentAllowance _allowance;
     private readonly IInteractiveWebSession? _webSession;
     private readonly int _maxTurns;
+    private readonly int? _maxExternalTools;
     private AgentTask _task;
 }

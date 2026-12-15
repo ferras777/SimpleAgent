@@ -4,6 +4,8 @@
     <ModelContextProtocolVersion>2.4.1</ModelContextProtocolVersion>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
+    <PackageVersion Include="Microsoft.ML.Tokenizers.Data.O200kBase" Version="3.0.0" />
     <PackageVersion Include="Markdig" Version="1.6.0" />
     <PackageVersion Include="Microsoft.Agents.AI.Harness" Version="1.28.0" />
     <PackageVersion Include="Microsoft.Agents.AI.Abstractions" Version="1.28.0" />
