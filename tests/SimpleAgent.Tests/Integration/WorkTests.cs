@@ -683,6 +683,28 @@ public sealed class WorkTests : IDisposable
     }
 
     [Fact]
+    public async Task SavesUnresolvedCheckpointWithoutLeakingTheMarkerAsync()
+    {
+        var path = Path.Combine(_root.FullName, "private.txt");
+        await File.WriteAllTextAsync(path, "West count");
+        var handler = new ScriptedHandler(PLAN, Complete("read", Call("read", "read_file",
+            """{"expected_text":"private-marker"}""")), Complete("guess", Message("Guess")),
+            Complete("again", Message("Guess again")), Complete("first", Message("Read")),
+            Complete("last", Message("Report")));
+        using var host = Build(handler);
+        await host.StartAsync();
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            engine.StartAsync("failure", "private-goal", [path], false, false, null, default));
+        var job = host.Services.GetRequiredService<IWorkStore>().Get("failure");
+        Assert.Equal(new WorkFailure("step", 1, 4, "unresolved_checkpoint", 1), job.Failure);
+        Assert.DoesNotContain("private", WorkCommand.Statistics(job));
+        var resumed = await engine.ContinueAsync("failure", true, null, default);
+        Assert.Null(resumed.Failure);
+        await host.StopAsync();
+    }
+
+    [Fact]
     public async Task InvalidPlanCanBeRetriedWithoutLosingUsageAsync()
     {
         var scripted = new ScriptedHandler(PLAN.Replace("Compute", ""), PLAN,

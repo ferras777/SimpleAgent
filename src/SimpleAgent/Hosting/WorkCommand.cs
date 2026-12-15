@@ -179,7 +179,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
 
     internal static string Statistics(WorkItem item) => System.Text.Json.JsonSerializer.Serialize(new
     {
-        state = item.State.ToString(),
+        state = item.State.ToString(), failure = item.Failure,
         validated_mode = item.Validate, rejections = item.Rejections, repairs = item.Repairs, replans = item.Replans,
         completed = item.Results.Length,
         steps = item.Steps.Length,

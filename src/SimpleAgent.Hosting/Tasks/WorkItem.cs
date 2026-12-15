@@ -129,6 +129,8 @@ public sealed record WorkItem
     public WorkState State { get; init; }
     /// <summary>Gets a short failure category when applicable.</summary>
     public string? Error { get; init; }
+    /// <summary>Gets the content-free failure location, cleared when a new attempt starts.</summary>
+    public WorkFailure? Failure { get; init; }
     /// <summary>Gets the number of started model calls.</summary>
     public int Requests { get; init; }
     /// <summary>Gets the number of reported tokens.</summary>
