@@ -2,9 +2,54 @@
 
 [Evaluation guide](evaluation.md#autonomous-release-assessment) · [Cases and keys](../build/AutonomousPilot/Case.cs)
 
-**Keep checked execution opt-in and defer v3.0.0.** Checked sequential execution passed all
-four cases this round. Checked parallel execution accepted a wrong invoice total even though
-the final answer quoted the right rows. The ordinary agent passed two cases.
+**Keep Single as the default and defer v3.0.0.** Single and checked parallel execution each
+passed three of four new cases. Checked sequential execution passed two. All six arithmetic
+attempts used the right inputs and operation. No mode passed the studio selection task.
+
+## Independent cases on v2.58.0
+
+On 15 December 2026 we ran `gpt-5.4-mini` once on the [third set](#third-set-of-cases).
+All 12 attempts counted, including two planning failures. The pilot used 56 of 120 requests
+and reported 178,950 tokens with complete usage data. Each attempt allowed ten requests,
+including any repairs. No attempt was rerun. These cases differ from the earlier rounds,
+so the scores cannot establish a change in accuracy since v2.52.0.
+
+| Mode | Completed | Answer and sources | With tools | Requests | Reported tokens | Total time | Rejections | Repairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Single | 4/4 | 3/4 | 3/4 | 10 | 33,674 | 20.942 s | 0 | 0 |
+| Checked sequential | 3/4 | 2/4 | 2/4 | 24 | 76,209 | 40.989 s | 4 | 3 |
+| Checked parallel | 3/4 | 3/4 | 3/4 | 22 | 69,067 | 26.191 s | 4 | 3 |
+
+| Case | Single | Checked sequential | Checked parallel |
+| --- | --- | --- | --- |
+| Studio selection | Wrong result (2) | Wrong result (6) | Plan JSON error (2) |
+| Grant balance | Pass (3) | Pass (6) | Pass (6) |
+| Volunteer access | Pass (2) | Plan JSON error (2) | Pass (7) |
+| Confirmed registrations | Pass (3) | Pass (10) | Pass (7) |
+
+Numbers in parentheses count requests. A pass requires the correct result and both exact
+source lines from the corresponding reads. The tool check also verifies the operation,
+operands and result on arithmetic tasks. Parallel requests overlapped on all three completed
+tasks in that mode. The totals include two attempts that stopped during planning.
+
+- **Studio selection.** The expected studio was Heath, the only name with both evening
+  availability and a certified booth. Single quoted both decisive rows but returned Palm,
+  the west row label. Sequential execution also returned Palm. Its validator accepted
+  rows about two different studios, Heath and Lake. The files lack column headers, which
+  makes the distinction between row labels and studio names less clear. Keep these scores
+  and test explicit headers separately.
+- **Planning.** Four of eight checked attempts needed a new plan after a JSON error.
+  Parallel access and sequential registration recovered. Parallel studio selection and
+  sequential access failed again. All six parser errors point to the start of the second
+  line (zero-based line 1, byte 0). That position alone cannot identify the cause.
+  The [diagnostics](autonomous-tasks.md#plan-recovery) omit the raw response.
+- **Calculations.** All modes subtracted 265 from 830 and added 76 and 58. The traces
+  confirm both operations and both pairs of source rows. Sequential registration used
+  all ten requests. No checked attempt used local recovery of literal rows.
+
+Before changing defaults, test whether the planner receives multiple text blocks and
+whether checked decisions preserve the same entity across sources. Keep the third set
+as a regression baseline and use new cases for an independent assessment.
 
 ## Operand checks on v2.52.0
 
@@ -45,7 +90,7 @@ and shipment release in parallel mode. Different completion rates limit timing c
 
 The [v2.54.0 citation check](autonomous-tasks.md#calculation-citations) now stops this
 invoice draft for review in both checked modes in an offline replay. The recorded v2.52.0
-scores above are unchanged. The new check has not had a live round.
+scores above are unchanged. The [next live round](#independent-cases-on-v2580) used different inputs.
 These four cases have informed multiple changes. A single round cannot establish general
 accuracy or justify changing the default.
 

@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.59.0** reports the [independent live round](docs/autonomous-pilot.md#independent-cases-on-v2580) on v2.58.0.
+
 **v2.58.0** adds [four independent pilot cases](docs/autonomous-pilot.md#third-set-of-cases) and offline regression coverage.
 
 **v2.57.0** handles [JSON plan formatting](docs/autonomous-tasks.md#plan-recovery) locally and reports parser positions.
