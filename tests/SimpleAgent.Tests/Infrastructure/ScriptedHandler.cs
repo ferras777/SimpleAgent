@@ -19,6 +19,8 @@ internal sealed class ScriptedHandler : HttpMessageHandler
 {
     internal ScriptedHandler(params string[] streams) => _streams = streams;
 
+    internal Func<JsonElement, string>? Respond { get; init; }
+
     public List<JsonElement> Requests { get; } = [];
     public HttpStatusCode Status { get; init; } = HttpStatusCode.OK;
 
@@ -29,10 +31,16 @@ internal sealed class ScriptedHandler : HttpMessageHandler
         Assert.Equal("https://api.openai.com/v1/responses", request.RequestUri!.AbsoluteUri);
         Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
         using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
-        Requests.Add(json.RootElement.Clone());
+        var payload = json.RootElement.Clone();
+        int index;
+        lock (Requests)
+        {
+            index = Requests.Count;
+            Requests.Add(payload);
+        }
         return new HttpResponseMessage(Status)
         {
-            Content = new StringContent(_streams[Requests.Count - 1], Encoding.UTF8, "text/event-stream")
+            Content = new StringContent(Respond?.Invoke(payload) ?? _streams[index], Encoding.UTF8, "text/event-stream")
         };
     }
 

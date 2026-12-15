@@ -51,6 +51,26 @@ The [recovery tests](../tests/SimpleAgent.Tests/Integration/WorkTests.cs) use te
 They cover changed input, loss of a running executor with pending approval and reopening the
 schedule across a simulated UTC offset change. A real unattended OS restart remains untested.
 
+## Regression coverage
+
+The [pilot regression tests](../tests/SimpleAgent.Tests/Evaluation/PilotRegressionTests.cs)
+reuse these four pairs of documents and scoring keys across all three modes. They exercise the
+actual file readers, attachment selection, calculator and step validation with scripted provider
+responses. They check that both source rows were retrieved from the corresponding files.
+Two additional runs replay the exact duplicated west row from the live pilot. Both checked
+modes must stop for review after one unsuccessful repair and refuse to export the draft.
+The [task integration tests](../tests/SimpleAgent.Tests/Integration/WorkTests.cs) also cover
+duplicated west quotes, unknown bindings, malformed plans, missing lookups and human decisions.
+
+Run the regression tests locally without credentials.
+
+```powershell
+dotnet test tests/SimpleAgent.Tests -c Release --filter FullyQualifiedName~PilotRegressionTests
+```
+
+These fixtures verify execution and scoring. A fresh live round is needed to measure model behavior
+after the fixes. Keep the original results above as the baseline.
+
 ## Method and reproduction
 
 Each attempt starts a separate host with the same two short local files and the same question.

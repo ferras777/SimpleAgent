@@ -1,0 +1,168 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
+using SimpleAgent.Abstractions;
+using SimpleAgent.Hosting;
+using SimpleAgent.Models.Runs;
+using Xunit;
+using static SimpleAgent.Tests.ResponseFrames;
+using PilotCase = AutonomousPilot.Case;
+
+namespace SimpleAgent.Tests;
+
+[Trait("Category", "Evaluation")]
+public sealed class PilotRegressionTests : IDisposable
+{
+    [Theory]
+    [InlineData("single")]
+    [InlineData("sequential")]
+    [InlineData("parallel")]
+    public async Task GradesBothActualFileReadsForEachPilotCaseAsync(string mode)
+    {
+        foreach (var sample in PilotCase.All)
+        {
+            string root = _directory.CreateSubdirectory(sample.Id).FullName;
+            string[] paths = [Path.Combine(root, "west.txt"), Path.Combine(root, "east.txt")];
+            await File.WriteAllTextAsync(paths[0], sample.West);
+            await File.WriteAllTextAsync(paths[1], sample.East);
+            var handler = new ScriptedHandler
+            {
+                Respond = request => Reply(sample, mode, request)
+            };
+            using var host = WorkFixture.Create(root, handler, requests: 10);
+            await host.StartAsync();
+            if (mode == "single")
+            {
+                var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+                var run = await host.Services.GetRequiredService<IAgentRunner>()
+                    .RunAsync(AgentTask.ForChat(sample.Goal, files, null), default);
+                Assert.True(sample.Correct(run.Answer));
+                Assert.True(sample.Located(run.Answer, run.Executions.Select(e => (e.Origin, e.Output))));
+            }
+            else
+            {
+                var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+                var job = await host.Services.GetRequiredService<IWorkEngine>()
+                    .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+                Assert.Equal(WorkState.Completed, job.State);
+                Assert.Equal(setup.Parallel ? "1 + 2 → 3" : "1 → 2 → 3", job.Graph);
+                Assert.Equal(handler.Requests.Count, job.Requests);
+                Assert.Equal(0, job.Rejections);
+                Assert.True(sample.Correct(job.Results[^1]));
+                Assert.True(sample.Located(job.Results[^1], job.Evidence.SelectMany(e => e.Sources)
+                    .Select(s => ((string?)s.Origin, s.Excerpt))));
+                var repeated = job.Results[^1].Replace(sample.EastLine, sample.WestLine);
+                Assert.False(sample.Located(repeated, [("west.txt", sample.West), ("east.txt", sample.East)]));
+            }
+            Assert.InRange(handler.Requests.Count, 1, 10);
+            await host.StopAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData("sequential")]
+    [InlineData("parallel")]
+    public async Task RejectsTheRepeatedWestRowFromTheLivePilotAsync(string mode)
+    {
+        var sample = PilotCase.All.Single(entry => entry.Id == "venue");
+        string[] paths = [Path.Combine(_directory.FullName, "west.txt"), Path.Combine(_directory.FullName, "east.txt")];
+        await File.WriteAllTextAsync(paths[0], sample.West);
+        await File.WriteAllTextAsync(paths[1], sample.East);
+        var handler = new ScriptedHandler
+        {
+            Respond = request => Reply(sample, mode, request, duplicate: true)
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.Equal(WorkState.NeedsReview, job.State);
+        Assert.Equal("Missing evidence from east.txt", job.Error);
+        Assert.Equal(1, job.Repairs);
+        Assert.Equal(2, job.Rejections);
+        Assert.Equal(2, job.Results.Length);
+        Assert.True(sample.Correct(job.PendingDraft!.Answer));
+        Assert.Throws<InvalidOperationException>(() => job.Export(Path.Combine(_directory.FullName, "report.md")));
+        await host.StopAsync();
+    }
+
+    private static string Reply(PilotCase sample, string mode, JsonElement request, bool duplicate = false)
+    {
+        if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
+        {
+            string prefix = mode == "parallel" ? "+ " : "";
+            string[] steps = ["[file:west.txt] Read", prefix + "[file:east.txt] Read", "Compare"];
+            var plan = JsonNode.Parse(WorkFixture.PLAN)!;
+            plan["output"]![0]!["content"]![0]!["text"] = JsonSerializer.Serialize(new { steps });
+            return plan.ToJsonString();
+        }
+
+        string? previous = request.TryGetProperty("previous_response_id", out var id) ? id.GetString() : null;
+        if (previous is null)
+        {
+            if (mode == "single")
+            {
+                return Complete("first", Call("a", "read_file", "{}"),
+                    Call("switch", "select_attachment", """{"number":2}"""));
+            }
+            var input = request.GetProperty("input");
+            string text = (input.ValueKind == JsonValueKind.String ? input : input[0].GetProperty("content"))
+                .GetString()!;
+            using var context = JsonDocument.Parse(text.Split('\n')[^1]);
+            if (context.RootElement.GetProperty("boundDocument").GetString() is { } file)
+            {
+                return Complete(file, Call("read", "read_file", "{}"));
+            }
+        }
+        if (previous == "first")
+        {
+            return Complete("second", Call("b", "read_file", "{}"));
+        }
+        if (previous is "west.txt" or "east.txt")
+        {
+            string line = previous == "west.txt" ? sample.WestLine : sample.EastLine;
+            Assert.Contains(line, request.GetProperty("input").ToString());
+            return Submit(line, [(line, "read_file", line)], false);
+        }
+        string? calculation = sample.Id switch
+        {
+            "stock" => """{"operation":"add","left":47,"right":68}""",
+            "margin" => """{"operation":"subtract","left":203,"right":127}""",
+            _ => null
+        };
+        if (calculation is not null && previous != "calculated")
+        {
+            return Complete("calculated", Call("compute", "calculator", calculation));
+        }
+        string answer = $"Result: {sample.Expected}\n{sample.WestLine}\n{sample.EastLine}";
+        if (mode == "single")
+        {
+            return Complete("final", Message(answer));
+        }
+        List<(string, string, string)> claims =
+            [(sample.WestLine, "S1.1", sample.WestLine), (sample.EastLine, "S2.1", sample.EastLine)];
+        if (duplicate)
+        {
+            claims[1] = claims[0];
+            answer = answer.Replace(sample.EastLine, sample.WestLine);
+        }
+        if (calculation is not null)
+        {
+            claims.Add((sample.Expected, "calculator", sample.Expected));
+        }
+        return Submit(answer, claims, true);
+    }
+
+    private static string Submit(string answer, List<(string Claim, string Source, string Quote)> rows, bool final) =>
+        Complete("done", Message(JsonSerializer.Serialize(new
+        {
+            answer, stepComplete = true, fulfilled = final,
+            claims = rows.Select(r => new { claim = r.Claim, source = r.Source, quote = r.Quote }),
+            conflicts = Array.Empty<string>(), assumptions = Array.Empty<string>(), questions = Array.Empty<string>()
+        })));
+
+    public void Dispose() => _directory.Delete(true);
+
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory();
+}
