@@ -4,4 +4,6 @@ namespace SimpleAgent.Models.Tools;
 /// <param name="Name">The model-facing function name.</param>
 /// <param name="Description">The tool's purpose and expected usage.</param>
 /// <param name="InputSchema">The JSON schema for the function arguments.</param>
-public sealed record ExternalToolDefinition(string Name, string Description, string InputSchema);
+/// <param name="RequiresApproval">Whether each invocation needs a fresh user decision.</param>
+public sealed record ExternalToolDefinition(string Name, string Description, string InputSchema,
+    bool RequiresApproval = false);

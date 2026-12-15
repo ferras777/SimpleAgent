@@ -17,8 +17,17 @@ namespace SealBot;
 
 /// <summary>Connects one in-memory desktop conversation to the shared agent and MCP sessions.</summary>
 internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgress, IResponseDiagnostics,
-    IUserClarification
+    IUserClarification, IToolApproval
 {
+    /// <inheritdoc/>
+    public async Task<bool> ApproveAsync(FunctionCall call, CancellationToken token)
+    {
+        string args = System.Text.Json.JsonSerializer.Serialize(call.Arguments);
+        var prompt = $"Allow MCP tool {call.Name} with arguments {args}? Type yes to allow once.";
+        string reply = await _feedback.AskAsync(prompt, token);
+        return string.Equals(reply.Trim(), "yes", StringComparison.OrdinalIgnoreCase);
+    }
+
     internal ChatSession(IChatFeedback feedback) : this(feedback, AgentHost.ConnectAsync) { }
 
     internal ChatSession(IChatFeedback feedback, Func<string, CancellationToken, Task<IMcpSession>> connect)

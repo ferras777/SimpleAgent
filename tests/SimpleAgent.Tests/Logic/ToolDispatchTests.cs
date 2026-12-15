@@ -13,6 +13,29 @@ namespace SimpleAgent.Tests;
 public sealed class ToolDispatchTests
 {
     [Theory]
+    [InlineData("yes", true)]
+    [InlineData("no", false)]
+    [InlineData(null, false)]
+    public async Task RequiresOneDecisionPerExternalCallAsync(string? input, bool allow)
+    {
+        var remote = new RecordingExternalTools("send", true);
+        var task = new AgentTask("Send", false, null).WithExternalTools(remote.Definitions);
+        var scenario = Batch(new FunctionCall(new("a"), "send", """{"number":42}"""),
+            new FunctionCall(new("b"), "send", "{}"));
+        using var output = new StringWriter();
+        using var reader = new StringReader(input ?? "");
+        var channel = input is null ? null : new Terminal.ConsoleClarification(reader, output);
+        var result = await scenario.CreateRunner(2).RunAsync(task, default, remote, channel);
+        Assert.Equal(allow ? 1 : 0, remote.Calls.Count);
+        Assert.Equal(allow, result.Executions[0].Error is null);
+        Assert.Contains("approve", result.Executions[1].Error);
+        if (input is not null)
+        {
+            Assert.Contains("42", output.ToString());
+        }
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]

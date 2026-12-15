@@ -179,8 +179,10 @@ public sealed class McpToolSession : IMcpSession
             }
 
             string alias = CreateAlias(name, tool.Name, _definitions.Count + 1);
+            var hints = tool.ProtocolTool.Annotations;
+            bool approve = config.RequireApproval || hints?.ReadOnlyHint != true || hints.DestructiveHint == true;
             _definitions.Add(new ExternalToolDefinition(alias, tool.Description ?? $"Run {tool.Name} on {name}.",
-                tool.ProtocolTool.InputSchema.GetRawText()));
+                tool.ProtocolTool.InputSchema.GetRawText(), approve));
             _tools.Add(alias, new ConnectedTool(client, tool.Name));
         }
 

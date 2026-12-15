@@ -22,7 +22,9 @@ internal sealed class RunFunction : AIFunction
         // Never register model-supplied names. Unknown calls still need an ordered error with the original ID.
         foreach (var name in turn.Tools.Append(UNLISTED).Distinct(StringComparer.Ordinal))
         {
-            functions.Add(new RunFunction(name, run, turn));
+            var function = new RunFunction(name, run, turn);
+            functions.Add(turn.ExternalTools.TryGetValue(name, out var tool) && tool.RequiresApproval
+                ? new ApprovalRequiredAIFunction(function) : function);
         }
     }
 
