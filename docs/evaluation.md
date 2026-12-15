@@ -14,12 +14,10 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
-On the [structured records in v2.65.0](autonomous-pilot.md#structured-records-on-v2650),
-checked parallel execution passed all four new cases with 27 requests. Single passed two
-with 10 requests. Checked sequential execution passed two with 28 requests and stopped
-twice for review when a lookup returned a final answer. The checked modes accepted no
-incorrect answers. Keep checked execution opt-in and defer v3.0.0 until the sequential
-failures and the remaining restart rehearsal are addressed.
+In the [v2.68.0 comparison](autonomous-pilot.md#structured-records-follow-up-on-v2680),
+Single and checked parallel execution each passed four cases. Sequential execution passed
+three and stopped once for unresolved citations. Keep Single as the default. Before v3.0.0,
+investigate the supplier regression and repeat the assessment on independent inputs.
 
 The [offline task suite](autonomous-tasks.md#offline-evaluation)
 checks orchestration. [Integration tests](../tests/SimpleAgent.Tests/Integration/WorkTests.cs) also cover
@@ -37,8 +35,9 @@ A promotion decision needs complete, comparable runs. Check that the candidate p
 correct answers and improves correctness or latency without increased false acceptance. Also rehearse
 a stopped worker, a changed source, a lost approval and a time-zone change in a disposable profile.
 [Regression tests](autonomous-pilot.md#regression-coverage) exercise sixteen cases in all three modes.
-The four sets have two, three, two and one live rounds respectively. Keep them for regression testing and
-reserve new inputs for a generalization check. An unattended OS restart rehearsal remains open.
+The four sets have two, three, two and two live rounds respectively. Keep them for regression testing.
+The offline [worker restart rehearsal](autonomous-tasks.md#worker-restart-rehearsal) passed across
+two processes. An unattended OS restart rehearsal remains open.
 
 ## Compare two revisions
 

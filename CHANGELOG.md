@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.70.0** reports the [structured case comparison](docs/autonomous-pilot.md#structured-records-follow-up-on-v2680) on v2.68.0.
+
 **v2.69.0** adds a [worker restart rehearsal](docs/autonomous-tasks.md#worker-restart-rehearsal) to offline verification.
 
 **v2.68.0** verifies [requested source lines](docs/routing.md#verbatim-citations-in-single) in Single.
