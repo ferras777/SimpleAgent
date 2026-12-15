@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.48.0** links [one decision to separate source rows](docs/autonomous-tasks.md#decisions-from-multiple-sources).
+
 **v2.47.0** requests [typed research plans](docs/autonomous-tasks.md#typed-plans) through Structured Outputs.
 
 **v2.46.0** records [planning rule failures](docs/autonomous-tasks.md#plan-recovery) for each rejected response.

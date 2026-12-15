@@ -323,6 +323,19 @@ the template. The host still checks every required file and the result of a calc
 immediately before synthesis. A template cannot establish the truth of surrounding prose.
 Tasks needing other formats or user decisions can use the regular claims envelope.
 
+## Decisions from multiple sources
+
+For a nonnumeric conclusion followed by exact supporting rows, the final step can return
+
+```json
+{"decision":"Result: yes","support":["F1.1","F2.1"],"fulfilled":true}
+```
+
+The host appends the two saved rows in order. Each observation supports the decision separately.
+The validator rejects repeated sources, missing files, invented IDs and numeric decisions.
+Use the calculation template for numbers. Source matching cannot prove that the conclusion
+follows logically from the observations.
+
 ## Failure diagnostics
 
 After an exception, `task stats NAME` exposes `failure` with phase, step, last request when

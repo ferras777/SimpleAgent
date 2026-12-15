@@ -17,6 +17,10 @@ internal static class WorkTemplate
         {
             using var json = JsonDocument.Parse(response);
             var root = json.RootElement;
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty(DECISION, out var decision))
+            {
+                return Decide(item, root, decision, evidence);
+            }
             if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != FIELD_COUNT
                 || !root.TryGetProperty(FULFILLED, out var done) || done.ValueKind != JsonValueKind.True
                 || !root.TryGetProperty(TEMPLATE, out var field) || field.ValueKind != JsonValueKind.String)
@@ -29,6 +33,43 @@ internal static class WorkTemplate
         {
             return null;
         }
+    }
+
+    private static WorkDraft? Decide(WorkItem item, JsonElement root, JsonElement decision, WorkEvidence evidence)
+    {
+        if (root.EnumerateObject().Count() != DECISION_FIELDS || decision.ValueKind != JsonValueKind.String
+            || !root.TryGetProperty(FULFILLED, out var done) || done.ValueKind != JsonValueKind.True
+            || !root.TryGetProperty(SUPPORT, out var ids) || ids.ValueKind != JsonValueKind.Array
+            || ids.GetArrayLength() is < MIN_SOURCES or > MAX_INSERTIONS)
+        {
+            return null;
+        }
+        string line = decision.GetString()!.Trim();
+        if (line.Length == 0 || Invalid(line) || line.Any(char.IsControl))
+        {
+            return null;
+        }
+        var facts = item.Evidence.SelectMany(entry => entry.Facts).ToDictionary(f => f.Id);
+        var sources = item.Evidence.SelectMany(entry => entry.Sources).ToDictionary(source => source.Id);
+        var used = new HashSet<string>();
+        var claims = new List<WorkClaim>();
+        var answer = new StringBuilder(line);
+        foreach (var id in ids.EnumerateArray())
+        {
+            if (id.ValueKind != JsonValueKind.String || !facts.TryGetValue(id.GetString()!, out var fact)
+                || !sources.TryGetValue(fact.SourceId, out var source) || !source.Document || !used.Add(source.Id)
+                || !source.Excerpt.Contains(fact.Quote, StringComparison.Ordinal))
+            {
+                return null;
+            }
+            claims.Add(new WorkClaim(line, fact.Quote, source.Id));
+            claims.Add(new WorkClaim(fact.Quote, fact.Quote, source.Id));
+            answer.AppendLine().Append(fact.Quote);
+        }
+        return answer.Length > WorkEngine.MAX_RESULT ? null : new WorkDraft(answer.ToString(), evidence with
+        {
+            Structured = true, Fulfilled = true, Claims = [.. claims]
+        }, string.Empty);
     }
 
     private static WorkDraft? Expand(WorkItem item, string template, WorkEvidence evidence)
@@ -67,13 +108,20 @@ internal static class WorkTemplate
         literal.Any(c => char.IsDigit(c) || c is OPEN or CLOSE);
 
     internal const string FORMAT = """
-        For an answer based on saved facts, prefer a JSON template instead of the claims envelope.
+        For a nonnumeric decision followed by supporting rows from different reads, return exactly
+        {"decision":"Result: yes","support":["F1.1","F2.1"],"fulfilled":true} using the actual decision and
+        saved fact IDs in the requested order. The host appends the full rows. Never join separate quotations.
+        For a calculated answer based on saved facts, prefer a JSON template instead of the claims envelope.
         Return exactly {"template":"Result: {F3.1}\n{F1.1}\n{F2.1}","fulfilled":true} using actual fact IDs.
         Each placeholder inserts the full saved quote and its citation. Include the required source rows,
         use the calculated fact for the result, and put no digits outside placeholders.
         Use wording and line breaks requested by the user. If blocked or missing facts use the regular envelope.
 
         """;
+    private const string DECISION = "decision";
+    private const string SUPPORT = "support";
+    private const int MIN_SOURCES = 2;
+    private const int DECISION_FIELDS = 3;
     private const int FIELD_COUNT = 2;
     private const int MAX_INSERTIONS = 16;
     private const char OPEN = '{';
