@@ -80,6 +80,18 @@ internal sealed class LocalFunctionDispatcher
             }
 
             var result = execute(new ToolInput(call, args, attachment, catalog, token));
+            if (attachment is not null && call.Name is ToolNames.READ_FILE or ToolNames.PDF_READ_PAGE
+                or ToolNames.PDF_SEARCH or ToolNames.TABLE_READ or ToolNames.TABLE_QUERY or ToolNames.DOCX_FIND
+                or ToolNames.JSON_LIST)
+            {
+                string location = call.Name switch
+                {
+                    ToolNames.PDF_READ_PAGE => result.Output.Split('\n')[0],
+                    ToolNames.TABLE_READ or ToolNames.TABLE_QUERY => result.TableSummary ?? string.Empty,
+                    _ => string.Empty
+                };
+                result = result.WithOrigin(location.Length == 0 ? attachment.Name : $"{attachment.Name} · {location}");
+            }
             if (SupportsTextCheck(call.Name) && attachment is not null)
             {
                 string source = args.TryGetProperty("document", out var handle)

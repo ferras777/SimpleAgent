@@ -431,6 +431,19 @@ public sealed class ToolExecution
         }
     }
 
+    /// <summary>Records the document selected by the dispatcher for this operation.</summary>
+    /// <param name="origin">Observed file name and optional page or range.</param>
+    public ToolExecution WithOrigin(string origin)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(origin);
+        var copy = (ToolExecution)MemberwiseClone();
+        copy.Origin = origin;
+        return copy;
+    }
+
+    /// <summary>Gets the resolved document label before a later attachment switch.</summary>
+    public string? Origin { get; private set; }
+
     /// <summary>Gets the originating call.</summary>
     public FunctionCall Call { get; }
     /// <summary>Gets the full text returned to the model.</summary>

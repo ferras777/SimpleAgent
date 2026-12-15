@@ -224,3 +224,15 @@ The suite checks exact final answers, expected review stops, source coverage, er
 replanning, clarification and request limits. Coverage measures linked claims among those explicitly
 reported in committed steps. It is undefined when no claims were committed. Each simulated request
 reports seven tokens. These results test orchestration and regression behavior, not live model quality.
+
+## Quantitative checks
+
+Checked tasks compare numbers in reported sentences with exact excerpts and reject numerical spans
+missing from the claim list. The checker recognizes decimal commas and points, signs, percentages and
+common English and Russian unit abbreviations. Use the same unit spelling as the source. Calculator
+receipts establish the number only. Keep units in the source evidence. Avoid numbered Markdown lists
+in checked answers. File reads preserve the selected filename, PDF page reads include the page header
+and worksheet operations retain observed sheet and range information when available.
+
+These are conservative checks. They do not prove interpretation, identify every unit or establish
+coverage of qualitative statements. The worker's completion assertion is still a self-assessment.
