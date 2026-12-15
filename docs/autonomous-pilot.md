@@ -2,9 +2,55 @@
 
 [Evaluation guide](evaluation.md#autonomous-release-assessment) · [Cases and keys](../build/AutonomousPilot/Case.cs)
 
-**Checked parallel execution passed all four new cases.** Single and checked sequential
-execution each passed two. Parallel used 27 requests compared with 10 for Single. Keep
-the default unchanged while we investigate early answers during sequential lookups.
+**Single and checked parallel execution both passed all four cases.** Single used 12 requests
+and parallel used 26. Checked sequential execution passed three cases and sent one supplier
+decision for review. Keep Single as the default.
+
+## Structured records follow-up on v2.68.0
+
+On 15 December 2026 we repeated the [v2.65.0 round](#structured-records-on-v2650) once with
+`gpt-5.4-mini`. The questions, eight input files, mode order, scoring rules and limit of ten
+requests per attempt stayed the same. We counted all 12 attempts and reran none.
+The round used 63 of 120 requests, down from 65. Reported usage fell from 229,487 to
+122,951 tokens (46.4%). Usage was complete in both rounds.
+
+| Mode | Completed | Answer and sources | With tools, v2.65 → v2.68 | Requests | Reported tokens | Total time | Rejections | Repairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Single | 4/4 | 4/4 | 2/4 → 4/4 | 12 | 41,308 | 22.978 s | — | — |
+| Checked sequential | 3/4 | 3/4 | 2/4 → 3/4 | 25 | 38,630 | 38.073 s | 2 | 1 |
+| Checked parallel | 4/4 | 4/4 | 4/4 → 4/4 | 26 | 43,013 | 29.493 s | 1 | 1 |
+
+| Case | Single | Checked sequential | Checked parallel |
+| --- | --- | --- | --- |
+| Supplier selection | Pass (3) | Review (7) | Pass (7) |
+| Packing fee | Pass (3) | Pass (6) | Pass (6) |
+| Festival booking | Pass (3) | Pass (6) | Pass (7) |
+| Fellow stipend | Pass (3) | Pass (6) | Pass (6) |
+
+Only the “With tools” column compares both versions. All other figures refer to v2.68.0.
+A pass requires the correct answer and the two exact rows from successful file reads.
+The tool check also verifies both operands, operation and result on arithmetic tasks.
+Numbers in parentheses count requests. Rejections and repairs count checked task events.
+Single uses a separate evidence check and the pilot does not record its retry count.
+
+- **Single** gained supplier selection and festival booking. The answers cited the two
+  correct data rows in each case. Both tasks used three requests instead of two. The
+  [line check](routing.md#verbatim-citations-in-single) compares quotes with observations.
+  A matching line alone cannot establish that the answer is correct.
+- **Sequential** recovered packing and festival booking. Neither lookup attempted early
+  synthesis in the saved results. Supplier selection regressed. The pending draft named
+  Indigo and quoted both correct rows, but the two claims lacked resolved source IDs
+  after one repair. The host stopped for review. This remains a failed attempt.
+- **Parallel** preserved all four passes. Requests overlapped in all four cases. The
+  [isolated extraction step](autonomous-tasks.md#extracted-facts) limits what the reader
+  receives and which tools it can use. Reported tokens fell from 95,886 to 43,013 in this
+  mode and from 99,586 to 38,630 in sequential mode.
+
+Full passes increased from eight to eleven. All six calculator traces matched and all
+completed answers passed the source checks. The four cases informed both changes, so
+these results are regression evidence. A broader assessment needs independent questions.
+The [restart check](autonomous-tasks.md#worker-restart-rehearsal) added in v2.69.0 runs
+offline and has no effect on these scores.
 
 ## Structured records on v2.65.0
 
