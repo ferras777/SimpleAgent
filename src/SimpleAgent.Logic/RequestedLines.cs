@@ -22,12 +22,15 @@ internal static class RequestedLines
             return true;
         }
 
+        bool current = DocumentRecords.RequiresCurrentSignedPage(task.Question);
         bool allowHeader = _headerRequest.IsMatch(task.Question);
         string[] answer = Lines(draft.Answer);
         int next = 0;
         foreach (var (name, _) in requests)
         {
-            var candidates = draft.Executions.Where(read => read.Error is null && read.DocumentName == name)
+            bool signed = current && files.Any(file => file.Name == name && file.Pdf is not null);
+            var candidates = draft.Executions.Where(read => read.Error is null && read.DocumentName == name
+                && (!signed || read.CurrentSignedPage))
                 .SelectMany(read => read.Call.Name == ToolNames.READ_FILE
                     ? DataLines(read.Output, allowHeader) : DocumentRecords.Read(read.Call.Name, read.Output))
                 .ToHashSet(StringComparer.Ordinal);

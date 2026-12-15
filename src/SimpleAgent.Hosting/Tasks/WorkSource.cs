@@ -16,6 +16,9 @@ public sealed record WorkSource(string Id, string Tool, string Origin, string Ex
     /// <summary>Gets whether the evidence limit omitted the end of the observation.</summary>
     public bool Truncated { get; init; }
 
+    /// <summary>Gets whether the reader verified a unique current signed page label.</summary>
+    public bool CurrentSignedPage { get; init; }
+
     internal bool Covers(string name) => Document && (Documents is null
         ? string.Equals(Origin, name, StringComparison.OrdinalIgnoreCase)
         : Documents.Value.Contains(name, StringComparer.OrdinalIgnoreCase));

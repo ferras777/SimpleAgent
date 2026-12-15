@@ -122,6 +122,7 @@ public sealed record WorkEvidence
             entries.Add(new(NextId(), tool, Clip(origin), Clip(run.Output),
                 Clip(run.Calculation?.Equation ?? run.TableSummary ?? run.Call.Arguments), document && files.Length > 0)
             {
+                CurrentSignedPage = run.CurrentSignedPage,
                 Truncated = run.Output.Length > MAX_EXCERPT,
                 Documents = [.. files.Where(file => documents.Contains(file, StringComparer.OrdinalIgnoreCase))]
             });

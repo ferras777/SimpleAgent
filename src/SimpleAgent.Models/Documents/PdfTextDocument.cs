@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.RegularExpressions;
 
 namespace SimpleAgent.Models.Documents;
 
@@ -18,6 +19,8 @@ public sealed class PdfTextDocument
     private PdfTextDocument(ImmutableArray<string> pages)
     {
         _lines = pages;
+        var candidates = pages.Index().Where(page => SignedHeader(page.Item)).Take(AMBIGUOUS).ToArray();
+        CurrentSignedPage = candidates.Length == 1 ? candidates[0].Index + 1 : null;
         // LF and the search index's space each consume one UTF-16 code unit.
         _pages = [.. pages.Select(page => page.Replace(LINE_BREAK, SPACE))];
     }
@@ -50,6 +53,15 @@ public sealed class PdfTextDocument
 
         return snapshot.ToImmutable();
     }
+
+    private static bool SignedHeader(string page)
+    {
+        var heading = page.Split('\n', HEADER_LINES + 1).Take(HEADER_LINES);
+        return heading.Any(line => _signed.IsMatch(line)) && !heading.Any(line => _obsolete.IsMatch(line));
+    }
+
+    /// <summary>Gets the unique page labelled current and signed, or null if absent or ambiguous.</summary>
+    public int? CurrentSignedPage { get; }
 
     private bool HasText => _pages.Any(page => page.Length > 0);
 
@@ -116,6 +128,15 @@ public sealed class PdfTextDocument
 
     /// <summary>The maximum number of locally decoded pages.</summary>
     public const int MAX_PAGES = 32;
+    private const int HEADER_LINES = 3;
+    private const int AMBIGUOUS = 2;
+    private const RegexOptions OPTIONS = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    private static readonly Regex _signed = new(
+        @"^(?:(?:current[\s–—:/,-]+signed|signed[\s–—:/,-]+current)(?:\s+(?:version|revision|page))?" +
+        @"|(?:текущая|актуальная)[\s–—:/,-]+подписанная(?:\s+(?:версия|страница))?)$",
+        OPTIONS);
+    private static readonly Regex _obsolete = new(
+        @"\b(?:archived?|superseded|obsolete|withdrawn|архив\w*|устаревш\w*|отозван\w*)\b", OPTIONS);
     private const int MAX_LOCAL_CHARACTERS = 200_000;
     private const int PAGE_EXCERPT_LENGTH = 1200;
     private const int MAX_HITS = 3;

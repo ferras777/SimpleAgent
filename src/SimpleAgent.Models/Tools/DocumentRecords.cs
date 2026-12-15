@@ -59,12 +59,19 @@ public static class DocumentRecords
         }
     }
 
+    /// <summary>Checks for an explicit restriction to the current signed PDF version.</summary>
+    /// <param name="question">Original request, before decomposition into individual reads.</param>
+    public static bool RequiresCurrentSignedPage(string question) => _current.IsMatch(question);
+
     private static bool IsText(JsonElement value) => value.ValueKind == JsonValueKind.String;
 
     private const int CONTINUATION_START = 2;
     private const string FIRST_OFFSET = "offset=0 ";
     private const string END = "end of page";
     private const RegexOptions OPTIONS = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    private static readonly Regex _current = new(
+        @"\b(?:(?:current\s+signed|signed\s+current)\s+(?:page|revision|version|copy|pdf)|" +
+        @"(?:текущ|актуальн)\w+\s+подписанн\w+\s+(?:верси|страниц|копи)\w+)\b", OPTIONS);
     private static readonly Regex _request = new(
         @"\b(?:(?:exact|verbatim)(?:\s+[\p{L}-]+){0,3}\s+(?:line|row|record)\s+from|" +
         @"(?:точную|дословную|исходную)(?:\s+[\p{L}-]+){0,3}\s+(?:строку|запись)\s+из)\s+[""`«]?", OPTIONS);

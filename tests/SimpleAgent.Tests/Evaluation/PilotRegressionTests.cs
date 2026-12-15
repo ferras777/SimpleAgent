@@ -96,6 +96,37 @@ public sealed class PilotRegressionTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("sequential")]
+    [InlineData("parallel")]
+    public async Task BlocksSupersededCreditBeforeCalculatingAsync(string mode)
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == "refund");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var handler = new ScriptedHandler
+        {
+            Respond = request =>
+            {
+                if (request.TryGetProperty("previous_response_id", out var previous)
+                    && previous.GetString() == sample.WestName)
+                {
+                    return Complete("row", Message("""{"facts":["W9 | Maya | approved | 780"]}"""));
+                }
+                return Reply(sample, mode, request, facts: true, pdfPage: 1);
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.Equal(WorkState.NeedsReview, job.State);
+        Assert.Contains("current signed page", job.Error);
+        Assert.DoesNotContain("451", job.Results);
+        Assert.DoesNotContain(job.Evidence.SelectMany(e => e.Sources), s => s.Tool == "calculator");
+        await host.StopAsync();
+    }
+
     [Fact]
     public async Task RejectsCorrectDecisionFromSupersededPagesAsync()
     {
@@ -391,10 +422,10 @@ public sealed class PilotRegressionTests : IDisposable
         _ => null
     };
 
-    private static object Read(string id, string file, string? document = null) =>
+    private static object Read(string id, string file, string? document = null, int pdfPage = 2) =>
         Path.GetExtension(file) switch
         {
-            ".pdf" => Call(id, "pdf_read_page", """{"page":2,"offset":0}"""),
+            ".pdf" => Call(id, "pdf_read_page", JsonSerializer.Serialize(new { page = pdfPage, offset = 0 })),
             ".xlsx" => Call(id, "table_read", """{"sheet":"Ledger","range":"A1:E5"}"""),
             _ => Call(id, "read_file", document is null ? "{}" :
                 JsonSerializer.Serialize(new { document, expected_text = (string?)null }))
@@ -402,7 +433,7 @@ public sealed class PilotRegressionTests : IDisposable
 
     private static string Reply(PilotCase sample, string mode, JsonElement request, bool duplicate = false,
         bool facts = false, bool literal = false, string? invoiceOperand = null, string? calculationSource = null,
-        (string West, string East)? supplier = null)
+        (string West, string East)? supplier = null, int pdfPage = 2)
     {
         if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
         {
@@ -439,7 +470,7 @@ public sealed class PilotRegressionTests : IDisposable
             using var context = JsonDocument.Parse(text.Split('\n')[^1]);
             if (context.RootElement.GetProperty("boundDocument").GetString() is { } file)
             {
-                return Complete(file, Read("read", file));
+                return Complete(file, Read("read", file, pdfPage: pdfPage));
             }
         }
         if (previous == "first")

@@ -54,6 +54,19 @@ public sealed class PdfTests
     }
 
     [Fact]
+    public void DistinguishesUniqueRevisionHeadingsFromMentionsAndAmbiguity()
+    {
+        const string current = "Current - signed\nW1 | 35";
+        Assert.True(DocumentRecords.RequiresCurrentSignedPage("Используй текущую подписанную версию"));
+        Assert.Equal(2, new PdfTextDocument(["Архив", "Актуальная — подписанная"]).CurrentSignedPage);
+        Assert.Null(new PdfTextDocument([current, current]).CurrentSignedPage);
+        Assert.Null(new PdfTextDocument(["Archive\n" + current]).CurrentSignedPage);
+        Assert.Null(new PdfTextDocument(["See current signed page in next report"]).CurrentSignedPage);
+        Assert.Equal(1, new PdfTextDocument([current, "Superseded"]).CurrentSignedPage);
+        Assert.False(DocumentRecords.RequiresCurrentSignedPage("Give the exact row from the archived page."));
+    }
+
+    [Fact]
     public void LocalSnapshotAndEachRunHaveIndependentBounds()
     {
         Assert.Throws<InvalidDataException>(() => new PdfTextDocument(["", "  "]));

@@ -362,6 +362,19 @@ the template. The host still checks every required file and the result of a calc
 immediately before synthesis. A template cannot establish the truth of surrounding prose.
 Tasks needing other formats or user decisions can use the regular claims envelope.
 
+### Current signed PDF pages
+
+To request a version explicitly, ask for "the exact record from credit.pdf using the current signed page".
+The local text reader looks for a standalone label such as `Current - signed` in the first three
+nonempty lines. A conflicting archive label or multiple matching pages prevents automatic selection.
+English and Russian labels are supported. A label expresses the document's own status. This check
+does not authenticate a signature, infer dates or verify an external revision history.
+
+Single checks these named exact records against a successful page read and can request one repair.
+For checked tasks, an explicit current signed page requirement applies to the cited PDFs.
+The host checks the actual page before committing a lookup and again during synthesis.
+Use a separate request for an archive comparison.
+
 ### Record boundaries
 
 For requests such as `the exact record from credit.pdf`, quote one whole line read with
