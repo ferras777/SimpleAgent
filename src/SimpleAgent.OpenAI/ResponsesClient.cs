@@ -50,6 +50,19 @@ public sealed class ResponsesClient : IModelClient
         _history = _options.ChatEndpoint is null ? null : new LocalChatHistory();
     }
 
+    /// <summary>Adds explicit profile recall to the first research request.</summary>
+    /// <param name="provider">The selected chat provider.</param>
+    /// <param name="options">The model configuration.</param>
+    /// <param name="trace">The protocol diagnostics sink.</param>
+    /// <param name="timeProvider">The request clock.</param>
+    /// <param name="memory">The read-only research memory capability.</param>
+    public ResponsesClient(IChatClient provider, IOptions<OpenAiOptions> options, IResponseProgress trace,
+        TimeProvider timeProvider, IResearchMemory memory) : this(provider, options, trace, timeProvider)
+    {
+        ArgumentNullException.ThrowIfNull(memory);
+        _memory = memory;
+    }
+
     /// <summary>Creates the shared OpenAI provider for standard chat and lossless Responses streams.</summary>
     /// <param name="http">The host-owned transport.</param>
     /// <param name="options">Validated provider settings.</param>
@@ -91,8 +104,10 @@ public sealed class ResponsesClient : IModelClient
     /// <inheritdoc/>
     public async Task<ModelTurn> SendAsync(AgentTask task, ToolContinuation? continuation, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
+        var notes = continuation is null ? _memory?.Recall(task.Question) : null;
         var (messages, options) = await ResponsesRequestBuilder.BuildAsync(task, continuation, _options,
-            _trace, _timeProvider, token);
+            _trace, _timeProvider, token, notes);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds));
         try
@@ -125,6 +140,7 @@ public sealed class ResponsesClient : IModelClient
 
     internal static Uri Endpoint { get; } = new("https://api.openai.com/v1/responses");
     private const string LOOPBACK_KEY = "local";
+    private readonly IResearchMemory? _memory;
     private readonly LocalChatHistory? _history;
     private readonly TimeProvider _timeProvider;
     private readonly IChatClient _provider;

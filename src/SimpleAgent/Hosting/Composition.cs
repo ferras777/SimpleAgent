@@ -36,6 +36,12 @@ internal static class Composition
             Interactive = plain ? InteractionSupport.No : InteractionSupport.Detect,
             ColorSystem = plain ? ColorSystemSupport.NoColors : ColorSystemSupport.Detect
         }));
+        builder.Services.PostConfigure<MemoryOptions>(settings => settings.MemoryProfile = command.MemoryProfile);
+        if (command.Memory is not null)
+        {
+            AgentHost.RegisterMemory(builder);
+            return builder.Build();
+        }
         if (command.ReplayPath is not null)
         {
             builder.Services.AddSingleton<ITracePlayback, TraceDisplay>();

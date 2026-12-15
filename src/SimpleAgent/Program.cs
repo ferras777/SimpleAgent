@@ -54,7 +54,14 @@ internal static class Program
             var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
             try
             {
-                if (command.ReplayPath is { } path)
+                if (command.Memory is { } memory)
+                {
+                    foreach (string line in memory.Run(host.Services.GetRequiredService<IMemoryStore>()))
+                    {
+                        Console.WriteLine(RunTrace.Clean(line));
+                    }
+                }
+                else if (command.ReplayPath is { } path)
                 {
                     var display = host.Services.GetRequiredService<ITracePlayback>();
                     await display.ReplayAsync(path, lifetime.ApplicationStopping);
@@ -119,11 +126,15 @@ internal static class Program
                     [--max-requests N] [--no-web]   Default 8 model requests across the batch
                     [--report metrics.jsonl]       Save per-task scores, tool calls, errors, turns and tokens
                     [--evaluation-store folder]    Also store Microsoft evaluation results for this report
+          memory PROFILE add fact|episode "text"  Save an explicit local note without a model
+          memory PROFILE list|search "query"      Inspect local notes
+          memory PROFILE forget ID                Delete one local note
           demo [--plain]                            Replay a research task offline
           plan [--session NAME] "goal"              Draft a plan, optionally saving local history and todos
           replay recording.jsonl [--plain]          Play a recorded run offline
           ask "question" [--file path] [--no-web]   Run a task with OpenAI
                          [--clarify]                Allow one question and per-call MCP approvals on stdin
+                         [--memory PROFILE]         Recall matching local notes
                          [--session NAME]           Continue a named provider conversation
                          [--mcp-config path]       Load MCP servers from a local JSON file
                          [--record run.jsonl]       Record visible events for offline replay

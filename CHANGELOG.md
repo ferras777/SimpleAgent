@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.4.0** adds [local memory](docs/memory.md) for user-entered facts and episodes. Manage notes
+offline and opt into profile-specific recall for research in the CLI or SealBot.
+
 **v2.3.0** adds [research text budgets](docs/context.md), local history compaction, query-aware tool
 excerpts, opt-in external tool selection and a configurable planning window.
 
