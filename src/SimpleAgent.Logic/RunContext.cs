@@ -29,6 +29,20 @@ internal sealed class RunContext : IAsyncDisposable
 
     internal string Question => _task.Question;
 
+    internal async Task<RunResult> ReviewAsync(IReviewAgent reviewer, RunResult draft, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        _budget.RequireCapacity();
+        int turn = draft.Turns + 1;
+        _observer.ModelStarted(turn);
+        var review = await AgentTelemetry.MeasureAsync("agent.review", () =>
+            AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL, () => reviewer.ReviewAsync(_task, draft, token), turn));
+        AgentTelemetry.RecordUsage(review.Tokens);
+        _observer.ModelFinished(review);
+        _budget.Record(review.Tokens);
+        return draft.WithReview(review);
+    }
+
     internal void RepairEvidence()
     {
         _repairing = true;

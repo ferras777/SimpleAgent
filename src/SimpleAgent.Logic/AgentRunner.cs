@@ -41,6 +41,25 @@ public sealed class AgentRunner : IAgentRunner
         _logger = logger;
     }
 
+    /// <summary>Reserves one request for an isolated specialist after the research harness finishes.</summary>
+    /// <param name="client">The research model provider.</param>
+    /// <param name="tools">The research tool dispatcher.</param>
+    /// <param name="observer">The shared lifecycle observer.</param>
+    /// <param name="options">The total budget across the two agents.</param>
+    /// <param name="logger">The run diagnostics logger.</param>
+    /// <param name="reviewer">The stateless reviewer with no tools.</param>
+    public AgentRunner(IModelClient client, ILocalTools tools, IRunObserver observer, IOptions<RunOptions> options,
+        ILogger<AgentRunner> logger, IReviewAgent reviewer) : this(client, tools, observer, options, logger)
+    {
+        ArgumentNullException.ThrowIfNull(reviewer);
+        if (_maxTurns < ReviewAgent.MIN_TURNS || _useWorkflow)
+        {
+            throw new ArgumentException("Review needs two turns without a workflow.", nameof(options));
+        }
+        _reviewer = reviewer;
+        _maxTurns--;
+    }
+
     /// <summary>Connects a single research invocation to its durable journal.</summary>
     /// <param name="client">The model provider.</param>
     /// <param name="tools">The local function dispatcher.</param>
@@ -83,12 +102,13 @@ public sealed class AgentRunner : IAgentRunner
         token.ThrowIfCancellationRequested();
         await using var run = new RunContext(task, _client, _observer, _tools, externalTools, clarification,
             _maxTurns, _maxTokens, _maxExternalTools, _policies, _journal);
-        if (_useWorkflow)
-        {
-            return await ResearchWorkflow.ExecuteAsync(task, run, _maxTurns,
-                cancellation => RunHarnessAsync(run, clarification, cancellation), token);
-        }
-        return await RunHarnessAsync(run, clarification, token);
+        var draft = _useWorkflow
+            ? await ResearchWorkflow.ExecuteAsync(task, run, _maxTurns,
+                cancellation => RunHarnessAsync(run, clarification, cancellation), token)
+            : await RunHarnessAsync(run, clarification, token);
+        var completed = _reviewer is null ? draft : await run.ReviewAsync(_reviewer, draft, token);
+        _logger.LogDebug("Run completed after {TurnCount} model turns", completed.Turns);
+        return completed;
     }
 
     private async Task<RunResult> RunHarnessAsync(RunContext run, IUserClarification? clarification,
@@ -112,10 +132,8 @@ public sealed class AgentRunner : IAgentRunner
 
             response = await agent.RunAsync([decisions], session, cancellationToken: token);
         }
-        var completed = response.Messages.LastOrDefault()?.RawRepresentation as RunResult
+        return response.Messages.LastOrDefault()?.RawRepresentation as RunResult
             ?? throw new InvalidDataException("Expected a completed run from the agent.");
-        _logger.LogDebug("Run completed after {TurnCount} model turns", completed.Turns);
-        return completed;
     }
 
     internal static HarnessAgent CreateHarness(RunChatClient chat, int maxTurns)
@@ -171,6 +189,7 @@ public sealed class AgentRunner : IAgentRunner
     private readonly IModelClient _client;
     private readonly ILocalTools _tools;
     private readonly IRunObserver _observer;
+    private readonly IReviewAgent? _reviewer;
     private readonly bool _useWorkflow;
     private readonly int _maxTurns;
     private readonly long? _maxTokens;

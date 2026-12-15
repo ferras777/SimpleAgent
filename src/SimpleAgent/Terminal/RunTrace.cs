@@ -32,6 +32,10 @@ internal sealed class RunTrace : IRunTrace
         _recording = command.Recording is { } output ? new TraceRecording(output) : null;
         Emit(TraceKind.Start, modelLabel, command.Question);
         Detail(TraceComparison.PROMPTS, ResponsesClient.PromptRevision);
+        if (command.Team)
+        {
+            Detail("Team", "Research followed by one independent review");
+        }
         if (task.Attachment?.Audio is { } audio)
         {
             Detail("Attachment", $"{task.Attachment.Name} · {audio.Duration.TotalSeconds:0.###} s · voice note");

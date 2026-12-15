@@ -103,6 +103,15 @@ internal static class Composition
         }
 
         builder.Services.AddSingleton<ITaskSession, ConsoleSession>();
+        if (command.Team)
+        {
+            builder.Services.AddOptions<RunOptions>()
+                .Validate(settings => settings.MaxTurns >= ReviewAgent.MIN_TURNS && !settings.UseWorkflow,
+                    "Team review needs at least two turns without a workflow.").ValidateOnStart();
+            builder.Services.AddSingleton<IReviewAgent>(sp => new ReviewAgent(
+                new PlanningChatClient(sp.GetRequiredService<Microsoft.Extensions.AI.IChatClient>(),
+                    sp.GetRequiredService<IOptions<OpenAiOptions>>())));
+        }
         if (command.Plan)
         {
             builder.Services.AddTransient<IPlanRunner>(sp => new PlanRunner(

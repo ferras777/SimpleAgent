@@ -56,6 +56,29 @@ public sealed class RunResult
         Tokens = usage.Tokens;
     }
 
+    private RunResult(RunResult draft, ModelTurn review)
+    {
+        Answer = review.Answer;
+        FinalResponse = review.Id;
+        Turns = draft.Turns + 1;
+        Tokens = draft.Tokens + review.Tokens;
+        Executions = draft.Executions;
+        Sources = draft.Sources;
+    }
+
+    /// <summary>Includes one text-only reviewer response while retaining the research evidence.</summary>
+    /// <param name="review">A complete independent answer without additional tools or citations.</param>
+    public RunResult WithReview(ModelTurn review)
+    {
+        ArgumentNullException.ThrowIfNull(review);
+        if (!review.Calls.IsEmpty || !review.Sources.IsEmpty || !review.SearchStatuses.IsEmpty
+            || string.IsNullOrWhiteSpace(review.Answer))
+        {
+            throw new ArgumentException("Expected a text-only review.", nameof(review));
+        }
+        return new RunResult(this, review);
+    }
+
     /// <summary>Gets the final visible answer.</summary>
     public string Answer { get; }
     /// <summary>Gets the final response identifier for continuing a chat session.</summary>

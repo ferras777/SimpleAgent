@@ -1,0 +1,73 @@
+# Experimental specialist review
+
+The CLI keeps the single research agent as its default. Use `--team` to ask a second agent to check a draft.
+Both agents use the same configured model. This sends an additional request to the provider, including a
+selection of evidence. A review is an independent session with the same model and can repeat its mistakes.
+
+```powershell
+$env:SimpleAgent__MaxTurns = '4'
+dotnet run --project src/SimpleAgent -- ask --team --no-web --file examples/data-query/orders.csv "How many orders are there?"
+```
+
+## Roles and limits
+
+1. [AgentRunner](../src/SimpleAgent.Logic/AgentRunner.cs) reserves one turn, then starts the usual
+   Microsoft Agent Framework `HarnessAgent`. Research can use up to three turns in the example above.
+   The final research turn must produce the draft. The total limit must be at least two.
+2. [ReviewAgent](../src/SimpleAgent.Logic/Workflows/ReviewAgent.cs) creates a fresh `ChatClientAgent`
+   session. For a table it asks the reviewer to check filters, units, grouping and calculations.
+   For other tasks it asks for a reasoning, date and format check. The reviewer has no tools or previous
+   response ID. The Responses provider disables storage on this call.
+3. The reviewer receives the escaped question, draft, source URLs and successful tool arguments and outputs.
+   The handoff is limited to 32,768 UTF-16 code units. An oversized question and draft stop the review.
+   Only whole source and tool entries that fit are included, with the most recent tool results considered
+   first. Treat these inputs as untrusted. The reviewer may miss evidence or accept a false premise.
+4. The reviewer returns the final answer in one request. A failed review fails the task.
+   The result retains research receipts and sources. Turns and reported token counts include both agents.
+   [Local diagnostics](developer-experience.md) show the review request under `agent.review`.
+
+Use `--team` with standalone `ask` or `eval gaia`. The CLI rejects combining it with `--workflow`, MCP,
+clarification, memory, named sessions, checkpoints or report export via `--out`. Evaluation metrics via
+`--report` and local trace recording via `ask --record` remain available.
+
+## Pilot results
+
+The [predeclared comparison](workflows.md#predeclared-team-comparison) used `gpt-5.4-mini` through
+OpenAI Responses, with web access disabled. Each task ran once per mode, single first, with four requests
+available for each run. The local official GAIA scorer graded only the final answer. These are repository
+examples. They do not measure performance on the full GAIA benchmark.
+
+| Task | Single correct | Team correct | Requests (single / team) | Reported tokens (single / team) | Elapsed ms (single / team) |
+| --- | --- | --- | --- | --- | --- |
+| `night-shift` | Yes | Yes | 3 / 4 | 4,402 / 3,741 | 8,714 / 5,377 |
+| `sample-xlsx-orders` | Yes | Yes | 3 / 4 | 6,571 / 5,293 | 6,448 / 5,646 |
+| `regional-percent-decline` | Yes | Yes | 3 / 4 | 6,874 / 6,181 | 5,267 / 5,925 |
+| `purchase-streak` | Yes | Yes | 3 / 4 | 6,916 / 5,640 | 5,752 / 6,482 |
+| **Total** | **4/4** | **4/4** | **12 / 16** | **24,763 / 20,855** | **26,181 / 23,430** |
+
+All eight runs completed with zero tool errors. The two modes used the same tool sequence for each task.
+The team used four additional requests. It reported fewer tokens overall, with a shorter total elapsed
+time in this sample. The turn reservation changes the context available to the worker. A single run in
+fixed order cannot establish a latency or cost advantage.
+
+**Release decision.** The baseline already answered every task correctly. The team could not meet the
+strict accuracy improvement criterion. Version 2.9.0 keeps review opt-in. Before considering a major
+release, choose harder held-out tasks and repeat paired trials in varied order under a new budget.
+
+## Reproduce the comparison
+
+Use the [evaluation setup](../Readme.md#evaluate-a-gaia-split) to prepare the official scorer and activate the Python environment.
+The first two commands below build the CLI and validate the inputs offline after dependency restore.
+The third sends up to 32 paid provider requests using `OPENAI_API_KEY`.
+
+```powershell
+dotnet build src/SimpleAgent -c Release
+python -I build/team-pilot.py
+python -I build/team-pilot.py --live
+```
+
+The [pilot script](../build/team-pilot.py) clears inherited model and telemetry settings, selects the four
+fixtures and sets the same model and turn ceiling for both modes. Each process also has a four-request
+HTTP budget. The script stops on an incomplete run. It refuses to reuse an output directory.
+Keep the detailed reports and logs under `obj/team-pilot` private. The `summary.jsonl` file contains
+the scores, usage and timings without prompts or answers.

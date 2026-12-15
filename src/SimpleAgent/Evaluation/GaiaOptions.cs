@@ -14,6 +14,7 @@ internal sealed class GaiaOptions
             string flag = args.Current;
             switch (flag)
             {
+                case "--team": options.Team = true; break;
                 case "--workflow": options.Workflow = true; break;
                 case "--plain": options.Plain = true; break;
                 case "--no-web": options.Web = false; break;
@@ -29,6 +30,10 @@ internal sealed class GaiaOptions
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(options.Dataset, "--dataset");
+        if (options.Team && options.Workflow)
+        {
+            throw new ArgumentException("Choose either --team or --workflow.");
+        }
         if (options.EvaluationStore is not null && options.Report is null)
         {
             throw new ArgumentException("--evaluation-store requires --report.");
@@ -61,6 +66,7 @@ internal sealed class GaiaOptions
     internal string? EvaluationStore { get; private set; }
     internal string Output { get; private set; } = "gaia-answers.jsonl";
     internal bool Web { get; private set; } = true;
+    internal bool Team { get; private set; }
     internal bool Workflow { get; private set; }
     internal bool Plain { get; private set; }
     internal int Limit { get; private set; } = DEFAULT_TASK_LIMIT;

@@ -6,7 +6,7 @@ using OpenAI.Responses;
 
 namespace SimpleAgent.OpenAI;
 
-/// <summary>Uses the shared provider with client-side history for non-streaming planning runs.</summary>
+/// <summary>Uses the shared provider with client-side history for non-streaming planning and review.</summary>
 public sealed class PlanningChatClient : DelegatingChatClient
 {
     /// <summary>Configures a per-call deadline on the host's provider.</summary>
@@ -39,7 +39,7 @@ public sealed class PlanningChatClient : DelegatingChatClient
 #pragma warning disable OPENAI001
             if (response.RawRepresentation is ResponseResult result && result.Status != ResponseStatus.Completed)
             {
-                throw new InvalidDataException("The planning response did not complete.");
+                throw new InvalidDataException("The stateless response did not complete.");
             }
 #pragma warning restore OPENAI001
             return response;
@@ -50,14 +50,14 @@ public sealed class PlanningChatClient : DelegatingChatClient
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new TimeoutException("The planning turn exceeded the model timeout.");
+            throw new TimeoutException("The stateless turn exceeded the model timeout.");
         }
     }
 
     /// <inheritdoc/>
     public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
         ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("Planning requires a complete response per turn.");
+        throw new NotSupportedException("This session requires a complete response per turn.");
 
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
