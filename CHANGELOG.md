@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.19.0** adds [autonomous research tasks](docs/autonomous-tasks.md) to the CLI, including
+structured plans, SQLite checkpoints, shared budgets and explicit Markdown export.
+
 **v2.18.0** adds [Library](docs/library.md) to SealBot. Save a selection of local documents,
 preview a trusted Agent Skill and reuse either or both across chats. Local search finds up to
 three passages with their source locations for each question.

@@ -26,7 +26,7 @@ Both demos run local tools with prerecorded or scripted model responses.
 
 | Topic | Guides |
 | --- | --- |
-| Run a task | [Research modes](docs/routing.md) · [Planning and sessions](docs/running-tasks.md) · [Durable execution](docs/durable-execution.md) · [Memory](docs/memory.md) · [Evidence workflows](docs/workflows.md) |
+| Run a task | [Research modes](docs/routing.md) · [Planning and sessions](docs/running-tasks.md) · [Autonomous tasks](docs/autonomous-tasks.md) · [Checkpoints](docs/durable-execution.md) · [Memory](docs/memory.md) · [Evidence workflows](docs/workflows.md) |
 | Explore tools | [SealBot Library](docs/library.md) · [Agent Skills](docs/skills.md) · [Examples](docs/agent-tools.md) · [Tool reference](docs/tool-reference.md) · [MCP servers](docs/mcp.md) · [Permissions](docs/policies.md) |
 | Configure the agent | [Providers](docs/providers.md) · [Settings and limits](docs/cli-reference.md#configuration-and-limits) · [Context budgets](docs/context.md) |
 | Inspect and evaluate | [Aspire and replay](docs/developer-experience.md) · [GAIA setup](docs/gaia.md) · [Benchmarks](docs/evaluation.md) · [Experimental team review](docs/team-review.md) · [Conflicting evidence](docs/conflicting-evidence.md) |
