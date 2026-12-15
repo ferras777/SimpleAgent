@@ -83,3 +83,29 @@ Use the full schedule for a decision. Look for higher accuracy and more fully so
 regressions before considering broader trials. The four families are public examples and the two
 variants are correlated. Treat their scores as exploratory. A major release still needs independent
 validation on unseen tasks.
+
+## First pilot
+
+The v2.10.1 CLI used `gpt-5.4-mini`, no web, a single round and a ceiling of eight requests per
+task and mode. The official local scorer graded final answers. This run preceded the routing and
+context changes. The first incomplete response stopped the script. Only the six unstarted entries
+were then attempted in the original order with the same build and limits. No entry was retried.
+
+| Task | Single | Team | Requests started (single / team) |
+| --- | --- | --- | --- |
+| settlement-a | Correct | Incorrect | 4 / 5 |
+| settlement-b | Correct | Correct | 3 / 5 |
+| downtime-a | Correct | Incorrect | 4 / 5 |
+| downtime-b | Correct | Incorrect | 4 / 5 |
+| dispatch-a | Incorrect | Incomplete | 8 / 4 |
+| dispatch-b | Correct | Incomplete | 5 / 4 |
+| mandate-a | Correct | Incorrect | 6 / 8 |
+| mandate-b | Incorrect | Incorrect | 4 / 4 |
+| **Total** | **6/8** | **1/8** | **38 / 40** |
+
+Both incomplete team attempts hit `max_output_tokens`. The counts above include them as unsuccessful.
+On the six tasks with completed responses from both modes the scores were 5/6 and 1/6.
+Single solved two full pairs and Team solved none. Team gained no correct answers. Usage for the
+two incomplete tasks is unknown, so a cost comparison would be misleading. The strict comparison
+script rejects this incomplete batch. These descriptive results do not isolate reviewer errors
+from differences in the worker's draft. Keep Single as the default and Team experimental.

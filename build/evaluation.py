@@ -34,6 +34,8 @@ def stage(destination):
             row["file_name"] = target.name
             if group == "docx":
                 row.update(expected_tools=["docx_find"], expected_sequence=["docx_find"])
+                if row["task_id"] == "sample-docx-table":
+                    row["expected_evidence"] = ["Elm Quay", "Sealed crates = 17"]
             rows.append(row)
     for operation, left, right, answer in [
         ("add", 12, 5, "17"), ("subtract", 15, 3, "12"), ("multiply", 7, 9, "63"), ("divide", 18, 4, "4.5")
@@ -59,7 +61,8 @@ def summary(path, rate):
     result = {"tasks": len(rows), "correct": sum(row["correct"] for row in rows),
               "completed": sum(row["status"] == "completed" for row in rows)}
     for metric in ("tool_selection_exact", "tool_sequence_exact", "tool_arguments_exact",
-                   "tool_success_rate", "tool_recovery", "expected_sources_present"):
+                   "tool_success_rate", "tool_recovery", "expected_sources_present", "evidence_coverage",
+                   "answer_with_reference_evidence", "tool_attempts", "repeated_successful_calls"):
         values = [(row.get("metrics") or {}).get(metric) for row in rows]
         scored = [value for value in values if value is not None]
         if scored:
@@ -68,6 +71,8 @@ def summary(path, rate):
         values = [row.get(name) for row in rows]
         if None not in values:
             result["mean_" + name] = round(statistics.mean(values), 2)
+            if result["correct"] and name in ("model_turns", "response_tokens"):
+                result[name + "_per_correct"] = round(sum(values) / result["correct"], 2)
             if name == "response_tokens" and rate is not None:
                 result["estimated_cost"] = round(sum(values) * rate / 1_000_000, 6)
     return {row["task_id"] for row in rows}, result

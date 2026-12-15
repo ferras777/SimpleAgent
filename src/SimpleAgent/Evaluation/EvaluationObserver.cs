@@ -20,6 +20,10 @@ internal sealed class EvaluationObserver : IEvaluationObserver
     {
         _arguments = row.ExpectedArguments;
         _sources = row.ExpectedSources;
+        _missing = row.ExpectedEvidence?.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _required = _missing?.Count ?? 0;
+        _successful.Clear();
+        RepeatedCalls = 0;
         _index = 0;
         _matched = true;
         SourcesMatch = _sources is null ? null : false;
@@ -68,6 +72,14 @@ internal sealed class EvaluationObserver : IEvaluationObserver
     public void ToolFinished(ToolExecution result)
     {
         _calls[^1] = _calls[^1] with { Status = result.Error is null ? "completed" : "failed", Error = result.Error };
+        if (result.Error is null)
+        {
+            _missing?.RemoveWhere(text => result.Output.Contains(text, StringComparison.OrdinalIgnoreCase));
+            if (!_successful.Add((result.Call.Name, result.Call.Arguments)))
+            {
+                RepeatedCalls++;
+            }
+        }
         _timeline.ToolFinished(result);
     }
 
@@ -90,6 +102,8 @@ internal sealed class EvaluationObserver : IEvaluationObserver
 
     public bool? ArgumentsMatch => _arguments is null ? null : _matched && _index == _arguments.Length;
     public bool? SourcesMatch { get; private set; }
+    public double? EvidenceCoverage => _required == 0 ? null : (_required - _missing!.Count) / (double)_required;
+    public int RepeatedCalls { get; private set; }
     public int StartedTurns { get; private set; }
     public int CompletedTurns => _usage.Turns;
     public long? Tokens => StartedTurns == CompletedTurns ? _usage.Tokens : null;
@@ -97,6 +111,9 @@ internal sealed class EvaluationObserver : IEvaluationObserver
 
     private JsonElement[]? _arguments;
     private string[]? _sources;
+    private HashSet<string>? _missing;
+    private int _required;
+    private readonly HashSet<(string Tool, string Arguments)> _successful = [];
     private int _index;
     private bool _matched;
     private readonly IRunObserver _timeline;

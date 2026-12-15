@@ -47,6 +47,21 @@ Labels are excluded from model input. Reports retain predictions and may contain
 | `expected_sequence` | `tool_sequence_exact` | Ordered attempts including retries, hosted searches before local calls on a turn |
 | `expected_arguments` | `tool_arguments_exact` | One JSON object per local attempt in order, compared structurally in memory |
 | `expected_sources` | `expected_sources_present` | All reference URLs in the final response citations, or no citations for an empty list |
+| `expected_evidence` | `evidence_coverage` | Fraction of distinct, case-insensitive literal excerpts found in successful local tool output |
+
+## Evidence and efficiency
+
+For the dispatch brief, `"expected_evidence": ["Elm Quay", "Sealed crates = 17"]` checks the location
+and the value separately. Use nonempty, discriminating excerpts. The evaluator reports
+`answer_with_reference_evidence` only for graded answers with evidence labels. It requires a correct
+answer, full coverage and any requested citations. This is a retrieval check. It cannot prove the model
+used the excerpts or that every claim follows from them. The evaluator makes no extra model requests.
+
+`tool_attempts` counts all observed calls. `repeated_successful_calls` counts successful local calls
+after the first with the same tool name and identical serialized arguments in that task. A repeated call
+can be legitimate if the active document changed. The comparison script divides total reported tokens
+and turns across **all** attempts by the number correct. It omits ratios with missing values or no correct
+answers. Token counts are a usage proxy. They do not measure billed cost.
 
 `tool_recovery` requires a later successful attempt of the same tool for every failed tool name.
 Without failures it is null. Recovery does not prove that the answer is correct. The official scorer

@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.11.0** adds [evidence and efficiency metrics](docs/evaluation.md#evidence-and-efficiency)
+and [reports the first conflict pilot](docs/conflicting-evidence.md#first-pilot).
+
 **v2.10.1** shortens the [README](Readme.md), moves detailed instructions into linked guides
 and updates the [SealBot screenshots and recording](docs/sealbot.md#try-the-sample-files) for the current interface.
 

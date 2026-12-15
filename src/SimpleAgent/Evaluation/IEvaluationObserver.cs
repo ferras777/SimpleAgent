@@ -13,6 +13,8 @@ internal interface IEvaluationObserver : IRunObserver
     void BeginTask(DatasetRow row);
     bool? ArgumentsMatch { get; }
     bool? SourcesMatch { get; }
+    double? EvidenceCoverage { get; }
+    int RepeatedCalls { get; }
     int StartedTurns { get; }
     int CompletedTurns { get; }
     long? Tokens { get; }

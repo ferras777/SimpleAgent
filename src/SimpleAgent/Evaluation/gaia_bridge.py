@@ -34,7 +34,7 @@ def read_rows(path):
         columns = ["task_id", "Question", "file_name", "Final answer"]
         names = pq.read_schema(path).names
         columns.extend(key for key in ("expected_tools", "expected_sequence", "expected_arguments",
-                                       "expected_sources") if key in names)
+                                       "expected_sources", "expected_evidence") if key in names)
         return pq.read_table(path, columns=columns).to_pylist()
     if path.suffix.lower() != ".jsonl":
         raise ValueError("Choose a GAIA metadata.parquet or metadata.jsonl file.")
@@ -59,7 +59,7 @@ def main():
         tasks = [dict(Id=r["task_id"], Question=r["Question"], File=r.get("file_name"),
                       Expected=r.get("Final answer"), ExpectedTools=r.get("expected_tools"),
                       ExpectedSequence=r.get("expected_sequence"), ExpectedArguments=r.get("expected_arguments"),
-                      ExpectedSources=r.get("expected_sources")) for r in rows]
+                      ExpectedSources=r.get("expected_sources"), ExpectedEvidence=r.get("expected_evidence")) for r in rows]
         if any(t["Expected"] not in (None, "", "?") for t in tasks):
             official_scorer()
         print(json.dumps(tasks))

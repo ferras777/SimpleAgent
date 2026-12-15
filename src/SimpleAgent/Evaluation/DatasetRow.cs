@@ -15,6 +15,8 @@ namespace SimpleAgent.Evaluation;
 /// <param name="ExpectedSequence">Optional ordered attempts including retries.</param>
 /// <param name="ExpectedArguments">Optional ordered JSON objects for local calls only.</param>
 /// <param name="ExpectedSources">Optional URLs required in the final response.</param>
+/// <param name="ExpectedEvidence">Literal excerpts required in successful tool results.</param>
 internal sealed record DatasetRow(string Id, string Question, string? File, string? Expected,
     string[]? ExpectedTools = null, string[]? ExpectedSequence = null,
-    JsonElement[]? ExpectedArguments = null, string[]? ExpectedSources = null);
+    JsonElement[]? ExpectedArguments = null, string[]? ExpectedSources = null,
+    string[]? ExpectedEvidence = null);

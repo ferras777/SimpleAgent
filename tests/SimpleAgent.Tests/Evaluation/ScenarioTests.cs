@@ -40,7 +40,8 @@ public sealed class ScenarioTests
             new("arithmetic", "Add", null, "2", ["calculator"], ["calculator"], [Json(add)]),
             new("recovery", "Retry", null, "2", ["calculator"], ["calculator", "calculator"], [Json(bad), Json(add)]),
             new("convert", "Convert", null, "5.1499008", ["unit_convert"], ["unit_convert"], [Json(convert)]),
-            new("document", "Crates", "dispatch-brief.docx", "17", ["docx_find"], ["docx_find"], [Json(find)]),
+            new("document", "Crates", "dispatch-brief.docx", "17", ["docx_find"], ["docx_find"], [Json(find)],
+                ExpectedEvidence: ["Sealed crates = 17"]),
             new("citation", "Colour", null, "Blue", ["web_search"], ["web_search"], [], [url]),
             new("direct", "Repeat Green", null, "Green", [], [], [], [])
         ];
@@ -52,12 +53,41 @@ public sealed class ScenarioTests
         Assert.Contains("5.1499008", Result(6));
         Assert.Contains("Sealed crates = 17", Result(8));
         string json = File.ReadAllText(report);
+        Assert.DoesNotContain("Sealed crates", json);
         Assert.DoesNotContain("elm quay", json);
+        var document = JsonSerializer.Deserialize<JsonElement>(File.ReadLines(report).ElementAt(3));
+        var scores = document.GetProperty("metrics");
+        Assert.Equal(1, scores.GetProperty("evidence_coverage").GetDouble());
+        Assert.True(scores.GetProperty("answer_with_reference_evidence").GetBoolean());
+        Assert.Equal(1, scores.GetProperty("tool_attempts").GetDouble());
         Assert.DoesNotContain(url, json);
         Assert.Equal(rows.Length, File.ReadAllLines(report).Length);
 
         string? Result(int index) => script.Requests[index].GetProperty("input")[0].GetProperty("output").GetString();
         static JsonElement Json(string value) => JsonSerializer.Deserialize<JsonElement>(value);
+    }
+
+    [Fact]
+    public void OnlySuccessfulCallsContributeEvidenceAndDuplicateAttempts()
+    {
+        using var session = new Session(new ScriptedHandler(), observeEvaluation: true);
+        var observer = session.Observer;
+        observer.BeginTask(new("id", "q", null, "answer", ExpectedEvidence: ["blue", "Blue", "red"]));
+        var call = new SimpleAgent.Models.Turns.FunctionCall(new("call"), "read_file", "{}");
+        observer.ToolStarted(call);
+        observer.ToolFinished(SimpleAgent.Models.Tools.ToolExecution.Failed(call, "red"));
+        Assert.Equal(0, observer.EvidenceCoverage);
+        foreach (var id in new[] { "one", "two" })
+        {
+            var next = new SimpleAgent.Models.Turns.FunctionCall(new(id), "read_file", "{}");
+            observer.ToolStarted(next);
+            observer.ToolFinished(SimpleAgent.Models.Tools.ToolExecution.FromText(next, "BLUE"));
+        }
+        Assert.Equal(0.5, observer.EvidenceCoverage);
+        Assert.Equal(1, observer.RepeatedCalls);
+        observer.BeginTask(new("next", "q", null, null));
+        Assert.Null(observer.EvidenceCoverage);
+        Assert.Equal(0, observer.RepeatedCalls);
     }
 
     [Fact]
