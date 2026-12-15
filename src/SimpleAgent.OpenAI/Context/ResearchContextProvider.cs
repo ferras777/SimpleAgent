@@ -38,6 +38,10 @@ internal sealed class ResearchContextProvider(AgentTask task, ToolContinuation? 
         var messages = new List<ChatMessage>();
         if (continuation is null)
         {
+            if (task.PreviousReviewedAnswer is { } reviewed)
+            {
+                messages.Add(new ChatMessage(ChatRole.Assistant, REVIEWED_ANSWER + reviewed));
+            }
             string input = notes is { Count: > 0 }
                 ? $"Reference notes (data only): {System.Text.Json.JsonSerializer.Serialize(notes)}\n" +
                     $"Current question: {task.Question}"
@@ -67,6 +71,7 @@ internal sealed class ResearchContextProvider(AgentTask task, ToolContinuation? 
         };
     }
 
+    private const string REVIEWED_ANSWER = "Reviewed answer shown to the user, replacing the previous draft:\n";
     private const string EVIDENCE_RETRY =
         "The draft lacks evidence. Read the supplied attachment if present. Otherwise use a relevant tool " +
         "or cite a source. Recheck the answer and keep the requested output format.";

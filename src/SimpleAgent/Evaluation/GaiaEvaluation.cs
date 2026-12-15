@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using SimpleAgent.Hosting;
 using SimpleAgent.Logic;
+using SimpleAgent.Models.Runs;
 using SimpleAgent.Terminal;
 
 namespace SimpleAgent.Evaluation;
@@ -43,7 +44,8 @@ internal static class GaiaEvaluation
             Console.WriteLine($"Task {i + 1}/{tasks.Length} · {RunTrace.Clean(row.Id)}");
             var invocation = command with { Question = row.Question, File = files[i] };
             report?.BeginTask(row);
-            var (answer, failure) = await RunTaskAsync(row.Id, invocation, session, report, token);
+            var (run, failure) = await RunTaskAsync(row.Id, invocation, session, report, token);
+            string answer = run?.Answer.Trim() ?? string.Empty;
             var submission = new { task_id = row.Id, model_answer = answer };
             await writer.WriteLineAsync(JsonSerializer.Serialize(submission).AsMemory(), token);
 
@@ -56,7 +58,7 @@ internal static class GaiaEvaluation
 
             if (report is not null)
             {
-                await report.WriteResultAsync(row.Id, answer, failure, pair, score, token, row);
+                await report.WriteResultAsync(row.Id, answer, failure, pair, score, token, row, run);
             }
         }
 
@@ -88,19 +90,19 @@ internal static class GaiaEvaluation
         }
     }
 
-    private static async Task<(string Answer, string? Failure)> RunTaskAsync(string id, Command invocation,
+    private static async Task<(RunResult? Result, string? Failure)> RunTaskAsync(string id, Command invocation,
         ITaskSession session, GaiaReport? report, CancellationToken token)
     {
         try
         {
             var result = await session.RunAsync(invocation, token);
-            return (result.Answer.Trim(), null);
+            return (result, null);
         }
         catch (Exception ex) when (ex is FileNotFoundException or InvalidDataException or DecoderFallbackException
             or TurnLimitExceededException)
         {
             Console.Error.WriteLine($"Task failed · {RunTrace.Clean(ex.Message)}");
-            return (string.Empty, ex.Message);
+            return (null, ex.Message);
         }
         catch (Exception ex) when (report is not null)
         {

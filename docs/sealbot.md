@@ -11,7 +11,10 @@ SealBot, opt in to a [named session](running-tasks.md#named-sessions).
 
 Choose [Single, Auto, Workflow or Team](routing.md) beside Attach before sending a question.
 The mode stays selected until you change it. Activity reports the decision for each question.
-Team follow-ups use the worker's draft. The reviewer's session is separate.
+When a review changes the answer, SealBot includes the displayed answer in the next message
+as assistant history. The reviewer has a separate session. The pending correction lives in memory
+until the next successful message, New chat or app exit. A named session stores only the worker's
+response ID, so closing the app before the next message discards a pending correction.
 
 Use the sun or moon button in the title bar to switch between light and dark themes. SealBot remembers the choice.
 Enter sends a message and Shift+Enter inserts a line break. Use **Attach** to attach documents. A follow-up

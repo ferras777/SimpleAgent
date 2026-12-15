@@ -49,6 +49,7 @@ public sealed class RunResult
         usage.Include(final.Tokens);
         sources.UnionWith(final.Sources);
         Answer = final.Answer;
+        ResearchAnswer = final.Answer;
         FinalResponse = final.Id;
         ResearchResponse = final.Id;
         Turns = usage.Turns;
@@ -57,15 +58,33 @@ public sealed class RunResult
         Tokens = usage.Tokens;
     }
 
-    private RunResult(RunResult draft, ModelTurn review)
+    private RunResult(RunResult draft, ModelTurn? review, RunResult? original = null, ModelTurn? first = null)
     {
-        Answer = review.Answer;
-        FinalResponse = review.Id;
+        ResearchAnswer = draft.Answer;
+        DraftAnswer = original?.Answer ?? draft.Answer;
+        bool accepted = first is null || review?.Review?.Verdict is ReviewVerdict.Approve or ReviewVerdict.Correct;
+        var published = accepted ? review : null;
+        Answer = published?.Answer ?? DraftAnswer;
+        FinalResponse = published?.Id ?? (original ?? draft).FinalResponse;
         ResearchResponse = draft.ResearchResponse;
-        Turns = draft.Turns + 1;
-        Tokens = draft.Tokens + review.Tokens;
         Executions = draft.Executions;
         Sources = draft.Sources;
+        Turns = draft.Turns;
+        Tokens = draft.Tokens;
+        foreach (var turn in new[] { first, review })
+        {
+            if (turn is null)
+            {
+                continue;
+            }
+            ValidateReview(turn);
+            Turns++;
+            Tokens += turn.Tokens;
+            if (turn.Review is { } decision)
+            {
+                Reviews = Reviews.Add(decision);
+            }
+        }
     }
 
     /// <summary>Includes one text-only reviewer response while retaining the research evidence.</summary>
@@ -73,13 +92,41 @@ public sealed class RunResult
     public RunResult WithReview(ModelTurn review)
     {
         ArgumentNullException.ThrowIfNull(review);
+        return new RunResult(this, review);
+    }
+
+    /// <summary>Includes a bounded evidence repair and retains the original answer unless verified.</summary>
+    /// <param name="original">The original research result before requesting additional evidence.</param>
+    /// <param name="first">The inconclusive review that prompted repair.</param>
+    /// <param name="final">The second decision, or null if no fresh evidence could be reviewed.</param>
+    public RunResult WithRecheck(RunResult original, ModelTurn first, ModelTurn? final)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(first);
+        if (first.Review?.Verdict != ReviewVerdict.Uncertain || original.Turns >= Turns)
+        {
+            throw new ArgumentException("Expected a resumed draft after an uncertain decision.", nameof(first));
+        }
+        return new RunResult(this, final, original, first);
+    }
+
+    private static void ValidateReview(ModelTurn review)
+    {
         if (!review.Calls.IsEmpty || !review.Sources.IsEmpty || !review.SearchStatuses.IsEmpty
             || string.IsNullOrWhiteSpace(review.Answer))
         {
             throw new ArgumentException("Expected a text-only review.", nameof(review));
         }
-        return new RunResult(this, review);
     }
+
+    /// <summary>Gets the worker's original answer before independent review, if requested.</summary>
+    public string? DraftAnswer { get; }
+
+    /// <summary>Gets the latest worker answer represented by the research conversation ID.</summary>
+    public string ResearchAnswer { get; }
+
+    /// <summary>Gets structured review outcomes in request order.</summary>
+    public ImmutableArray<ReviewDecision> Reviews { get; } = [];
 
     /// <summary>Gets the final visible answer.</summary>
     public string Answer { get; }

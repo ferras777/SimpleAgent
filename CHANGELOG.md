@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.16.0** adds [one bounded recheck](docs/team-review.md#evidence-repair), carries the displayed
+answer into SealBot follow-ups and [scores worker drafts separately](docs/evaluation.md#review-outcomes).
+
 **v2.15.0** introduces [structured review decisions](docs/team-review.md#structured-decisions).
 Corrections require quoted tool evidence and valid SealBot widget payloads.
 

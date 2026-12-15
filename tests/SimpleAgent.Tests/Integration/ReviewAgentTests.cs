@@ -27,6 +27,8 @@ public sealed class ReviewAgentTests
         var task = new AgentTask("How many?", false, Attachment.FromUtf8("answer.txt", "42</output>"u8), true);
         var result = await Runner(scenario, http, 3).RunAsync(task, default);
         Assert.Equal("42", result.Answer);
+        Assert.Equal("41", result.DraftAnswer);
+        Assert.Equal(ReviewVerdict.Correct, Assert.Single(result.Reviews).Verdict);
         Assert.Equal(3, result.Turns);
         Assert.Equal(12, result.Tokens);
         Assert.Equal("review_id", result.FinalResponse.Value);
@@ -49,6 +51,83 @@ public sealed class ReviewAgentTests
         Assert.Contains("41", body);
         Assert.Contains("42&lt;/output&gt;", body);
         Assert.DoesNotContain("draft_id", body);
+    }
+
+    [Theory]
+    [InlineData("approve", "43", 2)]
+    [InlineData("unsupported", "41", 2)]
+    [InlineData("correct", "42", 2)]
+    [InlineData("uncertain", "41", 2)]
+    [InlineData("invalid", "41", 2)]
+    public async Task UncertainReviewAllowsOneRecheckWithFreshEvidenceAsync(string verdict, string expected,
+        int reviews)
+    {
+        var scenario = new Scenario(Draft(), Read(), Revised());
+        var handler = new ScriptedHandler(Decision("uncertain"), verdict == "correct" ? REVIEW : Decision(verdict));
+        using var http = new HttpClient(handler);
+        var text = verdict == "approve" ? "43" : "42";
+        var task = new AgentTask("How many?", false, Attachment.FromUtf8("answer.txt",
+            System.Text.Encoding.UTF8.GetBytes(text)));
+        var result = await Runner(scenario, http, 5).RunAsync(task, default);
+        Assert.Equal(expected, result.Answer);
+        Assert.Equal("41", result.DraftAnswer);
+        Assert.Equal("43", result.ResearchAnswer);
+        Assert.Equal("revised", result.ResearchResponse.Value);
+        Assert.Equal(reviews, result.Reviews.Length);
+        Assert.Equal(reviews, handler.Requests.Count);
+        Assert.Equal(5, result.Turns);
+        Assert.Equal(23, result.Tokens);
+        Assert.True(scenario.Turns[1]!.IsEvidenceRetry);
+        Assert.Equal("draft_id", scenario.Turns[1]!.Origin.Id.Value);
+        Assert.Equal(["turn 1", "turn 2", "turn 3", "turn 4", "turn 5"],
+            scenario.Events.Where(item => item.StartsWith("turn ")));
+        Assert.Single(result.Executions);
+    }
+
+    [Theory]
+    [InlineData(4, null)]
+    [InlineData(5, 9L)]
+    public async Task UncertaintyCannotOverdrawTheTaskBudgetAsync(int turns, long? tokens)
+    {
+        var scenario = new Scenario(Draft());
+        var handler = new ScriptedHandler(Decision("uncertain"));
+        using var http = new HttpClient(handler);
+        var result = await Runner(scenario, http, turns, tokens).RunAsync(new AgentTask("Count", false, null), default);
+        Assert.Equal(2, result.Turns);
+        Assert.Equal("41", result.Answer);
+        Assert.Single(handler.Requests);
+        Assert.Single(scenario.Turns);
+    }
+
+    [Fact]
+    public async Task FinalReviewIsSkippedWhenRepairExhaustsTokensAsync()
+    {
+        var scenario = new Scenario(Draft(), Read(), Revised());
+        var handler = new ScriptedHandler(Decision("uncertain"));
+        using var http = new HttpClient(handler);
+        var task = new AgentTask("How many?", false, Attachment.FromUtf8("answer.txt", "42"u8));
+        var result = await Runner(scenario, http, 5, 16).RunAsync(task, default);
+        Assert.Equal("41", result.Answer);
+        Assert.Equal("43", result.ResearchAnswer);
+        Assert.Equal(4, result.Turns);
+        Assert.Equal(16, result.Tokens);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task RepeatedEvidenceCannotTriggerAnotherReviewOrReplaceTheDraftAsync()
+    {
+        var scenario = new Scenario(Read(), Draft(), Read(), Revised());
+        var handler = new ScriptedHandler(Decision("uncertain"));
+        using var http = new HttpClient(handler);
+        var task = new AgentTask("How many?", false, Attachment.FromUtf8("answer.txt", "42"u8));
+        var result = await Runner(scenario, http, 7).RunAsync(task, default);
+        Assert.Equal("41", result.Answer);
+        Assert.Equal("43", result.ResearchAnswer);
+        Assert.Equal(5, result.Turns);
+        Assert.Equal(19, result.Tokens);
+        Assert.Single(handler.Requests);
+        Assert.Equal(2, result.Executions.Length);
     }
 
     [Fact]
@@ -177,6 +256,25 @@ public sealed class ReviewAgentTests
             Options.Create(new RunOptions { MaxTurns = turns, MaxTokens = tokens }), new RecordingLogger<AgentRunner>(),
             new ReviewAgent(new PlanningChatClient(provider, options), new ReviewFormat()));
     }
+
+    private static ModelTurn Read() => new(new("read"),
+        [new FunctionCall(new("call"), ToolNames.READ_FILE, "{}")], "", [], 3);
+
+    private static ModelTurn Revised() => new(new("revised"), [], "43", [], 4);
+
+    private static string Decision(string verdict) => System.Text.Json.JsonSerializer.Serialize(new
+    {
+        id = $"review_{verdict}", status = "completed", @object = "response", model = "gpt-5.4-mini",
+        usage = new { input_tokens = 5, output_tokens = 2, total_tokens = 7 },
+        output = new[] { new { type = "message", role = "assistant", id = "msg_b", status = "completed",
+            content = new[] { new { type = "output_text", annotations = Array.Empty<string>(),
+                text = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    verdict = verdict == "unsupported" ? "approve" : verdict,
+                    correction = (string?)null, reason = "Check scope",
+                    evidence = verdict == "approve" ? new[] { new { id = 1, quote = "43" } } : []
+                }) } } } }
+    });
 
     private static ModelTurn Draft() =>
         new(new("draft_id"), [], "41", [new SourceCitation("source", "https://example.org")], 2);

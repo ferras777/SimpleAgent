@@ -35,18 +35,41 @@ internal sealed class RunContext : IAsyncDisposable
 
     internal string Question => _task.Question;
 
-    internal async Task<RunResult> ReviewAsync(IReviewAgent reviewer, RunResult draft, CancellationToken token)
+    internal async Task<ModelTurn> ReviewAsync(IReviewAgent reviewer, RunResult draft, CancellationToken token,
+        string? originalAnswer = null)
     {
         token.ThrowIfCancellationRequested();
         _budget.RequireCapacity();
-        int turn = draft.Turns + 1;
+        int turn = draft.Turns + _priorReviews + 1;
         _observer.ModelStarted(turn);
         var review = await AgentTelemetry.MeasureAsync("agent.review", () =>
             AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL, () => reviewer.ReviewAsync(_task, draft, token), turn));
+        if (originalAnswer is not null && draft.Answer != originalAnswer
+            && review.Review is { Verdict: ReviewVerdict.Approve, Evidence.IsEmpty: true })
+        {
+            // A changed worker draft needs the same quoted support as a direct correction.
+            var invalid = new ReviewDecision(ReviewVerdict.Invalid, null, "Revised answer lacks a quote.", []);
+            review = ModelTurn.FromReview(review.Id, originalAnswer, invalid, review.Tokens);
+        }
         AgentTelemetry.RecordUsage(review.Tokens);
         _observer.ModelFinished(review);
         _budget.Record(review.Tokens);
-        return draft.WithReview(review);
+        System.Diagnostics.Activity.Current?.SetTag("agent.review.verdict", review.Review?.Verdict.ToString());
+        return review;
+    }
+
+    internal bool CanReview => _budget.HasCapacity;
+
+    internal bool TryRepairAfterReview(RunResult draft)
+    {
+        // The worker limit already excludes one reserved review. Charge the first review before resuming.
+        if (_repairing || !CanReview || _remainingCalls == 0 || _maxTurns - draft.Turns - 1 < MIN_REPAIR_TURNS)
+        {
+            return false;
+        }
+        _priorReviews++;
+        RepairEvidence();
+        return true;
     }
 
     internal void RepairEvidence()
@@ -82,9 +105,9 @@ internal sealed class RunContext : IAsyncDisposable
         }
 
         _budget.RequireCapacity();
-        _observer.ModelStarted(History.Count + 1);
+        _observer.ModelStarted(CompletedTurns + 1);
         var available = _task.WithUserClarification(_dispatcher.CanClarify && Remaining > 1);
-        var turn = _allowance.PrepareTurn(available).WithTurnBudget(Remaining, History.Count, History.PendingChecks);
+        var turn = _allowance.PrepareTurn(available).WithTurnBudget(Remaining, CompletedTurns, History.PendingChecks);
         turn = turn.RestrictTools(name => _policies.Permission(available, name) != ToolPermission.Deny, _remainingCalls);
         if (_repairing)
         {
@@ -99,7 +122,7 @@ internal sealed class RunContext : IAsyncDisposable
         if (response is null)
         {
             response = await AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL,
-                () => _client.SendAsync(turn, History.Last, token), turn: History.Count + 1);
+                () => _client.SendAsync(turn, History.Last, token), turn: CompletedTurns + 1);
             _journal?.Record(response);
             AgentTelemetry.RecordUsage(response.Tokens);
         }
@@ -181,7 +204,11 @@ internal sealed class RunContext : IAsyncDisposable
     /// <inheritdoc/>
     public ValueTask DisposeAsync() => _webSession?.DisposeAsync() ?? ValueTask.CompletedTask;
 
-    private int Remaining => _maxTurns - History.Count;
+    private int CompletedTurns => History.Count + _priorReviews;
+
+    private int Remaining => _maxTurns - CompletedTurns;
+
+    private const int MIN_REPAIR_TURNS = 2;
 
     private readonly IModelClient _client;
     private readonly TokenBudget _budget;
@@ -191,6 +218,7 @@ internal sealed class RunContext : IAsyncDisposable
     private readonly IInteractiveWebSession? _webSession;
     private readonly AgentPolicies _policies;
     private readonly IRunJournal? _journal;
+    private int _priorReviews;
     private bool _repairing;
     private int? _remainingCalls;
     private readonly int _maxTurns;
