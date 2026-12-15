@@ -62,6 +62,10 @@ internal static class Program
                         Console.WriteLine(RunTrace.Clean(line));
                     }
                 }
+                else if (command.Comparison is { } pair)
+                {
+                    Console.WriteLine(TraceComparison.Compare(pair.Before, pair.After));
+                }
                 else if (command.ReplayPath is { } path)
                 {
                     var display = host.Services.GetRequiredService<ITracePlayback>();
@@ -137,8 +141,9 @@ internal static class Program
           memory PROFILE add fact|episode "text"  Save an explicit local note without a model
           memory PROFILE list|search "query"      Inspect local notes
           memory PROFILE forget ID                Delete one local note
-          demo [--plain]                            Replay a research task offline
+          demo [--plain] [--record run.jsonl]       Replay a research task offline
           plan [--session NAME] "goal"              Draft a plan, optionally saving local history and todos
+          compare before.jsonl after.jsonl          Compare two recordings offline
           replay recording.jsonl [--plain]          Play a recorded run offline
           ask "question" [--file path] [--no-web]   Run a research task
                          [--clarify]                Allow one question and per-call approvals on stdin

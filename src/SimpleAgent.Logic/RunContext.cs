@@ -79,7 +79,7 @@ internal sealed class RunContext : IAsyncDisposable
         if (response is null)
         {
             response = await AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL,
-                () => _client.SendAsync(turn, History.Last, token));
+                () => _client.SendAsync(turn, History.Last, token), turn: History.Count + 1);
             _journal?.Record(response);
             AgentTelemetry.RecordUsage(response.Tokens);
         }
@@ -126,7 +126,8 @@ internal sealed class RunContext : IAsyncDisposable
             _journal?.BeginEffect(call);
         }
         var execution = await AgentTelemetry.MeasureAsync(AgentTelemetry.TOOL,
-            () => _dispatcher.ExecuteAsync(turn, call, _allowance, _webSession, token));
+            () => _dispatcher.ExecuteAsync(turn, call, _allowance, _webSession, token),
+            tool: turn.OffersBuiltInTool(call.Name) ? call.Name : "external-or-unavailable");
         if (execution.FileNumber is { } number)
         {
             if (_task.Files.Length > 1 && number > 0 && number <= _task.Files.Length)

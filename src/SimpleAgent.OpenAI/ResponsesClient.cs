@@ -16,6 +16,9 @@ namespace SimpleAgent.OpenAI;
 /// <summary>Runs one provider turn with either server-side or process-local history.</summary>
 public sealed class ResponsesClient : IModelClient
 {
+    /// <summary>Identifies the embedded prompt templates used by the research provider.</summary>
+    public static string PromptRevision => Presentation.AgentInstructions.Revision;
+
     /// <summary>Creates a streaming client for a single run.</summary>
     /// <param name="http">The session's HTTP transport.</param>
     /// <param name="options">The validated credentials, model and deadline.</param>
@@ -105,6 +108,7 @@ public sealed class ResponsesClient : IModelClient
     public async Task<ModelTurn> SendAsync(AgentTask task, ToolContinuation? continuation, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        System.Diagnostics.Activity.Current?.SetTag("agent.prompt.revision", PromptRevision);
         var notes = continuation is null ? _memory?.Recall(task.Question) : null;
         var (messages, options) = await ResponsesRequestBuilder.BuildAsync(task, continuation, _options,
             _trace, _timeProvider, token, notes);
