@@ -14,6 +14,37 @@ namespace SimpleAgent.Tests;
 [Trait("Category", "Integration")]
 public sealed class WorkTests : IDisposable
 {
+    [Theory]
+    [InlineData("6", "S1.1")]
+    [InlineData("7", null)]
+    public async Task MatchesObservedCalculationsAndCarriesEvidenceAsync(string quote, string? expected)
+    {
+        var scripted = new ScriptedHandler(PLAN, Calculate(), Finding("first", "calculator", quote),
+            Finding("last", "S1.1", "6"));
+        using var host = Build(scripted);
+        await host.StartAsync();
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        await engine.StartAsync("guide", "Compute", [], false, false, null, default);
+        var item = host.Services.GetRequiredService<IWorkStore>().Get("guide");
+        Assert.Equal("Total 6", item.Results[0]);
+        Assert.Equal(expected, Assert.Single(item.Evidence[0].Claims).SourceId);
+        Assert.EndsWith(" = 6", Assert.Single(item.Evidence[0].Sources).Detail);
+        Assert.Equal("S1.1", Assert.Single(item.Evidence[1].Claims).SourceId);
+        Assert.Contains("S1.1", scripted.Requests[^1].ToString());
+        Assert.DoesNotContain("S1.1", WorkCommand.Statistics(item));
+        await host.StopAsync();
+    }
+
+    private static string Calculate() => Complete("calc", Call("calc", SimpleAgent.Models.Tools.ToolNames.CALCULATOR,
+        """{"operation":"multiply","left":2,"right":3}"""));
+
+    private static string Finding(string id, string source, string quote, string answer = "Total 6") =>
+        Complete(id, Message(JsonSerializer.Serialize(new
+        {
+            answer, claims = new[] { new { claim = answer, source, quote } },
+            conflicts = Array.Empty<string>(), questions = Array.Empty<string>(), assumptions = Array.Empty<string>()
+        })));
+
     [Fact]
     public async Task PlanningEditingAndResumePreserveReceiptsAcrossHostsAsync()
     {

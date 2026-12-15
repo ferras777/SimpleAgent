@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.23.0** keeps [structured findings](docs/autonomous-tasks.md#step-evidence), observed tool excerpts,
+calculator equations and source links across task steps and restarts.
+
 **v2.22.0** adds the [task timeline](docs/autonomous-tasks.md#usage-and-costs) in SealBot,
 content-free CLI statistics, optional token cost estimates and OpenTelemetry task measurements.
 

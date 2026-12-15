@@ -19,7 +19,7 @@ internal static class WorkPlanner
             web = item.Web,
             remainingCapacity = WorkItem.MAX_STEPS - item.Results.Length,
             previousPlan = item.Steps.Skip(item.Results.Length),
-            completed = item.Steps.Zip(item.Results, (step, result) => new { step, result })
+            completed = item.History()
         });
         var request = new ChatOptions { ResponseFormat = _schema, MaxOutputTokens = OUTPUT_LIMIT };
         work.BeginRequest(planning: true);

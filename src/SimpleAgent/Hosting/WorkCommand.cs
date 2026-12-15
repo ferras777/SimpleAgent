@@ -38,7 +38,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         }
         return (action, values.Length) switch
         {
-            ("show" or "stats" or "pause" or "cancel" or "resume" or "retry" or "replan", 0) or ("edit", > 0) or ("export", 1)
+            ("show" or "evidence" or "stats" or "pause" or "cancel" or "resume" or "retry" or "replan", 0) or ("edit", > 0) or ("export", 1)
                 => new(action, name, values),
             _ => throw new ArgumentException(USAGE)
         };
@@ -75,6 +75,11 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
             "cancel" => store.Cancel(Name),
             _ => store.Get(Name)
         };
+        if (Action == "evidence")
+        {
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(item.Evidence));
+            return item.State;
+        }
         if (Action == "stats")
         {
             Console.WriteLine(Statistics(item));
