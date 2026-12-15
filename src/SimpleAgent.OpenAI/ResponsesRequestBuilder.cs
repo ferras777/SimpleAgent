@@ -77,12 +77,9 @@ internal static class ResponsesRequestBuilder
             }
         }
 
-        if (task.IsChat)
+        if (continuation is null && task.PreviousResponse is { } previous)
         {
-            if (continuation is null && task.PreviousResponse is { } previous)
-            {
-                payload["previous_response_id"] = previous.Value;
-            }
+            payload["previous_response_id"] = previous.Value;
         }
 
         if (trace is IResponseDiagnostics diagnostics)

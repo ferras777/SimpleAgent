@@ -20,7 +20,7 @@ internal sealed class Session : IDisposable
     public Session(HttpMessageHandler handler, int maxTurns = 6, int timeoutSeconds = 120, bool interactive = false,
         IReportWriter? reports = null, IWebDocumentReader? documents = null, IWebPageReader? pages = null,
         IOcrReader? ocr = null, bool observeEvaluation = false, IEntityReader? entities = null,
-        IUserClarification? clarification = null)
+        IUserClarification? clarification = null, IConversationStore? store = null)
     {
         var console = CreateConsole(Output, interactive);
         _client = new HttpClient(handler);
@@ -32,7 +32,8 @@ internal sealed class Session : IDisposable
             new Toolbox(new TranscriptionClient(_client, options, trace), reports, documents, pages, ocr,
                 new ArchiveReader(), new SqliteWorksheetReader(), entities),
             observeEvaluation ? Observer : trace, runOptions, Logger);
-        ConsoleSession = new ConsoleSession(Runner, trace, options, clarification);
+        ConsoleSession = new ConsoleSession(Runner, trace, options,
+            store ?? new ConversationStore(Options.Create(new SessionOptions())), clarification);
     }
 
     internal static IAnsiConsole CreateConsole(TextWriter output, bool interactive = false)

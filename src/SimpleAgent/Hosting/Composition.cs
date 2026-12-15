@@ -52,6 +52,7 @@ internal static class Composition
 
             return handler;
         });
+        builder.Services.PostConfigure<SessionOptions>(settings => settings.SessionName = command.SessionName);
         if (command.Report is { } report)
         {
             builder.Services.AddSingleton<IReportWriter>(_ => new MarkdownReportWriter(report));

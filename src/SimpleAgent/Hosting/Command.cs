@@ -17,6 +17,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
     internal OutputFile? Report { get; init; }
     internal GaiaOptions? Evaluation { get; init; }
     internal bool Clarify { get; init; }
+    internal string? SessionName { get; init; }
 
     internal static Command Parse(string[] args)
     {
@@ -52,6 +53,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
         bool web = true;
         bool plain = false;
         bool clarify = false;
+        string? session = null;
         string? file = null;
         string? mcpConfigPath = null;
         OutputFile? report = null;
@@ -69,6 +71,11 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
                     break;
                 case "--clarify" when !demo:
                     clarify = true;
+                    break;
+                case "--session" when !demo && session is null && i + 1 < args.Length
+                    && !args[i + 1].StartsWith("--", StringComparison.Ordinal):
+                    session = args[++i];
+                    ArgumentException.ThrowIfNullOrWhiteSpace(session);
                     break;
                 case "--mcp-config" when !demo && mcpConfigPath is null && i + 1 < args.Length
                     && !args[i + 1].StartsWith("--", StringComparison.Ordinal):
@@ -107,7 +114,8 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
 
         return new(question, demo, file, web, plain)
         {
-            Report = report, Recording = recording, McpConfigPath = mcpConfigPath, Clarify = clarify
+            Report = report, Recording = recording, McpConfigPath = mcpConfigPath, Clarify = clarify,
+            SessionName = session
         };
     }
 
