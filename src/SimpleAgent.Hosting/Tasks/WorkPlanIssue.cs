@@ -12,11 +12,19 @@ public sealed record WorkPlanIssue(string Code, int? Step)
         return error;
     }
 
-    internal static WorkPlanIssue From(Exception error) =>
-        error.Data[typeof(WorkPlanIssue)] as WorkPlanIssue ?? new(error switch
+    internal static WorkPlanIssue From(Exception error)
+    {
+        if (error.Data[typeof(WorkPlanIssue)] is WorkPlanIssue issue)
         {
-            System.Text.Json.JsonException => "plan_json",
-            ArgumentException => "plan_steps",
-            _ => "invalid_plan"
-        }, null);
+            return issue;
+        }
+        return error is System.Text.Json.JsonException json
+            ? new("plan_json", null) { Line = json.LineNumber, Byte = json.BytePositionInLine }
+            : new(error is ArgumentException ? "plan_steps" : "invalid_plan", null);
+    }
+
+    /// <summary>Gets the zero-based line of a JSON error after removing the optional outer fence.</summary>
+    public long? Line { get; init; }
+    /// <summary>Gets the zero-based UTF-8 byte position within the line when supplied by the parser.</summary>
+    public long? Byte { get; init; }
 }
