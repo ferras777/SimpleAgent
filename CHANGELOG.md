@@ -2,6 +2,10 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.77.0** combines local comparisons with synthesis and restores exact calculated results from committed inputs.
+The table reader now supplies typed cell values. This fixes the model-layer dependency on JSON
+introduced in v2.75.0 and present in v2.76.0. Use v2.77.0 or later.
+
 **v2.76.0** requires evidence from the unique current signed PDF page for explicit version requests.
 
 **v2.75.0** preserves PDF lines and checks verbatim PDF and spreadsheet records against the observed boundaries.

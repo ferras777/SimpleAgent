@@ -46,7 +46,7 @@ public sealed class TableTests
         Assert.Equal(["ShipDate", "Region", "Status", "Units"], Headers(listing.RootElement[0]));
         Assert.Equal("Targets", listing.RootElement[1].GetProperty("sheet").GetString());
         var read = Call(file, ToolNames.TABLE_READ, new { sheet = "orders", range = "A1:B2" });
-        Assert.Equal(["ShipDate", "Region", "2026-01-01", "East"], read.Cells);
+        Assert.Equal<string>(["ShipDate", "Region", "2026-01-01", "East"], read.Cells);
         Assert.DoesNotContain("2026-01-01 East", read.Cells);
         Assert.Equal("""[["ShipDate","Region"],["2026-01-01","East"]]""", read.Output);
         var groups = Call(file, ToolNames.TABLE_QUERY, new

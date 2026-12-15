@@ -29,7 +29,25 @@ internal sealed record WorkPlanStep
                 available.Add(WorkFact.Reference(number, 1));
             }
         }
-        return pending.ToImmutable();
+        var plan = pending.ToImmutable();
+        return CombineComparison(item, plan);
+    }
+
+    private static ImmutableArray<string> CombineComparison(WorkItem item, ImmutableArray<string> plan)
+    {
+        if (!item.Validate || item.Web || item.ConnectorId is not null || !item.Results.IsEmpty
+            || plan.Length < MIN_COMPARISON_STEPS || WorkGraph.Concurrent(plan[^2])
+            || !plan.Take(plan.Length - FINAL_PAIR).All(step => WorkDocuments.Binding(item, step) is not null)
+            || !_comparisonStarts.Any(prefix => plan[^2].StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+        {
+            return plan;
+        }
+
+        // Preserve both instructions and every read index. No later formula can depend on this pair.
+        string combined = $"{plan[^2]} {plan[^1]}";
+        return combined.Length <= WorkItem.MAX_STEP_LENGTH
+            ? plan.RemoveAt(plan.Length - 1).SetItem(plan.Length - FINAL_PAIR, combined)
+            : plan;
     }
 
     private static WorkPlanStep ReadStep(JsonElement value, int number)
@@ -150,6 +168,8 @@ internal sealed record WorkPlanStep
     public string? Left { get; init; }
     public string? Right { get; init; }
 
+    private const int FINAL_PAIR = 2;
+    private const int MIN_COMPARISON_STEPS = 2 + FINAL_PAIR;
     private const int INPUT_FIELDS = 4;
     private const int RESEARCH_FIELDS = 3;
     private const int ANSWER_FIELDS = 2;
@@ -163,6 +183,7 @@ internal sealed record WorkPlanStep
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase, AllowDuplicateProperties = false, AllowTrailingCommas = true
     };
+    private static readonly string[] _comparisonStarts = ["Compare ", "Match ", "Сравни ", "Сопоставь "];
     private static readonly string[] _operations =
         [.. Enum.GetNames<ArithmeticOperation>().Select(name => name.ToLowerInvariant())];
     private static readonly string[] _operands =

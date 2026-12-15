@@ -427,6 +427,13 @@ The comparison ignores case and trims outer whitespace. It checks identity only.
 resolve aliases, parse quoted delimiters or decide whether a status meets the requested
 conditions. Free-form questions retain the existing citation checks.
 
+### Combining local comparisons
+
+For a new checked plan made entirely of bound local reads followed by a comparison and an answer,
+the host can combine the last two instructions. It preserves the read numbers, parallel markers
+and both instructions. It keeps separate steps for web or connector tasks, replans with committed
+results, and combined instructions longer than the step limit.
+
 ### Recovering literal rows
 
 If a fulfilled template contains a nonnumeric decision followed by two or more copied
@@ -435,6 +442,12 @@ match exactly one saved fact and each fact must come from a different document o
 The same source coverage and calculation checks still apply. The host rejects ambiguous
 matches, altered rows and repeated observations. A template with braces still goes through
 the placeholder parser. Inspect `RecoveredRows` on the final evidence to spot local recovery.
+
+A literal `Result: 137` followed by two exact input records can also be recovered when the
+immediately preceding local formula produced exactly `137`. The host checks both input IDs,
+requires two separate document observations and rebuilds the template with the three references.
+A changed number, added unit, ambiguous quote or unrelated row cannot trigger this shortcut.
+The normal checks on sources, quantities and formula inputs still run.
 
 ## Failure diagnostics
 
