@@ -1,7 +1,7 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
 using Microsoft.ML.Tokenizers;
+using SimpleAgent.Models.Tools;
 
 namespace SimpleAgent.OpenAI;
 
@@ -69,14 +69,14 @@ internal static class ResearchWindow
             return text;
         }
 
-        // Retain a heading, the best matching evidence line and a tail for totals and pagination hints.
-        var query = _terms.Matches(question).Select(match => match.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
         int part = (limit - Count(OMISSION) * SEPARATORS) / PARTS;
         int start = _tokenizer.Value.GetIndexByTokenCount(text, part, out _, out _);
         int end = _tokenizer.Value.GetIndexByTokenCountFromEnd(text, part, out _, out _);
-        string evidence = text[start..end].Split(NEWLINE, StringSplitOptions.RemoveEmptyEntries)
-            .MaxBy(line => _terms.Matches(line).Select(match => match.Value)
-                .Distinct(StringComparer.OrdinalIgnoreCase).Count(query.Contains)) ?? string.Empty;
+        string middle = text[start..end];
+        var match = new EvidenceQuery(question).Locate(middle);
+        int lead = _tokenizer.Value.GetIndexByTokenCountFromEnd(middle[..match.Start], part / LEAD_DIVISOR,
+            out _, out _);
+        string evidence = middle[lead..];
         int length = _tokenizer.Value.GetIndexByTokenCount(evidence, part, out _, out _);
         string excerpt = text[..start] + OMISSION + evidence[..length] + OMISSION + text[end..];
         int boundary = _tokenizer.Value.GetIndexByTokenCount(excerpt, limit, out _, out _);
@@ -110,9 +110,8 @@ internal static class ResearchWindow
     private const int FRAME = 8;
     private const int PARTS = 3;
     private const int SEPARATORS = PARTS - 1;
-    private const char NEWLINE = '\n';
+    private const int LEAD_DIVISOR = 4;
     private const string OMISSION = "\n[... excerpt ...]\n";
     private const string ENCODING = "o200k_base";
     private static readonly Lazy<Tokenizer> _tokenizer = new(() => TiktokenTokenizer.CreateForEncoding(ENCODING));
-    private static readonly Regex _terms = new(@"[\p{L}\p{N}]+", RegexOptions.NonBacktracking);
 }

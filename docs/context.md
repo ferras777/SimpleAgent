@@ -26,7 +26,7 @@ hidden conversation state and image costs can differ. The estimate is a planning
 - Responses sends new input and a continuation ID. The client can budget the outgoing payload only.
   It cannot remove messages already held by the provider.
 - A tool result over the configured text limit becomes an explicitly marked excerpt containing a prefix,
-  a line selected by overlap with terms in the question and a suffix. The original execution, call ID and
+  a passage matching terms in the question and a suffix. The original execution, call ID and
   checkpoint metadata are preserved. No additional inference runs. Exact text can be lost, including
   details inside long JSON values. Raise the limit for tasks requiring full records.
 - The optional MCP limit prioritizes retries, then literal name mentions, then matching words in names
@@ -36,6 +36,13 @@ hidden conversation state and image costs can differ. The estimate is a planning
 
 The trace reports estimates and the number of removed messages without logging the discarded text.
 Use the [evaluation suite](evaluation.md) to compare accuracy and provider-reported usage on the same tasks.
+
+## Review
+
+Research excerpts and [review handoffs](team-review.md) look for the largest number of distinct
+question terms within 256 characters. This works inside a single long line, including serialized
+tables. Matching ignores case. A passage can match the question and still contain outdated facts.
+The draft does not influence ranking. Both operations run locally without a model call.
 
 ## Planning
 
