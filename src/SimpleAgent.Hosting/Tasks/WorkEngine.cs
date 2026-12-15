@@ -133,7 +133,7 @@ internal sealed class WorkEngine : IWorkEngine
             RequireFileAccess(saved.Files.Length);
             var state = replan || saved.ReviewPlan || saved.Steps.IsEmpty
                 ? WorkState.Planning : WorkState.Running;
-            return saved with { State = state, ReviewPlan = replan || saved.ReviewPlan, Error = null };
+            return saved with { State = state, ReviewPlan = replan || saved.ReviewPlan, Error = null, Failure = null };
         });
         return await ExecuteAsync(item, item.ReviewPlan, progress, token);
     }
@@ -163,6 +163,7 @@ internal sealed class WorkEngine : IWorkEngine
         CancellationToken token)
     {
         var work = new WorkExecution(_store, item, progress);
+        string phase = WorkFailure.INPUT;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         try
         {
@@ -195,6 +196,7 @@ internal sealed class WorkEngine : IWorkEngine
             {
                 work.Library = new KnowledgeBase(files.TakeLast(item.KnowledgeCount));
             }
+            phase = WorkFailure.PLANNING;
             if (item.State == WorkState.Planning)
             {
                 using var planner = new PlanningChatClient(_provider, _model);
@@ -206,6 +208,7 @@ internal sealed class WorkEngine : IWorkEngine
                     Replans = item.Replans + (item.Steps.IsEmpty ? 0 : 1), PendingDraft = null, Buffered = []
                 }, boundary: true);
             }
+            phase = WorkFailure.STEP;
             while (work.Item.Active)
             {
                 deadline.Token.ThrowIfCancellationRequested();
@@ -254,15 +257,22 @@ internal sealed class WorkEngine : IWorkEngine
         {
             return work.Save(work.Item with { State = WorkState.Paused });
         }
-        catch (Exception) when (work.Item.Validate && (deadline.IsCancellationRequested
+        catch (Exception ex) when (work.Item.Validate && (deadline.IsCancellationRequested
             || !WorkValidation.HasBudget(work.Item)) && work.Item.State != WorkState.Cancelled)
         {
-            return work.Save(work.Item with { State = WorkState.NeedsReview, Error = "Budget exhausted" });
+            return work.Save(work.Item with
+            {
+                State = WorkState.NeedsReview, Error = "Budget exhausted",
+                Failure = WorkFailure.Describe(ex, work.Item, phase, item.Requests)
+            });
         }
         catch (Exception ex)
         {
             string error = deadline.IsCancellationRequested ? "Time limit reached" : ex.GetType().Name;
-            work.Save(work.Item with { State = WorkState.Failed, Error = error });
+            var failure = WorkFailure.Describe(ex, work.Item,
+                work.Item.State == WorkState.Planning && phase == WorkFailure.STEP ? WorkFailure.PLANNING : phase,
+                item.Requests);
+            work.Save(work.Item with { State = WorkState.Failed, Error = error, Failure = failure });
             throw;
         }
     }

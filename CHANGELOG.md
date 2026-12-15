@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.41.0** records [task failure diagnostics](docs/autonomous-tasks.md#failure-diagnostics) without copying task content.
+
 **v2.40.0** adds an [offline comparison of autonomous runs](docs/autonomous-pilot.md#compare-saved-rounds) and reports the v2.39.0 follow-up.
 
 **v2.39.0** replays the [three-mode pilot](docs/autonomous-pilot.md#regression-coverage) offline on every test run.

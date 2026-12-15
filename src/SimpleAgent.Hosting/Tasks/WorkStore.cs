@@ -81,7 +81,7 @@ internal sealed class WorkStore : IWorkStore
             }
             return item with
             {
-                Steps = steps, State = WorkState.Paused, ReviewPlan = false, Error = null, PendingDraft = null,
+                Steps = steps, State = WorkState.Paused, ReviewPlan = false, Error = null, Failure = null, PendingDraft = null,
                 Buffered = []
             };
         });
@@ -274,7 +274,7 @@ internal sealed class WorkStore : IWorkStore
         {
             Name = $"run-{Guid.NewGuid():N}", ScheduledBy = trigger.Name, Updated = now,
             Requests = 0, Tokens = 0, Tools = 0, Timeline = [], Elapsed = TimeSpan.Zero,
-            Repairs = 0, Replans = 0, Rejections = 0, ReviewPlan = false, Error = null
+            Repairs = 0, Replans = 0, Rejections = 0, ReviewPlan = false, Error = null, Failure = null
         };
         var next = trigger.Next(now);
         command.Parameters.Clear();

@@ -277,6 +277,14 @@ question explicitly marked as a missing lookup on a bound intermediate step. A r
 question, a request for a human decision or a question with no such marker pauses for input.
 This recovery never answers on the user's behalf. It is disabled for web and MCP tasks.
 
+## Failure diagnostics
+
+After an exception, `task stats NAME` exposes `failure` with phase, step, last request when
+available, error category and unresolved checkpoint count. A failed parallel lookup identifies
+its own branch. SealBot shows the phase and category. Retrying clears this diagnostic.
+The diagnostic omits filenames, checkpoint text, exception messages and document contents.
+The task database and private pilot reports still contain task content.
+
 ## Plan recovery
 
 The planner requests a strict JSON object. The host checks the full response, including the step

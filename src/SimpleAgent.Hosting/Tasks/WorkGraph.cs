@@ -41,8 +41,16 @@ internal static class WorkGraph
         {
             int share = remaining / count + (index < remaining % count ? 1 : 0);
             var child = new WorkExecution(work, start + index + 1, share);
-            var result = await WorkTelemetry.MeasureAsync("step", () => run(child, cancellation));
-            child.Buffer(new WorkDraft(result.Answer, result.Evidence, string.Empty));
+            try
+            {
+                var result = await WorkTelemetry.MeasureAsync("step", () => run(child, cancellation));
+                child.Buffer(new WorkDraft(result.Answer, result.Evidence, string.Empty));
+            }
+            catch (Exception error)
+            {
+                error.Data[typeof(WorkFailure)] = start + index + 1;
+                throw;
+            }
         }
 
         Func<string, CancellationToken, ValueTask<string>> collect = async (_, cancellation) =>
