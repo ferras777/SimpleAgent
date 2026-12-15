@@ -8,11 +8,11 @@ namespace SimpleAgent.Tools;
 /// <summary>Reads bounded English candidate lists and item-valued claims from the Wikidata Action API.</summary>
 internal sealed class WikidataReader : IEntityReader, IDisposable
 {
-    internal WikidataReader() : this(new SocketsHttpHandler
+    internal WikidataReader() : this(ReadResilience.Wrap(new SocketsHttpHandler
     {
         ConnectCallback = PublicHttps.ConnectAsync, AllowAutoRedirect = false, UseCookies = false, UseProxy = false,
         AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
-    }) { }
+    })) { }
 
     internal WikidataReader(HttpMessageHandler handler)
     {
