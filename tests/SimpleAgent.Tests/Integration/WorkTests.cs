@@ -446,6 +446,37 @@ public sealed class WorkTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Site\tName\tTier", "\tJune\t", "June", true)]
+    [InlineData("Name\tTier", "\tJune\tA", "June", false)]
+    [InlineData("Name | City", "June | Pine", "June", true)]
+    [InlineData("City | Supplier name", "Cedar | June", "June", true)]
+    [InlineData("City\tName\tTier", "Cedar\tJUNE\tA", "June", true)]
+    [InlineData("Имя участника | Город", "June | Pine", "June", true)]
+    [InlineData("City | Name", "Pine | June", "Pine", false)]
+    [InlineData("Name | City", "Junebug | Pine", "June", false)]
+    [InlineData("Name | City", "June | Pine | Extra", "June", false)]
+    [InlineData("Name | Manager name", "June | June", "June", false)]
+    [InlineData("Code | City", "June | Pine", "June", false)]
+    public void FollowsNamedColumnsAcrossLayouts(string header, string east, string name, bool valid)
+    {
+        const string west = "Pine | June | ready | Blue";
+        var sources = new Dictionary<string, WorkSource>
+        {
+            ["a"] = new("a", "read_file", "a.txt", "City | Name | State | Zone\n" + west, "", true),
+            ["b"] = new("b", "read_file", "b.txt", header + "\r\n" + east, "", true)
+        };
+        var evidence = new WorkEvidence { Claims = [new(west, west, "a"), new(east, east, "b")] };
+        var draft = new WorkDraft($"Result: {name}\n{west}\n{east}", evidence, "");
+        const string goal = "Which supplier is eligible? Give the name.";
+        string[] required = ["a.txt", "b.txt"];
+        Assert.Equal(valid, WorkEntities.Supported(goal, draft, required, sources));
+        Assert.False(WorkEntities.Supported(goal, draft with { Answer = draft.Answer + "\nJune | extra" },
+            required, sources));
+        var partial = evidence with { Claims = [new(west, "Pine | June", "a"), new(east, east, "b")] };
+        Assert.False(WorkEntities.Supported(goal, draft with { Evidence = partial }, required, sources));
+    }
+
+    [Theory]
     [InlineData("Heath", "Bud | booth | Heath", true)]
     [InlineData("heath", "Bud | booth | Heath", true)]
     [InlineData("Heath", "Bud | booth | Heathland", false)]

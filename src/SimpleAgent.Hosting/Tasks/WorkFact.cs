@@ -58,6 +58,7 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
         commentary, calculations and conclusions about other files. Return just the requested rows.
         When a numeric row has a measure label matching the question, preserve the entire row and its label.
         For a name that must meet conditions across files, keep every locally eligible candidate row.
+        Use the header to identify the requested field. Return data rows without the header.
         Put the decisive row first. Exclude alternatives, subtotals and unrelated rows unless requested.
         The host builds the step answer from the facts.
         If blocked, use {"answer":"reason","claims":[],"questions":["decision needed"],"conflicts":[],"assumptions":[]}.

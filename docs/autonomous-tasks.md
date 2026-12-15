@@ -373,12 +373,19 @@ checks the first answer line against the cited rows. For example, `Palm | availa
 fails, even if both quotations came from the correct files. One repair is possible within the
 existing budget. An unresolved mismatch goes to review.
 
-This check recognizes common English and Russian question and name words. It applies when at
-least two required files have three-column pipe-delimited records. Give the name alone or use
-a result or answer prefix. The name must occupy the same first or last field in every cited
-row, ignoring case. This checks identity only. It cannot resolve aliases or decide whether
-a status meets the requested conditions. Free-form questions and other layouts retain the
-existing citation checks.
+The check recognizes common English and Russian question and name words. Give the name alone
+or use a result or answer prefix. With at least two required files, the host handles two layouts.
+
+- For pipe or tab-separated records, put a header on the first line. Use a single `Name` or
+  `Supplier name` column, or a Russian label such as `Название компании`. The column may move
+  between files. Cite full data rows. Once a name header appears, every cited file needs one
+  unambiguous name column and each cited row must have the same width as its header.
+- Without those headers, three-field pipe records still require the same first or last field
+  across files.
+
+The comparison ignores case and trims outer whitespace. It checks identity only. It cannot
+resolve aliases, parse quoted delimiters or decide whether a status meets the requested
+conditions. Free-form questions retain the existing citation checks.
 
 ### Recovering literal rows
 

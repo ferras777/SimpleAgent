@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.64.0** matches [named columns](docs/autonomous-tasks.md#matching-names-across-files) across different document layouts.
+
 **v2.63.0** resolves [saved calculator citations](docs/autonomous-tasks.md#calculation-citations) by exact fact or unique result.
 
 **v2.62.0** reports the [paired comparison](docs/autonomous-pilot.md#paired-follow-up-on-v2610) of v2.58.0 and v2.61.0.
