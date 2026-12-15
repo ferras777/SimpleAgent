@@ -74,6 +74,10 @@ public sealed class ReviewAgentTests
         Assert.Equal("43", result.ResearchAnswer);
         Assert.Equal("revised", result.ResearchResponse.Value);
         Assert.Equal(reviews, result.Reviews.Length);
+        if (verdict == "unsupported")
+        {
+            Assert.Equal(ReviewRejection.MissingEvidence, result.Reviews[^1].Rejection);
+        }
         Assert.Equal(reviews, handler.Requests.Count);
         Assert.Equal(5, result.Turns);
         Assert.Equal(23, result.Tokens);

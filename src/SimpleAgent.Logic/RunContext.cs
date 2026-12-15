@@ -48,13 +48,17 @@ internal sealed class RunContext : IAsyncDisposable
             && review.Review is { Verdict: ReviewVerdict.Approve, Evidence.IsEmpty: true })
         {
             // A changed worker draft needs the same quoted support as a direct correction.
-            var invalid = new ReviewDecision(ReviewVerdict.Invalid, null, "Revised answer lacks a quote.", []);
+            var invalid = new ReviewDecision(ReviewVerdict.Invalid, null, "Revised answer lacks a quote.", [])
+            {
+                Rejection = ReviewRejection.MissingEvidence
+            };
             review = ModelTurn.FromReview(review.Id, originalAnswer, invalid, review.Tokens);
         }
         AgentTelemetry.RecordUsage(review.Tokens);
         _observer.ModelFinished(review);
         _budget.Record(review.Tokens);
         System.Diagnostics.Activity.Current?.SetTag("agent.review.verdict", review.Review?.Verdict.ToString());
+        System.Diagnostics.Activity.Current?.SetTag("agent.review.rejection", review.Review?.Rejection?.ToString());
         return review;
     }
 

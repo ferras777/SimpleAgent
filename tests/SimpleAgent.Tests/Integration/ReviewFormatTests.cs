@@ -46,6 +46,7 @@ public sealed class ReviewFormatTests
         var result = Parse(json);
         Assert.Equal(ReviewVerdict.Invalid, result.Verdict);
         Assert.Null(result.Correction);
+        Assert.NotNull(result.Rejection);
     }
 
     [Theory]
@@ -70,6 +71,39 @@ public sealed class ReviewFormatTests
             {"verdict":"correct","correction":"bad","reason":"Count","evidence":[{"id":1,"quote":"42"}]}
             """, new Dictionary<int, string> { [1] = "42" }, AgentTask.ForChat("Count", [], null));
         Assert.Equal(ReviewVerdict.Invalid, decision.Verdict);
+        Assert.Equal(ReviewRejection.InvalidWidget, decision.Rejection);
+    }
+
+    [Theory]
+    [InlineData("bad json", ReviewRejection.MalformedPayload)]
+    [InlineData("""{"verdict":"approve","reason":"","correction":null,"evidence":[]}""",
+        ReviewRejection.InvalidPayload)]
+    [InlineData("""{"verdict":"approve","reason":"ok","correction":"","evidence":[]}""",
+        ReviewRejection.InvalidVerdict)]
+    [InlineData("""{"verdict":"correct","reason":"ok","correction":"4","evidence":[]}""",
+        ReviewRejection.MissingEvidence)]
+    public void SeparatesContractFailuresFromMissingEvidence(string json, ReviewRejection expected)
+    {
+        Assert.Equal(expected, Parse(json).Rejection);
+    }
+
+    [Theory]
+    [InlineData(2, "42", ReviewRejection.UnknownEvidence)]
+    [InlineData(1, " ", ReviewRejection.EmptyQuote)]
+    [InlineData(1, "41", ReviewRejection.QuoteMismatch)]
+    [InlineData(1, "42", null)]
+    public void IdentifiesTheFirstInvalidCitation(int id, string quote, ReviewRejection? expected)
+    {
+        var result = Parse($$"""
+            {"verdict":"approve","correction":null,"reason":"Private",
+             "evidence":[{"id":1,"quote":"Count"},{"id":{{id}},"quote":"{{quote}}"}]}
+            """);
+        Assert.Equal(expected, result.Rejection);
+        if (expected is not null)
+        {
+            Assert.Empty(result.Evidence);
+            Assert.DoesNotContain("Private", result.Reason);
+        }
     }
 
     private static ReviewDecision Parse(string json) =>

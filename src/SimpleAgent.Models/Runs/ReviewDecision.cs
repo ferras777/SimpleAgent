@@ -8,4 +8,8 @@ namespace SimpleAgent.Models.Runs;
 /// <param name="Reason">A concise statement of the issue or supporting fact.</param>
 /// <param name="Evidence">Passages verified against the handoff.</param>
 public sealed record ReviewDecision(ReviewVerdict Verdict, string? Correction, string Reason,
-    ImmutableArray<ReviewEvidence> Evidence);
+    ImmutableArray<ReviewEvidence> Evidence)
+{
+    /// <summary>Gets the local rejection category when validation discarded a response.</summary>
+    public ReviewRejection? Rejection { get; init; }
+}

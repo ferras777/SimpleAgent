@@ -84,3 +84,27 @@ quoted passages. The submission still contains just the task ID and final answer
 the published answer with the original draft. A false-to-true score change indicates a recovered answer.
 A true-to-false change indicates a regression. The local scorer processes the three predictions
 together without extra model calls. Only the published result counts toward the batch score.
+
+## Review rejections
+
+Starting with v2.17.1, `review.decisions[].rejection` records the first failed local check.
+The field is null for accepted decisions and absent in older reports. The same code is available
+as `agent.review.rejection` in diagnostics. Neither field includes response text or quotations.
+
+```json
+{"verdict":"Invalid","quotes":0,"rejection":"QuoteMismatch"}
+```
+
+| Code | What failed |
+| --- | --- |
+| `MalformedPayload` | The strict JSON reader rejected the response, for example because of a missing required field. |
+| `InvalidPayload` | The payload was null, the reason was blank or there were too many references. |
+| `EmptyQuote` | A citation or its passage was empty. |
+| `UnknownEvidence` | The cited ID was unavailable in the handoff. |
+| `QuoteMismatch` | The passage did not occur verbatim in that output. |
+| `MissingEvidence` | A replacement or an approved revision had no citation. |
+| `InvalidVerdict` | The verdict was unknown or incompatible with the correction. |
+| `InvalidWidget` | A desktop correction failed widget validation. |
+
+`quotes` counts retained passages. Rejected decisions retain zero passages, even if an earlier
+citation was valid. A provider failure before a complete decision has no rejection code.

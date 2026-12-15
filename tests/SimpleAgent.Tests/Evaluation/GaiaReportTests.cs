@@ -41,8 +41,45 @@ public sealed class GaiaReportTests
             Assert.Equal(draft, review.GetProperty("draft_answer").GetString());
             Assert.Equal(before, review.GetProperty("draft_correct").GetBoolean());
             Assert.Equal(before, review.GetProperty("worker_correct").GetBoolean());
-            Assert.Equal("Correct", review.GetProperty("decisions")[0].GetProperty("verdict").GetString());
+            var decision = review.GetProperty("decisions")[0];
+            Assert.Equal("Correct", decision.GetProperty("verdict").GetString());
+            Assert.Equal(JsonValueKind.Null, decision.GetProperty("rejection").ValueKind);
             Assert.Equal(after, json.RootElement.GetProperty("correct").GetBoolean());
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task RejectedReviewReportsOnlyTheLocalCategoryAsync()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var session = new Session(new ScriptedHandler(), observeEvaluation: true);
+            var path = Path.Combine(directory.FullName, "rejection.jsonl");
+            using (var report = new GaiaReport(new OutputFile(path, ".jsonl"), session.Observer))
+            {
+                var row = new DatasetRow("task", "Private question", null, "42");
+                report.BeginTask(row);
+                var rejection = new ReviewDecision(ReviewVerdict.Invalid, null, "Private reason", [])
+                    { Rejection = ReviewRejection.QuoteMismatch };
+                var run = new RunResult(new ModelTurn(new("worker"), [], "42", [], 2), [])
+                    .WithReview(ModelTurn.FromReview(new("review"), "42", rejection, 3));
+                await report.WriteResultAsync(row.Id, run.Answer, null, new ScoredAnswer(run.Answer, "42"),
+                    Score, default, row, run);
+            }
+            var text = await File.ReadAllTextAsync(path);
+            Assert.DoesNotContain("Private", text);
+            using var json = JsonDocument.Parse(text);
+            var review = json.RootElement.GetProperty("review");
+            Assert.False(review.GetProperty("changed").GetBoolean());
+            var decision = review.GetProperty("decisions")[0];
+            Assert.Equal("Invalid", decision.GetProperty("verdict").GetString());
+            Assert.Equal("QuoteMismatch", decision.GetProperty("rejection").GetString());
+            Assert.Equal(0, decision.GetProperty("quotes").GetInt32());
         }
         finally
         {
