@@ -367,6 +367,40 @@ public sealed class WorkTests : IDisposable
     }
 
     [Fact]
+    public void ReopensInterruptedScheduleWithoutReusingConsentOrShiftingUtcCadence()
+    {
+        var settings = Options.Create(new WorkOptions { Root = _root.FullName });
+        IWorkStore store = new WorkStore(settings);
+        var due = new DateTimeOffset(2027, 3, 27, 9, 0, 0, TimeSpan.FromHours(1));
+        store.Create(new WorkItem
+        {
+            Name = "daily", Goal = "Run", Model = "m", Provider = "local", Limits = settings.Value,
+            State = WorkState.Paused, Steps = ["Read"]
+        });
+        store.Schedule(new WorkSchedule("daily", due, "daily", 1));
+        var run = store.Take(due)!;
+        var pending = new WorkApproval(Guid.NewGuid(), "local/update", "{}");
+        using (store.Acquire(run.Name))
+        {
+            store.Change(run.Name, item => item with { State = WorkState.Running, Approval = pending });
+        }
+
+        IWorkStore reopened = new WorkStore(settings);
+        var interrupted = reopened.Get(run.Name);
+        Assert.Equal(WorkState.Paused, interrupted.State);
+        Assert.Null(interrupted.Approval);
+        Assert.Throws<InvalidOperationException>(() => reopened.Decide(run.Name, pending.Id, true));
+        var tomorrow = due.AddDays(1).ToOffset(TimeSpan.FromHours(2));
+        Assert.Equal(10, tomorrow.Hour);
+        Assert.Equal(tomorrow.UtcDateTime, Assert.Single(reopened.Schedules()).Due.UtcDateTime);
+        Assert.Null(reopened.Take(tomorrow.AddHours(-1)));
+        var next = reopened.Take(tomorrow)!;
+        Assert.NotEqual(run.Name, next.Name);
+        Assert.Null(next.Approval);
+        Assert.Null(reopened.Take(tomorrow));
+    }
+
+    [Fact]
     public async Task WorkerDispatchesAFrozenPlanIndependentlyOfChatAsync()
     {
         var handler = new ScriptedHandler(PLAN, Complete("one", Message("First")), Complete("two", Message("Done")));

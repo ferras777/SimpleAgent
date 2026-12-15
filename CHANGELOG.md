@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.34.0** adds a [bounded comparison of three execution modes](docs/autonomous-pilot.md),
+an offline budget check and a recovery test for scheduled tasks. The default agent stays unchanged.
+
 **v2.33.0** brings [Agent dashboard](docs/autonomous-tasks.md#agent-dashboard) to SealBot for schedules, approvals, resources and usage.
 
 **v2.32.0** adds a [persistent UTC queue and schedule worker](docs/autonomous-tasks.md#schedule-worker) with request budgets.
