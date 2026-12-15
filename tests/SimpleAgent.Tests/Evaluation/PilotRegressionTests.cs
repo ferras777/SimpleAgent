@@ -493,8 +493,11 @@ public sealed class PilotRegressionTests : IDisposable
     private static object Read(string id, string file, string? document = null, int pdfPage = 2) =>
         Path.GetExtension(file) switch
         {
-            ".pdf" => Call(id, "pdf_read_page", JsonSerializer.Serialize(new { page = pdfPage, offset = 0 })),
-            ".xlsx" => Call(id, "table_read", """{"sheet":"Ledger","range":"A1:E5"}"""),
+            ".pdf" => Call(id, "pdf_read_page", document is null
+                ? JsonSerializer.Serialize(new { page = pdfPage, offset = 0 })
+                : JsonSerializer.Serialize(new { document, page = pdfPage, offset = 0 })),
+            ".xlsx" => Call(id, "table_read", document is null ? """{"sheet":"Ledger","range":"A1:E5"}""" :
+                JsonSerializer.Serialize(new { document, sheet = "Ledger", range = "A1:E5" })),
             _ => Call(id, "read_file", document is null ? "{}" :
                 JsonSerializer.Serialize(new { document, expected_text = (string?)null }))
         };
@@ -525,7 +528,8 @@ public sealed class PilotRegressionTests : IDisposable
         {
             if (mode == "single")
             {
-                if (PilotCase.Holdout.Contains(sample) || PilotCase.Structured.Contains(sample))
+                if (PilotCase.Holdout.Contains(sample) || PilotCase.Structured.Contains(sample)
+                    || PilotCase.Mixed.Contains(sample))
                 {
                     return Complete("pair", Read("a", sample.WestName, "file1"), Read("b", sample.EastName, "file2"));
                 }

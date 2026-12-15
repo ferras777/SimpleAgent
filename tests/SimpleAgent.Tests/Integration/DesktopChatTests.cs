@@ -185,6 +185,55 @@ public sealed class DesktopChatTests
     }
 
     [Fact]
+    public async Task BatchesPdfReadsWithoutSelectingAnActiveFileAsync()
+    {
+        var west = Attachment.FromPdf("west.pdf", new PdfTextDocument(["Archived", "Current - signed\nWest"]));
+        var east = Attachment.FromPdf("east.pdf", new PdfTextDocument(["Current - signed\nEast"]));
+        var transport = new ScriptedHandler(
+            Complete("read", Call("a", "pdf_read_page", """{"document":"file2","page":1,"offset":0}"""),
+                Call("b", "pdf_read_page", """{"document":"file1","page":2,"offset":0}""")),
+            Complete("answer", Message("East\nWest")));
+        using var session = new Session(transport);
+        var task = AgentTask.ForChat("Give the exact row from east.pdf and the exact row from west.pdf.",
+            [west, east], null);
+        var run = await session.Runner.RunAsync(task, default);
+        Assert.Equal(["east.pdf", "west.pdf"], run.Executions.Select(e => e.DocumentName));
+        Assert.All(run.Executions, read => Assert.True(read.CurrentSignedPage));
+        var tools = transport.Requests[0].GetProperty("tools").EnumerateArray()
+            .Where(tool => tool.TryGetProperty("name", out _)).ToArray();
+        Assert.DoesNotContain("select_attachment", tools.Select(t => t.GetProperty("name").GetString()));
+        foreach (string name in new[] { "pdf_search", "pdf_read_page" })
+        {
+            var tool = tools.Single(t => t.GetProperty("name").GetString() == name);
+            Assert.Contains("file1 = west.pdf (2 pages, page 2 current", tool.GetProperty("description").GetString());
+            Assert.Contains("file2 = east.pdf", tool.GetProperty("description").GetString());
+            var schema = tool.GetProperty("parameters");
+            Assert.Contains("document", schema.GetProperty("required").EnumerateArray().Select(p => p.GetString()));
+            Assert.Equal(["file1", "file2"], schema.GetProperty("properties").GetProperty("document")
+                .GetProperty("enum").EnumerateArray().Select(p => p.GetString()));
+        }
+    }
+
+    [Fact]
+    public async Task PdfToolsRejectMissingActiveAndWrongKindHandlesAsync()
+    {
+        var pdf = Attachment.FromPdf("guide.pdf", new PdfTextDocument(["Details"]));
+        var transport = new ScriptedHandler(
+            Complete("search", Call("a", "pdf_search", """{"query":"Details"}"""),
+                Call("b", "pdf_search", """{"query":"Details","document":"local"}"""),
+                Call("c", "pdf_search", """{"query":"Details","document":"file1"}"""),
+                Call("d", "pdf_search", """{"query":"Details","document":"file2"}""")),
+            Complete("answer", Message("Done")));
+        using var session = new Session(transport);
+        var task = AgentTask.ForChat("Compare", [Attachment.FromUtf8("note.txt", "a"u8), pdf], null);
+        var run = await session.Runner.RunAsync(task, default);
+        Assert.Equal(4, run.Executions.Length);
+        Assert.All(run.Executions.Take(3), read => Assert.NotNull(read.Error));
+        Assert.Equal("guide.pdf", run.Executions[^1].DocumentName);
+        Assert.Contains("Matched 1", run.Executions[^1].Output);
+    }
+
+    [Fact]
     public async Task RepairsSupersededPdfRecordWithAnObservedCurrentPageAsync()
     {
         const string old = "W9 | Maya | approved | 780";
