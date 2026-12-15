@@ -304,7 +304,7 @@ internal sealed class WorkEngine : IWorkEngine
         "Only ask questions when progress requires a user decision. Never ask for secrets. " +
         "Provide a brief explanation in answer and the blocking question in questions. " +
         "Leave questions empty when you can proceed. " +
-        " Correct any rejected draft using fresh observations. " +
+        "Correct any rejected draft using fresh observations. " +
         "If requireEvidence is true, cite tool output and mark fulfilled true only when the step and, for the " +
         "final answer, all goal requirements have been met. " +
         "Include sources and uncertainties. Keep intermediate results concise. " +

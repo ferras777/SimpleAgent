@@ -10,7 +10,8 @@ in memory. Closing it clears the local chat. To continue the provider conversati
 SealBot, opt in to a [named session](running-tasks.md#named-sessions).
 
 Open the checklist in the title bar for [**Research tasks**](autonomous-tasks.md#sealbot).
-A saved task has its own files, progress, controls and Markdown export.
+Use the [research workspace](autonomous-tasks.md#research-workspace) to inspect sources, answer questions,
+review pending steps and export a completed report.
 
 Choose [**Library**](library.md) beside the research modes to save a set of documents,
 review a skill or use both together. The button shows the active library name.

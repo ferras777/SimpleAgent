@@ -398,27 +398,10 @@ public sealed class WorkTests : IDisposable
     }
 
     private IHost Build(ScriptedHandler handler, int requests = 24, bool priced = false) =>
-        Composition.Build(Command.Parse(["task", "start", "job", "Goal"]), new MemoryConfigurationSource
-        {
-            InitialData = new Dictionary<string, string?> { ["OPENAI_API_KEY"] = "fixture" }
-        }, services =>
-        {
-            services.AddSingleton<IModelConnection>(_ => new ModelConnection(handler));
-            services.AddSingleton<IOptions<WorkOptions>>(Options.Create(
-                new WorkOptions
-                {
-                    Root = _root.FullName, MaxRequests = requests, InputUsdPerMillion = priced ? 1 : null,
-                    OutputUsdPerMillion = priced ? 2 : null
-                }));
-        });
+        WorkFixture.Create(_root.FullName, handler, requests, priced);
 
     public void Dispose() => _root.Delete(true);
 
-    private const string PLAN = """
-        {"id":"plan","status":"completed","object":"response","model":"gpt-5.4-mini",
-         "usage":{"input_tokens":5,"output_tokens":2,"total_tokens":7},
-         "output":[{"type":"message","role":"assistant","id":"msg_a","status":"completed",
-         "content":[{"type":"output_text","text":"{\"steps\":[\"Compute\",\"Explain\"]}","annotations":[]}]}]}
-        """;
+    private const string PLAN = WorkFixture.PLAN;
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory();
 }

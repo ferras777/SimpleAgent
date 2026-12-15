@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.27.0** adds [offline task evaluation](docs/autonomous-tasks.md#offline-evaluation) to the CI report
+and checks single-number claims against quoted values.
+
 **v2.26.0** adds the [SealBot research workspace](docs/autonomous-tasks.md#research-workspace)
 with report links to recorded sources, assumptions and unresolved issues.
 

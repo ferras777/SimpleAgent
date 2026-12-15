@@ -46,6 +46,8 @@ before each attempt. A changed input stops execution. Use a fresh name for a new
 | `pause NAME` | From another terminal, ask the executor to stop after the current step. |
 | `resume NAME` | Continue the next unfinished step with the original provider and model. |
 | `edit NAME "step" ...` | Replace the entire pending portion of a paused or failed plan. Keep at least one pending step. |
+| `answer NAME "reply"` | [Answer a blocking question](#answer-a-question) offline. Resume separately. |
+| `evidence NAME` | Inspect [sources and claims](#step-evidence) in JSON. This output may contain private data. |
 | `stats NAME` | Print a JSON summary and per-request timeline without task content. |
 | `replan NAME` | Propose a revised set of pending steps based on the completed results. |
 | `retry NAME` | Retry a failed attempt with the remaining budget. |
@@ -145,7 +147,8 @@ This is opt-in. The saved setting persists across attempts. It works independent
 A local Microsoft Agent Framework workflow checks each structured response before committing it.
 It requires the worker to report completion, identify at least one claim in the answer, link every
 reported claim to an observation and include the calculator output as a distinct number when citing it.
-The final step of a file task must reference document evidence. Checks cover reported claims only.
+When a claim consists of a single number, that number must occur as a distinct token in the excerpt,
+the quote and the answer. The final step of a file task must reference document evidence. Checks cover reported claims only.
 The model still judges goal completion, and matched excerpts can be interpreted incorrectly.
 
 A missing or inconsistent result permits one fresh attempt on that step. A reported conflict can instead
@@ -191,3 +194,33 @@ Select **View S1.1** beside a claim to inspect the corresponding saved observati
 or URLs. Markdown export still writes just the completed answer. Screenshots use illustrative data.
 
 ![Source excerpts saved for a research task](sealbot-task-evidence.png)
+
+## Offline evaluation
+
+Run the deterministic task suite without credentials or network inference.
+
+```powershell
+dotnet test tests/SimpleAgent.Tests -c Release --filter FullyQualifiedName~AutonomousEvaluationTests
+Get-Content tests/SimpleAgent.Tests/bin/Release/net10.0/evaluation-results/autonomous.jsonl |
+    ForEach-Object { $_ | ConvertFrom-Json } |
+    Format-Table task_id, status, answer_correct, citation_coverage, repairs, replans, requests, tokens
+```
+
+| Case | Expected outcome |
+| --- | --- |
+| `sum` | Reuse the prior calculation in the final answer. |
+| `correct` | Reject 119 for 12 + 7, repair once, then return 19. |
+| `unsupported` | Reject a fabricated source and stop after an unsuccessful repair. |
+| `budget` | Stop for review without another request. |
+| `decision` | Wait for input and resume with the saved quantities. |
+| `conflict` | Replan after conflicting results and wait for explicit resume. |
+| `misread` | Reject 71 even though the excerpt correctly says 17. |
+| `document` | Read the file and reference the observed count of 17. |
+
+The [test scenarios](../tests/SimpleAgent.Tests/Evaluation/AutonomousEvaluationTests.cs) use
+scripted HTTP responses with real local tools, the harness, workflow, SQLite store and task budgets.
+The ordinary test job runs them and publishes `autonomous.jsonl` in the `agent-evaluation` artifact.
+The suite checks exact final answers, expected review stops, source coverage, error correction,
+replanning, clarification and request limits. Coverage measures linked claims among those explicitly
+reported in committed steps. It is undefined when no claims were committed. Each simulated request
+reports seven tokens. These results test orchestration and regression behavior, not live model quality.
