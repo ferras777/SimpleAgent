@@ -2,10 +2,54 @@
 
 [Evaluation guide](evaluation.md#autonomous-release-assessment) · [Cases and keys](../build/AutonomousPilot/Case.cs)
 
-**Keep the ordinary agent as the default. Defer v3.0.0.** On the second set of cases, the
-ordinary agent delivered three verified answers out of four. Checked sequential execution
-delivered two and checked parallel execution delivered one. Both checked modes stopped
-during planning on both arithmetic tasks.
+**Keep the ordinary agent as the default. Defer v3.0.0.** The ordinary agent delivered
+four verified answers. When the arithmetic cases also require calculator evidence, the
+ordinary and parallel modes each pass three of four cases. Sequential execution passes one.
+
+## Paired follow-up on v2.49.0
+
+On 15 December 2026 we repeated the [v2.45.0 cases](#fresh-cases-on-v2450) once, with the
+same input files, questions, mode order, `gpt-5.4-mini` model ID and ten-request allowance.
+The [offline comparison](#compare-saved-rounds) verified the input bytes and all 12 pairs.
+The first two score columns use the original answer and source checks. The third adds
+[calculator verification](#calculator-verification) for arithmetic on v2.49.0 only.
+
+| Mode | v2.45.0 | v2.49.0 | With tools | Requests | Reported tokens | Total time | Rejections | Repairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ordinary | 3/4 | 4/4 | 3/4 | 13 | 43,625 | 21.940 s | 0 | 0 |
+| Checked sequential | 2/4 | 1/4 | 1/4 | 20 | 55,194 | 28.518 s | 8 | 5 |
+| Checked parallel | 1/4 | 3/4 | 3/4 | 21 | 60,362 | 21.811 s | 3 | 2 |
+
+| Case | Ordinary | Checked sequential | Checked parallel |
+| --- | --- | --- | --- |
+| Eligible carrier | Pass (3) | Review (7) | Pass (6) |
+| Net invoice | Pass (4) | Invalid formula (2) | Invalid formula (2) |
+| Release shipment | Pass (3) | Pass (9) | Pass (6) |
+| Vouchers per team | Pass without calculator (3) | Invalid formula (2) | Pass (7) |
+
+Numbers in parentheses count requests. All 54 requests reported usage, totaling 159,181
+tokens. No attempt was rerun. Eight completed answers passed both the answer and source
+checks. Seven also met the tool requirement. Four unfinished attempts stay in the denominator.
+No attempt asked for user input or reached its request limit.
+
+- **Ordinary** gained the carrier case. It used the calculator for the invoice and returned
+  the correct voucher count without calling it.
+- **Sequential** lost the carrier case. Its final template copied both correct rows as
+  literal text without fact references. The validator withheld the draft after one repair.
+- **Parallel** gained shipment release and voucher allocation. The latter recovered from a
+  rejected plan and computed `315 ÷ 9 = 35` locally. Requests overlapped on all three
+  completed tasks. Parallel stopped early on the invoice, so the timings do not establish
+  a speed advantage.
+
+Both checked invoice attempts and sequential voucher allocation ended with `formula_syntax`
+at step three after one planning repair. The parallel invoice attempt first recorded
+`plan_json`. The codes locate the failed rule, but the reports omit rejected text and cannot
+identify a particular malformed field. Rejections now count both failed planning responses
+when a repair also fails. Earlier reports counted only the initial rejection in that case.
+
+The second set has now informed development. One observation per task and mode cannot
+separate model variability from the effect of code changes. Next, constrain operand references
+in the planning schema and test recovery from literal templates without relaxing source checks.
 
 ## Fresh cases on v2.45.0
 
@@ -53,9 +97,9 @@ between versions.
   `InvalidDataException` on request ten. The ordinary report has no structured failure
   code to confirm the final cause. Both checked modes returned the correct carrier and rows.
 
-Prioritize a precise planning rejection code and separate fields for calculations and file
-reads. Track calculator use independently of answer quality. Preserve the two-source check
-when deriving a decision from separate rows.
+Later releases introduced [typed steps](autonomous-tasks.md#typed-plans),
+[separate citations](autonomous-tasks.md#decisions-from-multiple-sources) and
+[calculator verification](#calculator-verification).
 
 ## Follow-up on v2.39.0
 

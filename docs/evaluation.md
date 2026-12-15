@@ -14,9 +14,9 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
-In the [v2.45.0 live round](autonomous-pilot.md#fresh-cases-on-v2450) the ordinary agent
-passed three of four new cases. Checked sequential execution passed two and parallel execution
-passed one. All four checked arithmetic attempts stopped during planning.
+The [paired follow-up on v2.49.0](autonomous-pilot.md#paired-follow-up-on-v2490) recorded
+four correct answers with sources for the ordinary agent, one for sequential and three for
+parallel execution. Requiring calculator evidence reduced the ordinary score to three.
 Keep checked execution opt-in and defer v3.0.0.
 
 The [offline task suite](autonomous-tasks.md#offline-evaluation)
@@ -35,9 +35,8 @@ A promotion decision needs complete, comparable runs. Check that the candidate p
 correct answers and improves correctness or latency without increased false acceptance. Also rehearse
 a stopped worker, a changed source, a lost approval and a time-zone change in a disposable profile.
 [Regression tests](autonomous-pilot.md#regression-coverage) exercise eight cases in all three modes.
-Two live rounds on the original fixtures and one on the [second set](autonomous-pilot.md#second-set-of-cases)
-are complete. Use the same cases for a paired comparison after fixing planning. An unattended
-OS restart rehearsal remains open.
+Both sets of four tasks now have two live rounds. Keep them for regression testing and
+reserve new inputs for a generalization check. An unattended OS restart rehearsal remains open.
 
 ## Compare two revisions
 
