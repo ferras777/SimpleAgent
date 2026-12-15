@@ -35,13 +35,70 @@ public sealed class WorkTests : IDisposable
         await host.StopAsync();
     }
 
+    [Fact]
+    public async Task ValidatedTaskRepairsOnceAndUsesPreviousEvidenceAsync()
+    {
+        var scripted = new ScriptedHandler(PLAN, Complete("bad", Message("unsupported")), Calculate(),
+            Finding("fixed", "calculator", "6"), Finding("final", "S1.1", "6"));
+        using var host = Build(scripted);
+        await host.StartAsync();
+        var result = await host.Services.GetRequiredService<IWorkEngine>()
+            .StartValidatedAsync("checked", "Compute", [], false, false, null, default);
+        Assert.Equal(WorkState.Completed, result.State);
+        Assert.Equal(1, result.Rejections);
+        Assert.Equal(1, result.Repairs);
+        Assert.Equal(5, result.Requests);
+        Assert.Equal(2, result.Results.Length);
+        Assert.Null(result.PendingDraft);
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData(3, 0)]
+    [InlineData(4, 1)]
+    public async Task BlocksWrongCalculationAndStopsWithinBudgetAsync(int requests, int repairs)
+    {
+        var scripted = new ScriptedHandler(PLAN, Calculate(), Finding("wrong", "calculator", "6", "Total 16"),
+            Complete("again", Message("No sources")));
+        using var host = Build(scripted, requests);
+        await host.StartAsync();
+        var item = await host.Services.GetRequiredService<IWorkEngine>()
+            .StartValidatedAsync("checked", "Compute", [], false, false, null, default);
+        Assert.Equal(WorkState.NeedsReview, item.State);
+        Assert.Equal(requests, item.Requests);
+        Assert.Equal(repairs, item.Repairs);
+        Assert.Empty(item.Results);
+        Assert.NotNull(item.PendingDraft);
+        Assert.Throws<InvalidOperationException>(() => item.Export(Path.Combine(_root.FullName, "draft.md")));
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public async Task ConflictReplansPendingStepsAndStopsForReviewAsync()
+    {
+        var conflict = Complete("conflict", Message("""
+            {"answer":"Two totals","claims":[],"questions":[],"conflicts":["A vs B"],"assumptions":[]}
+            """));
+        var scripted = new ScriptedHandler(PLAN, conflict, PLAN.Replace("Compute", "Compare"));
+        using var host = Build(scripted);
+        await host.StartAsync();
+        var item = await host.Services.GetRequiredService<IWorkEngine>()
+            .StartValidatedAsync("checked", "Compute", [], false, false, null, default);
+        Assert.Equal(WorkState.NeedsReview, item.State);
+        Assert.Equal("Compare", item.Steps[0]);
+        Assert.Contains("A vs B", scripted.Requests[^1].ToString());
+        Assert.Equal(1, item.Replans);
+        Assert.Empty(item.Results);
+        await host.StopAsync();
+    }
+
     private static string Calculate() => Complete("calc", Call("calc", SimpleAgent.Models.Tools.ToolNames.CALCULATOR,
         """{"operation":"multiply","left":2,"right":3}"""));
 
     private static string Finding(string id, string source, string quote, string answer = "Total 6") =>
         Complete(id, Message(JsonSerializer.Serialize(new
         {
-            answer, claims = new[] { new { claim = answer, source, quote } },
+            answer, fulfilled = true, claims = new[] { new { claim = answer, source, quote } },
             conflicts = Array.Empty<string>(), questions = Array.Empty<string>(), assumptions = Array.Empty<string>()
         })));
 

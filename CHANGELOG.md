@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.24.0** adds [optional task validation](docs/autonomous-tasks.md#checked-tasks), bounded repair
+and a review stop for conflicting or unsupported drafts.
+
 **v2.23.0** keeps [structured findings](docs/autonomous-tasks.md#step-evidence), observed tool excerpts,
 calculator equations and source links across task steps and restarts.
 

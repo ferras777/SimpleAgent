@@ -24,17 +24,19 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
             List<string> files = [];
             bool web = false;
             bool planOnly = false;
+            bool validate = false;
             for (int i = 0; i < values.Length - 1; i++)
             {
                 switch (values[i])
                 {
+                    case "--validate" when !validate: validate = true; break;
                     case "--web" when !web: web = true; break;
                     case "--plan-only" when !planOnly: planOnly = true; break;
                     case "--file" when i + 1 < values.Length - 1: files.Add(values[++i]); break;
                     default: throw new ArgumentException(USAGE);
                 }
             }
-            return new(action, name, [values[^1]]) { Files = [.. files], Web = web, PlanOnly = planOnly };
+            return new(action, name, [values[^1]]) { Files = [.. files], Web = web, PlanOnly = planOnly, Validate = validate };
         }
         return (action, values.Length) switch
         {
@@ -67,6 +69,8 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         }
         var item = Action switch
         {
+            "start" when Validate => await engine!.StartValidatedAsync(Name, Values.Single(), Files, Web,
+                PlanOnly, Observe, token),
             "start" => await engine!.StartAsync(Name, Values.Single(), Files, Web, PlanOnly, Observe, token),
             "resume" or "retry" => await engine!.ContinueAsync(Name, Action == "retry", Observe, token),
             "replan" => await engine!.ReplanAsync(Name, Observe, token),
@@ -91,6 +95,10 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         }
         Print(item);
         Console.WriteLine(RunTrace.Clean(item.Goal));
+        if (item.PendingDraft is { } draft)
+        {
+            Console.WriteLine(RunTrace.Clean($"Pending review · {draft.Reason}\n{draft.Answer}"));
+        }
         for (int index = 0; index < item.Steps.Length; index++)
         {
             Console.WriteLine(RunTrace.Clean($"{index + 1}. {item.Steps[index]}"));
@@ -105,6 +113,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
     internal static string Statistics(WorkItem item) => System.Text.Json.JsonSerializer.Serialize(new
     {
         state = item.State.ToString(),
+        validated_mode = item.Validate, rejections = item.Rejections, repairs = item.Repairs, replans = item.Replans,
         completed = item.Results.Length,
         steps = item.Steps.Length,
         requests = item.Requests,
@@ -130,6 +139,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
     internal bool Live => Action is "start" or "resume" or "retry" or "replan";
     private string[] Files { get; init; } = [];
     private bool Web { get; init; }
+    private bool Validate { get; init; }
     private bool PlanOnly { get; init; }
     private const string USAGE = "Use task start NAME [--web] [--file path] [--plan-only] GOAL or task list. See --help.";
 }

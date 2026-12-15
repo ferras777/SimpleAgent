@@ -32,7 +32,7 @@ public sealed record WorkEvidence
         });
         return (draft.Answer, evidence with
         {
-            Structured = true, Claims = [.. claims], Conflicts = [.. draft.Conflicts],
+            Structured = true, Fulfilled = draft.Fulfilled, Claims = [.. claims], Conflicts = [.. draft.Conflicts],
             Assumptions = [.. draft.Assumptions], Questions = [.. draft.Questions]
         });
     }
@@ -53,7 +53,7 @@ public sealed record WorkEvidence
             string origin = run.DocumentSource?.Url ?? (document && files.Length > 0
                 ? string.Join(", ", files) : tool);
             entries.Add(new(NextId(), tool, Clip(origin), Clip(run.Output),
-                Clip(run.Calculation?.Equation ?? run.TableSummary ?? run.Call.Arguments)));
+                Clip(run.Calculation?.Equation ?? run.TableSummary ?? run.Call.Arguments), document && files.Length > 0));
         }
         foreach (var source in result.Sources.Take(MAX_SOURCES - entries.Count))
         {
@@ -98,6 +98,8 @@ public sealed record WorkEvidence
     public int Step { get; init; }
     /// <summary>Gets whether the step supplied a complete structured envelope.</summary>
     public bool Structured { get; init; }
+    /// <summary>Gets the worker's explicit completion assessment.</summary>
+    public bool Fulfilled { get; init; }
     /// <summary>Gets observed source excerpts.</summary>
     public ImmutableArray<WorkSource> Sources { get; init; } = [];
     /// <summary>Gets assertions and their matched source identifiers.</summary>
@@ -111,7 +113,7 @@ public sealed record WorkEvidence
 
     internal const string FORMAT = """
         Respond with a single JSON object. Use Markdown inside answer. Copy every key, use [] for empty lists.
-        {"answer":"Total 6","claims":[{"claim":"Total 6","source":"calculator","quote":"6"}],
+        {"answer":"Total 6","fulfilled":true,"claims":[{"claim":"Total 6","source":"calculator","quote":"6"}],
         "conflicts":[],"assumptions":[],"questions":[]}
         Each factual claim must be a literal part of the answer and cite a unique exact excerpt from the first
         1024 characters of a successful tool output. Use its tool name or a prior source ID like S1.1.
