@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.AI.Evaluation;
 using SimpleAgent.Storage;
 using SimpleAgent.Terminal;
 
@@ -22,7 +24,7 @@ internal sealed class GaiaReport : IDisposable
 
     internal async Task WriteResultAsync(string id, string answer, string? failure,
         ScoredAnswer? pair, Func<ScoredAnswer[], CancellationToken, Task<bool[]>> score,
-        CancellationToken token)
+        CancellationToken token, string[]? expectedTools = null)
     {
         string status = failure is null ? "completed" : "failed";
         bool? correct = null;
@@ -44,17 +46,26 @@ internal sealed class GaiaReport : IDisposable
             }
         }
 
-        Write(id, answer, status, failure, correct);
+        IEvaluator evaluator = new GaiaEvaluator(correct, _observer.Calls, expectedTools);
+        var response = new ChatResponse(new ChatMessage(ChatRole.Assistant, answer));
+        var result = await evaluator.EvaluateAsync([], response, cancellationToken: token);
+        Write(id, answer, status, failure, correct, metrics: result.Metrics.ToDictionary(
+            pair => pair.Key, pair => pair.Value switch
+            {
+                BooleanMetric flag => (object?)flag.Value,
+                NumericMetric number => number.Value,
+                _ => throw new InvalidOperationException("Unsupported evaluation metric.")
+            }));
     }
 
     internal void Write(string id, string? answer, string status, string? error, bool? correct,
-        string? scoringError = null)
+        string? scoringError = null, Dictionary<string, object?>? metrics = null)
     {
         var calls = _observer.Calls;
         int errors = calls.Count(tool => tool.Status is "failed" or "incomplete");
         var entry = new { task_id = id, model_answer = answer, status, correct, error, scoring_error = scoringError,
             started_turns = _observer.StartedTurns, model_turns = _observer.CompletedTurns,
-            response_tokens = _observer.Tokens, tool_errors = errors, tools = calls };
+            response_tokens = _observer.Tokens, tool_errors = errors, tools = calls, metrics };
         _writer.WriteLine(JsonSerializer.Serialize(entry, _json));
         string verdict = correct switch { true => "correct", false => "incorrect", null => "unscored" };
         string usage = _observer.Tokens?.ToString("N0", CultureInfo.InvariantCulture)

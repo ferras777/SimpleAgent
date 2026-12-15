@@ -72,7 +72,7 @@ public sealed class ProjectBoundaryTests
         ["ResearchMcp"] = ["Microsoft.Extensions.Hosting", "ModelContextProtocol"],
         ["ResearchMcp.Http"] = ["ModelContextProtocol.AspNetCore"],
         ["SealBot"] = ["Markdig"],
-        ["SimpleAgent"] = ["Microsoft.Extensions.Hosting", "Spectre.Console"],
+        ["SimpleAgent"] = ["Microsoft.Extensions.Hosting", "Microsoft.Extensions.AI.Evaluation", "Spectre.Console"],
         ["SimpleAgent.Abstractions"] = [],
         ["SimpleAgent.Documents"] = ["SQLitePCLRaw.bundle_e_sqlite3", "DocumentFormat.OpenXml", "ExcelDataReader",
             "NAudio.Core", "NLayer", "PDFtoImage", "TesseractOCR", "Tesseract.Data.English", "PdfPig", "SkiaSharp",

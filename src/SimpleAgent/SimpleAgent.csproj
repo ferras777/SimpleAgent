@@ -10,6 +10,7 @@
     <ProjectReference Include="../SimpleAgent.Logic/SimpleAgent.Logic.csproj" />
     <ProjectReference Include="../SimpleAgent.OpenAI/SimpleAgent.OpenAI.csproj" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.AI.Evaluation" />
     <PackageReference Include="Spectre.Console" />
     <InternalsVisibleTo Include="SimpleAgent.Tests" />
     <None Update="Evaluation/gaia_bridge.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

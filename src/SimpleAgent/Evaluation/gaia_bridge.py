@@ -32,6 +32,8 @@ def read_rows(path):
     if path.suffix.lower() == ".parquet":
         import pyarrow.parquet as pq
         columns = ["task_id", "Question", "file_name", "Final answer"]
+        if "expected_tools" in pq.read_schema(path).names:
+            columns.append("expected_tools")
         return pq.read_table(path, columns=columns).to_pylist()
     if path.suffix.lower() != ".jsonl":
         raise ValueError("Choose a GAIA metadata.parquet or metadata.jsonl file.")
@@ -54,7 +56,7 @@ def main():
     elif action == "read":
         rows = read_rows(Path(sys.argv[2]))
         tasks = [dict(Id=r["task_id"], Question=r["Question"], File=r.get("file_name"),
-                      Expected=r.get("Final answer")) for r in rows]
+                      Expected=r.get("Final answer"), ExpectedTools=r.get("expected_tools")) for r in rows]
         if any(t["Expected"] not in (None, "", "?") for t in tasks):
             official_scorer()
         print(json.dumps(tasks))
