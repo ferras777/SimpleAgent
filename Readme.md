@@ -12,8 +12,8 @@ Attach files, ask a follow-up question and switch between **Answer**, **Activity
 | --- | --- |
 | [![SealBot charts monthly orders from January to July in dark mode.](docs/sealbot-csv-chart.png)](docs/sealbot-csv-chart.png) | [![SealBot shows a three-day forecast in light mode.](docs/sealbot-weather.png)](docs/sealbot-weather.png) |
 
-For text chat without an API key, [sign in with ChatGPT through Codex](docs/sealbot.md#chatgpt-text-chat)
-in SealBot or run `dotnet run --project src/SimpleAgent -- chatgpt`.
+To use the agent with your Codex allowance, [sign in with ChatGPT](docs/sealbot.md#chatgpt-via-codex)
+in SealBot or run `dotnet run --project src/SimpleAgent -- chatgpt "Count orders" --file examples/data-query/orders.csv`.
 
 ## Watch the agent work
 

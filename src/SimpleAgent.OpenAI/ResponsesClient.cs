@@ -50,7 +50,7 @@ public sealed class ResponsesClient : IModelClient
         _options = options.Value;
         _trace = trace;
         _provider = provider;
-        _history = _options.ChatEndpoint is null ? null : new LocalChatHistory();
+        _history = _options.LocalHistory ? new LocalChatHistory() : null;
     }
 
     /// <summary>Adds explicit profile recall to the first research request.</summary>

@@ -39,6 +39,7 @@ internal sealed partial class ConversationViewModel
             ApiMode = saved != "chatgpt" && (saved == "api" || Account is null);
             if (!_closing)
             {
+                _session.Subscription = ApiMode ? null : _provider;
                 Refresh();
                 ReloadCatalog();
             }
@@ -93,6 +94,7 @@ internal sealed partial class ConversationViewModel
         }
         Draft = draft;
         ApiMode = api;
+        _session.Subscription = api ? null : _provider;
         SavePreference(() =>
         {
             Directory.CreateDirectory(_folder);
@@ -122,7 +124,7 @@ internal sealed partial class ConversationViewModel
                     await _codex.LogoutAsync(token);
                     if (!ApiMode)
                     {
-                        ClearView();
+                        Reset();
                     }
                 }
                 SetAccount(_codex);
@@ -143,33 +145,28 @@ internal sealed partial class ConversationViewModel
         ConnectionHint = Account is null ? "Not signed in" : "Signed in";
     }
 
-    private async Task<string> SendSubscriptionAsync(string text, CancellationToken token)
+    private async Task PrepareSubscriptionAsync(CancellationToken token)
     {
-        try
+        if (Account is null)
         {
-            if (Account is null)
+            try
             {
                 await _codex.LoginAsync(token);
                 SetAccount(_codex);
                 ReloadCatalog();
             }
-            if (Model is null)
+            finally
             {
-                await _loading.WaitAsync(token);
+                _codex.Dispose();
             }
-            var answer = await _codex.SendAsync(text, token, Model?.Id, Effort);
-            SetAccount(_codex);
-            RefreshLimits();
-            return answer;
         }
-        catch
+        if (Model is null)
         {
-            _codex.Dispose();
-            Transcript.Message("SealBot", "The next message starts a new ChatGPT conversation.");
-            throw;
+            await _loading.WaitAsync(token);
         }
+        _provider.Model = Model?.Id;
+        _provider.Effort = Effort;
     }
-
     private void ReloadCatalog()
     {
         _metadata?.Cancel();
@@ -298,6 +295,7 @@ internal sealed partial class ConversationViewModel
     internal string? Effort { get; private set; }
     private const int CHECK_SECONDS = 10;
     private const int METADATA_SECONDS = 20;
+    private readonly CodexProvider _provider;
     private readonly CodexChat _codex;
     private readonly Func<CodexChat> _createChat;
     private bool _restoring;

@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace SimpleAgent.Hosting;
 
-/// <summary>Runs a text conversation through the local Codex App Server.</summary>
+/// <summary>Runs a model conversation through the local Codex App Server.</summary>
 internal sealed class CodexChat : IDisposable
 {
     internal CodexChat()
@@ -147,30 +147,43 @@ internal sealed class CodexChat : IDisposable
     }
 
     internal async Task<string> SendAsync(string text, CancellationToken token, string? model = null,
-        string? effort = null)
+        string? effort = null, string? instructions = null, object? schema = null,
+        IReadOnlyList<object>? media = null, bool web = false, bool persist = false, string? previous = null)
     {
         await LoginAsync(token);
         if (_thread is null)
         {
-            var start = await CallAsync("thread/start", new
+            var settings = new Dictionary<string, object?>
             {
-                ephemeral = true,
-                sandbox = "read-only",
-                approvalPolicy = "never",
-                baseInstructions = "Answer as a text chat assistant. Do not use tools or inspect local files.",
-                config = new Dictionary<string, object>
+                ["sandbox"] = "read-only",
+                ["approvalPolicy"] = "never",
+                ["baseInstructions"] = instructions ?? "Answer as a text chat assistant. Do not inspect local files.",
+                ["config"] = new Dictionary<string, object>
                 {
-                    ["web_search"] = "disabled",
+                    ["web_search"] = web ? "live" : "disabled",
                     ["features.shell_tool"] = false
                 }
-            }, token);
+            };
+            if (previous is null)
+            {
+                settings["ephemeral"] = !persist;
+            }
+            else
+            {
+                if (!persist || !Guid.TryParse(previous, out _))
+                {
+                    throw new InvalidDataException("Invalid Codex continuation.");
+                }
+                settings["threadId"] = previous;
+            }
+            var start = await CallAsync(previous is null ? "thread/start" : "thread/resume", settings, token);
             _thread = start.GetProperty("thread").GetProperty("id").GetString();
         }
 
         var request = new Dictionary<string, object?>
         {
             ["threadId"] = _thread,
-            ["input"] = new[] { new { type = "text", text } }
+            ["input"] = new object[] { new { type = "text", text } }.Concat(media ?? [])
         };
         if (model is not null)
         {
@@ -182,6 +195,12 @@ internal sealed class CodexChat : IDisposable
             request["effort"] = effort;
         }
 
+        if (schema is not null)
+        {
+            request["outputSchema"] = schema;
+        }
+        _resumed = previous is not null;
+        Tokens = null;
         await CallAsync("turn/start", request, token);
         return await ReadAnswerAsync(token);
     }
@@ -196,6 +215,17 @@ internal sealed class CodexChat : IDisposable
             if (message.GetProperty("method").GetString() == "item/completed")
             {
                 var item = data.GetProperty("item");
+                if (item.GetProperty("type").GetString() == "webSearch")
+                {
+                    Searches++;
+                    if (item.TryGetProperty("action", out var action) && action.ValueKind == JsonValueKind.Object
+                        && action.TryGetProperty("url", out var source)
+                        && Uri.TryCreate(source.GetString(), UriKind.Absolute, out var url)
+                        && url.Scheme is "http" or "https")
+                    {
+                        Sources.Add(url.AbsoluteUri);
+                    }
+                }
                 if (item.GetProperty("type").GetString() == "agentMessage")
                 {
                     answer = item.GetProperty("text").GetString();
@@ -231,11 +261,22 @@ internal sealed class CodexChat : IDisposable
         while (await _input!.ReadLineAsync().WaitAsync(token) is { } line)
         {
             var message = JsonSerializer.Deserialize<JsonElement>(line);
+            if (message.TryGetProperty("method", out var method) && method.GetString() == "thread/tokenUsage/updated"
+                && message.GetProperty("params").TryGetProperty("tokenUsage", out var usage)
+                && usage.ValueKind == JsonValueKind.Object)
+            {
+                long total = usage.GetProperty("total").GetProperty("totalTokens").GetInt64();
+                if (_resumed && usage.TryGetProperty("last", out var last))
+                {
+                    _priorTokens ??= total - last.GetProperty("totalTokens").GetInt64();
+                }
+                Tokens = total - (_priorTokens ?? 0);
+            }
             if (message.TryGetProperty("id", out var key))
             {
                 if (message.TryGetProperty("method", out _))
                 {
-                    throw new InvalidOperationException("Tool requests are unavailable in text chat.");
+                    throw new InvalidOperationException("Unexpected Codex tool request. Only SimpleAgent may dispatch tools.");
                 }
 
                 if (key.GetInt32() == id)
@@ -319,6 +360,10 @@ internal sealed class CodexChat : IDisposable
         }
     }
 
+    internal string? ThreadId => _thread;
+    internal int Searches { get; private set; }
+    internal HashSet<string> Sources { get; } = [];
+    internal long? Tokens { get; private set; }
     private const int FULL_PERCENT = 100;
     private readonly Action<Uri> _openBrowser = OpenBrowser;
     private TextReader? _input;
@@ -326,5 +371,7 @@ internal sealed class CodexChat : IDisposable
     private bool _initialized;
     private Process? _server;
     private string? _thread;
+    private bool _resumed;
+    private long? _priorTokens;
     private int _id;
 }

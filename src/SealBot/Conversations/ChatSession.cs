@@ -36,9 +36,11 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
         _connections = new ChatConnections(feedback, connect);
     }
 
-    public IMemoryWorkspace Memory => Host.Services.GetRequiredService<IMemoryWorkspace>();
+    public IMemoryWorkspace Memory => ApiHost.Services.GetRequiredService<IMemoryWorkspace>();
 
-    private IHost Host => _host ??= AgentHost.Desktop(this, this, Answers.AnswerView.ValidateReview);
+    public CodexProvider? Subscription { get; set; }
+
+    private IHost ApiHost => _host ??= AgentHost.Desktop(this, this, Answers.AnswerView.ValidateReview);
 
     public ChatLibrary? Library { get; set; }
 
@@ -53,8 +55,10 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     /// <inheritdoc/>
     public void ResetConversation()
     {
-        var host = Host;
-        host.Services.GetRequiredService<IConversationStore>().Reset();
+        if (Subscription is null)
+        {
+            ApiHost.Services.GetRequiredService<IConversationStore>().Reset();
+        }
         ClearContext();
     }
 
@@ -73,11 +77,18 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     public async Task<string> SendAsync(string text, string[] paths, CancellationToken token)
     {
         _usage = new RunUsage();
-        var host = Host;
-        if (!_started)
+        var host = Subscription is null ? ApiHost : _subscriptionHost ??=
+            AgentHost.Desktop(this, this, Answers.AnswerView.ValidateReview, Subscription);
+        if (!_startedHosts.Contains(host))
         {
             await host.StartAsync(token);
-            _started = true;
+            _startedHosts.Add(host);
+        }
+        if (Subscription is not null)
+        {
+            host.Services.GetRequiredService<IMemoryWorkspace>().SelectProfile(Memory.ActiveProfile);
+            Trace("ChatGPT", $"Model: {Subscription.Model ?? "Codex default"} · " +
+                $"Reasoning: {Subscription.Effort ?? "default"}");
         }
         var options = host.Services.GetRequiredService<IOptions<RunOptions>>().Value;
         Trace("Run configuration", $"Turn limit: {options.MaxTurns}\nConnected MCP servers: {Servers?.Count ?? 0}");
@@ -227,19 +238,16 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
         finally
         {
             ClearContext();
-            var host = _host;
-            _host = null;
-            using (host)
+            using var api = _host;
+            using var subscription = _subscriptionHost;
+            _host = _subscriptionHost = null;
+            foreach (var host in _startedHosts)
             {
-                if (_started && host is not null)
-                {
-                    _started = false;
-                    await host.StopAsync();
-                }
+                await host.StopAsync();
             }
+            _startedHosts.Clear();
         }
     }
-
     private const int MAX_PREVIEW_LENGTH = 600;
     private readonly IChatFeedback _feedback;
     private readonly ChatConnections _connections;
@@ -250,5 +258,6 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     private RunUsage _usage = new();
     private IReadOnlyList<Attachment> _files = [];
     private IHost? _host;
-    private bool _started;
+    private IHost? _subscriptionHost;
+    private readonly HashSet<IHost> _startedHosts = [];
 }

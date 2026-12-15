@@ -7,7 +7,7 @@ namespace SealBot.Tests;
 public sealed class SubscriptionTests
 {
     [Fact]
-    public async Task RecreatedConversationSendsSavedSelectionAndKeepsResearchSeparateAsync()
+    public async Task RecreatedConversationUsesSavedSelectionAndSharedResearchCommandsAsync()
     {
         var folder = Directory.CreateTempSubdirectory();
         try
@@ -18,10 +18,10 @@ public sealed class SubscriptionTests
             {
                 await first.RestoreProviderAsync();
                 Assert.False(first.ApiMode);
-                Assert.False(first.ManageLibrary.CanExecute(null));
-                Assert.False(first.ManageMemory.CanExecute(null));
-                Assert.False(first.Attach.CanExecute(null));
-                Assert.False(first.Connect.CanExecute(null));
+                Assert.True(first.ManageLibrary.CanExecute(null));
+                Assert.True(first.ManageMemory.CanExecute(null));
+                Assert.True(first.Attach.CanExecute(null));
+                Assert.True(first.Connect.CanExecute(null));
                 Assert.Equal("default", first.Model?.Id);
                 first.ChooseModel(first.Models.Last(), "high");
                 first.Draft = "Keep this draft";
@@ -38,10 +38,11 @@ public sealed class SubscriptionTests
             Assert.Equal("high", second.Effort);
             second.Draft = "Hello";
             await second.Send.ExecuteAsync();
-            Assert.Empty(session.Requests);
-            Assert.Contains("\"model\":\"other\",\"effort\":\"high\"", output.ToString());
+            Assert.Equal("Hello", Assert.Single(session.Requests).Text);
+            Assert.Equal("other", session.Subscription?.Model);
+            Assert.Equal("high", session.Subscription?.Effort);
             await second.NewChat.ExecuteAsync();
-            Assert.Equal(0, session.Resets);
+            Assert.Equal(1, session.Resets);
             Assert.False(second.Transcript.HasContent);
         }
         finally
@@ -62,17 +63,9 @@ public sealed class SubscriptionTests
             "supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"high"}]}]}}
             {"id":4,"result":{"rateLimits":{}}}
             """;
-        const string turn = """
-            {"id":3,"result":{"thread":{"id":"abc"}}}
-            {"id":4,"result":{}}
-            {"method":"item/completed","params":{"item":{"type":"agentMessage","text":"Hi"}}}
-            {"method":"turn/completed","params":{"turn":{"status":"completed"}}}
-            """;
-        bool first = true;
         return new ConversationViewModel(_ => session, new DesktopFixture(), new SynchronizationContext(), folder, () =>
         {
-            string body = first ? turn : catalog.Replace(",\r\n", ",").Replace(",\n", ",");
-            first = false;
+            string body = catalog.Replace(",\r\n", ",").Replace(",\n", ",");
             return new CodexChat(new StringReader(account + "\n" + body), output);
         });
     }

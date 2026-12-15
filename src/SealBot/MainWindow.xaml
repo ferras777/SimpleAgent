@@ -127,7 +127,7 @@
                                          ToolTip="Inspect timed requests, tool calls and results"/>
                         </StackPanel>
                     </Border>
-                    <Button Visibility="{Binding ApiMode, Converter={StaticResource Visible}}" Command="{Binding ManageMemory}" ToolTip="{Binding MemoryHint}" Padding="9,8"
+                    <Button Command="{Binding ManageMemory}" ToolTip="{Binding MemoryHint}" Padding="9,8"
                             AutomationProperties.Name="Manage memory" FontFamily="Segoe MDL2 Assets" Content="&#xE8F1;">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -140,7 +140,7 @@
                             </Style>
                         </Button.Style>
                     </Button>
-                    <Button Visibility="{Binding ApiMode, Converter={StaticResource Visible}}" Command="{Binding ToggleConnections}" AutomationProperties.Name="MCP connections" Padding="8,6"
+                    <Button Command="{Binding ToggleConnections}" AutomationProperties.Name="MCP connections" Padding="8,6"
                             ToolTip="MCP connections">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE968;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Muted}"
@@ -243,14 +243,14 @@
                                        Foreground="{DynamicResource Muted}" FontSize="16" IsHitTestVisible="False"/>
                         </Grid>
                         <DockPanel LastChildFill="False">
-                            <Button x:Name="Attach" Visibility="{Binding ApiMode, Converter={StaticResource Visible}}" Command="{Binding Attach}" Padding="8,8" AutomationProperties.Name="Attach files"
+                            <Button x:Name="Attach" Command="{Binding Attach}" Padding="8,8" AutomationProperties.Name="Attach files"
                                     Foreground="{DynamicResource Muted}" ToolTip="Attach files">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE723;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"/>
                                     <TextBlock Text="Attach" Margin="8,0,0,0"/>
                                 </StackPanel>
                             </Button>
-                            <Border Visibility="{Binding ApiMode, Converter={StaticResource Visible}}" DockPanel.Dock="Left" VerticalAlignment="Center" CornerRadius="9" Padding="2"
+                            <Border DockPanel.Dock="Left" VerticalAlignment="Center" CornerRadius="9" Padding="2"
                                     Margin="8,0" Background="{DynamicResource Hover}" IsEnabled="{Binding Idle}">
                                 <StackPanel Orientation="Horizontal">
                                     <RadioButton Content="Single" IsChecked="{Binding SingleMode}" GroupName="Research"
@@ -264,7 +264,7 @@
                                                  ToolTip="Experimental review. Follow-ups use the research draft."/>
                                 </StackPanel>
                             </Border>
-                            <Button Visibility="{Binding ApiMode, Converter={StaticResource Visible}}" Command="{Binding ManageLibrary}" Padding="7,8" MaxWidth="102"
+                            <Button Command="{Binding ManageLibrary}" Padding="7,8" MaxWidth="102"
                                     ToolTip="{Binding LibraryHint}" AutomationProperties.Name="Skills and knowledge">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -342,7 +342,7 @@
                     <DataTemplate>
                         <DockPanel>
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,19">
-                                <Button DockPanel.Dock="Right" Content="✕" Visibility="{Binding ApiMode, Converter={StaticResource Visible}}" Command="{Binding ToggleConnections}"
+                                <Button DockPanel.Dock="Right" Content="✕" Command="{Binding ToggleConnections}"
                                         AutomationProperties.Name="Close connections"/>
                                 <TextBlock Text="MCP connections" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </DockPanel>

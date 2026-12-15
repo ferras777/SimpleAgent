@@ -1,0 +1,185 @@
+using System.Text.Json;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using SimpleAgent.Abstractions;
+using SimpleAgent.Hosting;
+using SimpleAgent.Models.Documents;
+using SimpleAgent.Models.Runs;
+using SimpleAgent.OpenAI;
+using Xunit;
+
+namespace SimpleAgent.Tests;
+
+[Trait("Category", "Integration")]
+public sealed class CodexProviderTests : IResponseProgress, IResearchMemory
+{
+    IReadOnlyList<string> IResearchMemory.Recall(string question) => ["Remembered project Florence"];
+
+    void IResponseProgress.Detail(string name, string detail) { }
+
+    [Fact]
+    public async Task DesktopAgentExecutesExternalToolAndKeepsFollowUpHistoryAsync()
+    {
+        using var output = new StringWriter();
+        var decisions = new Queue<string>([
+            Decision("lookup", "{}", ""),
+            Decision("__final_answer__", "{}", "The result is remote."),
+            Decision("__final_answer__", "{}", "Still remote.")
+        ]);
+        var provider = new CodexProvider(() => Reply(decisions.Dequeue(), output)) { Model = "other", Effort = "high" };
+        using var host = AgentHost.Desktop(new Scenario(), this, null, provider);
+        await host.StartAsync();
+        try
+        {
+            var options = host.Services.GetRequiredService<IOptions<OpenAiOptions>>().Value;
+            Assert.Empty(options.ApiKey);
+            Assert.True(options.UseCodex);
+            Assert.Same(provider, host.Services.GetRequiredService<IChatClient>());
+            var runner = host.Services.GetRequiredService<IAgentRunner>();
+            var tools = new RecordingExternalTools("lookup");
+            var task = AgentTask.ForChat("Use lookup", [], null).WithExternalTools(tools.Definitions);
+            var first = await runner.RunAsync(task, default, tools);
+            Assert.Equal("The result is remote.", first.Answer);
+            Assert.Single(tools.Calls);
+            var next = AgentTask.ForChat("Repeat", [], first.ResearchResponse);
+            var followUp = await runner.RunAsync(next, default);
+            Assert.Equal("Still remote.", followUp.Answer);
+            var requests = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+                .Select(line => JsonSerializer.Deserialize<JsonElement>(line))
+                .Where(line => line.GetProperty("method").GetString() == "turn/start")
+                .Select(line => line.GetProperty("params")).ToArray();
+            Assert.Equal(3, requests.Length);
+            Assert.All(requests, request =>
+            {
+                Assert.Equal("other", request.GetProperty("model").GetString());
+                Assert.Equal("high", request.GetProperty("effort").GetString());
+            });
+            Assert.Contains("remote", requests[1].GetProperty("input")[0].GetProperty("text").GetString());
+            Assert.Contains("Use lookup", requests[2].GetProperty("input")[0].GetProperty("text").GetString());
+        }
+        finally
+        {
+            await host.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task UnadvertisedToolsCannotExecuteAsync()
+    {
+        using var output = new StringWriter();
+        var provider = new CodexProvider(() => Reply(Decision("unknown", "{}", ""), output));
+        using var host = AgentHost.Desktop(new Scenario(), this, null, provider);
+        var client = host.Services.GetRequiredService<IModelClient>();
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            client.SendAsync(new AgentTask("Hello", false, null), null, default));
+        Assert.Contains("\"web_search\":\"disabled\"", output.ToString());
+    }
+
+    [Fact]
+    public void ChatGptUsesExistingCliOptions()
+    {
+        var command = Command.Parse(["chatgpt", "Count", "--file", "x.csv", "--workflow", "--no-web"]);
+        Assert.True(command.Subscription);
+        Assert.True(command.Workflow);
+        Assert.Equal("x.csv", command.File);
+        Assert.False(command.Web);
+        Assert.False(Command.Parse(["ask", "Hello"]).Subscription);
+        Assert.True(Command.Parse(["chatgpt", "plan", "Trip"]).Plan);
+    }
+
+    [Fact]
+    public async Task DesktopAgentReadsAttachedTextAndIncludesSkillAsync()
+    {
+        using var output = new StringWriter();
+        var decisions = new Queue<string>([
+            Decision("read_file", "{}", ""),
+            Decision("__final_answer__", "{}", "The code is ABC321.")
+        ]);
+        var provider = new CodexProvider(() => Reply(decisions.Dequeue(), output));
+        using var host = AgentHost.Desktop(new Scenario(), this, null, provider);
+        var task = AgentTask.ForChat("Read the code from the attachment.",
+            [Attachment.FromUtf8("sample.txt", "Code ABC321"u8)], null).WithSkill("Include the code verbatim.");
+        var result = await host.Services.GetRequiredService<IAgentRunner>().RunAsync(task, default);
+        Assert.Equal("read_file", Assert.Single(result.Executions).Call.Name);
+        Assert.Contains("ABC321", result.Answer);
+        Assert.Contains("Code ABC321", output.ToString());
+        Assert.Contains("Include the code verbatim.", output.ToString());
+    }
+
+    [Fact]
+    public async Task SubscriptionEvaluationsEnforceTheirRequestBudgetAsync()
+    {
+        using var output = new StringWriter();
+        var provider = new CodexProvider(() => Reply("OK", output)) { RequestLimit = 1 };
+        ChatMessage[] messages = [new(ChatRole.User, "Hello")];
+        Assert.Equal("OK", (await provider.GetResponseAsync(messages)).Text);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.GetResponseAsync(messages));
+        Assert.Contains("budget exhausted", error.Message);
+    }
+
+    [Fact]
+    public async Task NamedThreadResumesWithNewInstructionsAsync()
+    {
+        using var output = new StringWriter();
+        var provider = new CodexProvider(() => Reply("OK", output));
+        string previous = Guid.NewGuid().ToString();
+        await provider.GetResponseAsync([new ChatMessage(ChatRole.User, "Hello")], new ChatOptions
+        {
+            ConversationId = previous,
+            Instructions = "Current guidance",
+            AdditionalProperties = new() { ["codex.persist"] = true }
+        });
+        Assert.Contains("thread/resume", output.ToString());
+        Assert.Contains(previous, output.ToString());
+        Assert.Contains("Current guidance", output.ToString());
+    }
+
+    [Fact]
+    public async Task MemoryAndKnowledgeReachTheSameCodexTurnAsync()
+    {
+        using var output = new StringWriter();
+        var provider = new CodexProvider(() => Reply(Decision("__final_answer__", "{}", "Ready"), output));
+        var client = new ResponsesClient(provider, Options.Create(new OpenAiOptions { UseCodex = true }),
+            this, TimeProvider.System, this);
+        var file = Attachment.FromUtf8("notes.txt", "Florence launch date: December"u8);
+        var task = AgentTask.ForChat("Florence launch date", [file], null)
+            .WithKnowledge(new KnowledgeBase([file]), default);
+        await client.SendAsync(task, null, default);
+        Assert.Contains("Remembered project Florence", output.ToString());
+        Assert.Contains("Florence launch date: December", output.ToString());
+    }
+
+    [Fact]
+    public async Task ImagesAndReviewSchemasReachCodexWithoutEnablingSearchAsync()
+    {
+        using var output = new StringWriter();
+        var provider = new CodexProvider(() => Reply("{}", output));
+        var schema = JsonSerializer.SerializeToElement(new { type = "object" });
+        var options = new ChatOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(schema, "review") };
+        var image = new DataContent(new byte[] { 1, 2, 3 }, "image/jpeg");
+        await provider.GetResponseAsync([new ChatMessage(ChatRole.User, [image])], options);
+        Assert.Contains("data:image/jpeg;base64,AQID", output.ToString());
+        Assert.Contains("\"outputSchema\":{\"type\":\"object\"}", output.ToString());
+        Assert.Contains("\"web_search\":\"disabled\"", output.ToString());
+    }
+
+    private static string Decision(string action, string arguments, string answer) =>
+        JsonSerializer.Serialize(new { action, arguments, answer });
+
+    private static CodexChat Reply(string response, TextWriter output)
+    {
+        const string start = """
+            {"id":1,"result":{}}
+            {"id":2,"result":{"account":{"type":"chatgpt","email":"a@example.org","planType":"plus"}}}
+            {"id":3,"result":{"thread":{"id":"abc"}}}
+            {"id":4,"result":{}}
+            """;
+        string item = JsonSerializer.Serialize(new
+        {
+            method = "item/completed", @params = new { item = new { type = "agentMessage", text = response } }
+        });
+        const string end = """{"method":"turn/completed","params":{"turn":{"status":"completed"}}}""";
+        return new CodexChat(new StringReader(start + "\n" + item + "\n" + end), output);
+    }
+}

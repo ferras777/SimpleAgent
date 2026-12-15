@@ -40,6 +40,10 @@ public static class AgentHost
     /// <param name="timeProvider">The clock used for local calendar dates in desktop prompts.</param>
     public static void Register(HostApplicationBuilder builder, bool demo, bool web, string? mcpPath,
         Func<HttpMessageHandler> transport, TimeProvider timeProvider)
+        => Register(builder, demo, web, mcpPath, transport, timeProvider, null);
+
+    internal static void Register(HostApplicationBuilder builder, bool demo, bool web, string? mcpPath,
+        Func<HttpMessageHandler> transport, TimeProvider timeProvider, CodexProvider? codex)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
         var section = builder.Configuration.GetSection(SECTION);
@@ -49,7 +53,7 @@ public static class AgentHost
             .Validate(o => o.IsValid, "Use 1â€“64 ASCII letters, digits, hyphens or underscores for the session.")
             .ValidateOnStart();
         // Resetting the desktop conversation before host startup must not resolve live credentials.
-        bool localHistory = !demo && !string.IsNullOrEmpty(section[nameof(OpenAiOptions.ChatEndpoint)]);
+        bool localHistory = codex is null && !demo && !string.IsNullOrEmpty(section[nameof(OpenAiOptions.ChatEndpoint)]);
         builder.Services.AddSingleton<IConversationStore>(sp =>
         {
             var sessions = sp.GetRequiredService<IOptions<SessionOptions>>();
@@ -57,24 +61,31 @@ public static class AgentHost
             {
                 throw new InvalidOperationException("Chat history is in memory. Omit the named research session.");
             }
-            return new ConversationStore(sessions);
+            return new ConversationStore(sessions, codex is not null);
         });
         builder.Services.AddTransient<IAgentSessionStore, PlanningSessionStore>();
         builder.Services.AddOptions<OpenAiOptions>()
             .Bind(section)
             .PostConfigure(o =>
             {
-                if (demo)
+                o.UseCodex = codex is not null;
+                if (demo || o.UseCodex)
                 {
                     o.ChatEndpoint = null;
                 }
-                o.ApiKey = demo ? "offline" : o.ChatEndpoint is null ? apiKey ?? string.Empty : string.Empty;
+                if (codex is not null)
+                {
+                    codex.Timeout = TimeSpan.FromSeconds(o.TimeoutSeconds);
+                }
+                o.ApiKey = demo ? "offline" : !o.UseCodex && o.ChatEndpoint is null ? apiKey ?? string.Empty : string.Empty;
             })
+            .PostConfigure<IOptions<SessionOptions>>((o, sessions) =>
+                o.PersistCodex = o.UseCodex && (sessions.Value.SessionName is not null || codex!.Checkpoint))
             .Validate(o => o.IsValidContext, "SimpleAgent__ResearchContextTokens must be at least 2048 " +
                 "and SimpleAgent__MaxToolResultTokens must be at least 128 when supplied.")
             .Validate(o => o.IsValidChatEndpoint, "SimpleAgent__ChatEndpoint requires an HTTPS base ending in / " +
                 "and SimpleAgent__ChatApiKey. Loopback also allows HTTP and an omitted key.")
-            .Validate(o => o.ChatEndpoint is not null || !string.IsNullOrWhiteSpace(o.ApiKey),
+            .Validate(o => o.UseCodex || o.ChatEndpoint is not null || !string.IsNullOrWhiteSpace(o.ApiKey),
                 "Set OPENAI_API_KEY to run a live task.")
             .Validate(o => !string.IsNullOrWhiteSpace(o.Model), "SimpleAgent__Model must contain a model ID.")
             .Validate(o => !string.IsNullOrWhiteSpace(o.TranscriptionModel),
@@ -113,7 +124,7 @@ public static class AgentHost
                     .AddOtlpExporter(exporter => exporter.Endpoint = endpoint));
         }
         builder.Services.AddSingleton<IModelConnection>(_ => new ModelConnection(transport()));
-        builder.Services.AddSingleton(sp => ResponsesClient.CreateProvider(
+        builder.Services.AddSingleton<Microsoft.Extensions.AI.IChatClient>(sp => codex ?? ResponsesClient.CreateProvider(
             sp.GetRequiredService<IModelConnection>().Http, sp.GetRequiredService<IOptions<OpenAiOptions>>(),
             sp.GetRequiredService<IResponseProgress>()));
         builder.Services.AddSingleton<IModelClient>(sp => new ResponsesClient(
@@ -130,7 +141,8 @@ public static class AgentHost
         builder.Services.AddSingleton<ILocalTools>(sp =>
         {
             var reader = web && !demo ? sp.GetRequiredService<IWebReader>() : null;
-            var transcription = new TranscriptionClient(sp.GetRequiredService<IModelConnection>().Http,
+            ITranscriptionClient transcription = codex is not null ? codex : new TranscriptionClient(
+                sp.GetRequiredService<IModelConnection>().Http,
                 sp.GetRequiredService<IOptions<OpenAiOptions>>(), sp.GetRequiredService<IResponseProgress>());
             return new LocalTools(transcription, sp.GetService<IReportWriter>(), reader, reader,
                 sp.GetRequiredService<IOcrReader>(), sp.GetRequiredService<IArchiveMemberReader>(),
@@ -197,8 +209,15 @@ public static class AgentHost
     public static IHost Desktop(IRunObserver observer, IResponseProgress progress,
         Func<string, string, bool>? validateWidgets)
     {
+        return Desktop(observer, progress, validateWidgets, null);
+    }
+
+    internal static IHost Desktop(IRunObserver observer, IResponseProgress progress,
+        Func<string, string, bool>? validateWidgets, CodexProvider? codex)
+    {
         var builder = CreateBuilder();
-        Register(builder, false, true, null, () => new HttpClientHandler { AllowAutoRedirect = false });
+        Register(builder, false, true, null, () => new HttpClientHandler { AllowAutoRedirect = false },
+            TimeProvider.System, codex);
         RegisterReview(builder.Services, validateWidgets);
         builder.Services.AddSingleton(observer);
         builder.Services.AddSingleton(progress);

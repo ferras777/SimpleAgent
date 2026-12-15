@@ -15,8 +15,8 @@ internal static class ResponsesRequestBuilder
         TimeProvider timeProvider, CancellationToken token, IReadOnlyList<string>? notes)
     {
         ArgumentNullException.ThrowIfNull(task);
-        bool local = options.ChatEndpoint is not null;
-        if (local && task.Attachment?.Audio is not null)
+        bool local = options.LocalHistory;
+        if (local && !options.UseCodex && task.Attachment?.Audio is not null)
         {
             throw new NotSupportedException("Audio transcription requires the Responses configuration.");
         }
@@ -25,7 +25,7 @@ internal static class ResponsesRequestBuilder
         bool linkedPage = continuation is null && task.OffersBuiltInTool(ToolNames.READ_WEB_PAGE)
             && MentionsWebPage(task.Question);
         bool readingDocument = continuation?.Outputs.Any(result => result.DocumentSource is not null) == true;
-        bool canSearchWeb = !local && task.OffersBuiltInTool(ToolNames.WEB)
+        bool canSearchWeb = (!local || options.UseCodex) && task.OffersBuiltInTool(ToolNames.WEB)
             && !(directDocument || linkedPage || readingDocument);
         var provider = new ResearchContextProvider(task, continuation, canSearchWeb, timeProvider, notes);
         var prompt = await provider.ResolveAsync(token);
@@ -47,6 +47,10 @@ internal static class ResponsesRequestBuilder
             AllowMultipleToolCalls = task.PreferSequentialOpens ? false : null,
             AdditionalProperties = local ? null : new() { [ResearchSettings.KEY] = settings }
         };
+        if (options.UseCodex && options.PersistCodex)
+        {
+            chat.AdditionalProperties = new() { ["codex.persist"] = true };
+        }
         if (!local && task.IsFinalTurn && task.AnswerOnly && options.Model == OpenAiOptions.DEFAULT_MODEL)
         {
             var format = JsonSerializer.SerializeToElement(EvaluationAnswerFormat.Text).GetProperty("format");
@@ -74,8 +78,10 @@ internal static class ResponsesRequestBuilder
             string choice = task.IsFinalTurn ? "none" : directDocument ? ToolNames.OPEN_DOCUMENT : "auto";
             int outputs = continuation?.Outputs.Length ?? 0;
             var endpoint = options.ChatEndpoint is { } uri ? new Uri(uri, "chat/completions") : ResponsesClient.Endpoint;
-            diagnostics.Trace("HTTP request", $"POST {endpoint}\nModel: {options.Model} · " +
-                $"timeout: {options.TimeoutSeconds}s · output limit: {MAX_OUTPUT_TOKENS} tokens\n" +
+            string target = options.UseCodex ? "Codex App Server" : $"POST {endpoint}\nModel: {options.Model}";
+            diagnostics.Trace(options.UseCodex ? "ChatGPT request" : "HTTP request", $"{target} · " +
+                $"timeout: {options.TimeoutSeconds}s" +
+                (options.UseCodex ? "\n" : $" · output limit: {MAX_OUTPUT_TOKENS} tokens\n") +
                 $"Previous response: {chat.ConversationId ?? "none"} · " +
                 $"tool results submitted: {outputs}\nTool choice: {choice}\nTools: {string.Join(", ", advertised)}");
         }
@@ -85,9 +91,9 @@ internal static class ResponsesRequestBuilder
         {
             messages.Add(new ChatMessage(ChatRole.Tool, continuation.Outputs.Select(result =>
                 (AIContent)new FunctionResultContent(result.Call.Id.Value,
-                    local && result.Image is not null ? IMAGE_FOLLOWS :
+                    (local || options.UseCodex) && result.Image is not null ? IMAGE_FOLLOWS :
                         ToolOutput(result, task.Question, options.ResultLimit, trace))).ToList()));
-            if (local)
+            if (local || options.UseCodex)
             {
                 foreach (var result in continuation.Outputs.Where(result => result.Image is not null))
                 {

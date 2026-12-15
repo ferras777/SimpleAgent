@@ -18,19 +18,20 @@ internal sealed partial class ConversationViewModel : INotifyPropertyChanged, IC
         _preferences = ModelPreferences.Load(_preferencesPath);
         _createChat = createChat ?? (() => new CodexChat());
         _codex = _createChat();
+        _provider = new CodexProvider(_createChat);
         _desktop = desktop;
         _context = context;
         _session = createSession(this);
         Send = new ChatCommand(_ => SubmitAsync(), () => !_restoring && !ReadOnly && !string.IsNullOrWhiteSpace(Draft));
         Stop = new ChatCommand(_ => Cancel(), () => Busy && !_state.Stopping && !_closing);
         NewChat = new ChatCommand(_ => Reset(), () => Idle);
-        ManageLibrary = new ChatCommand(_ => OpenLibrary(), () => Idle && ApiMode);
-        ManageMemory = new ChatCommand(_ => OpenMemory(), () => Idle && ApiMode);
-        Attach = new ChatCommand(_ => PickFiles(), () => Idle && ApiMode);
+        ManageLibrary = new ChatCommand(_ => OpenLibrary(), () => Idle);
+        ManageMemory = new ChatCommand(_ => OpenMemory(), () => Idle);
+        Attach = new ChatCommand(_ => PickFiles(), () => Idle);
         RemoveFile = new ChatCommand(Remove, () => Idle);
         UseExample = new ChatCommand(UsePrompt, () => ShowExamples);
-        Connect = new ChatCommand(_ => ConnectAsync(), () => Idle && ApiMode);
-        ToggleConnections = new ChatCommand(_ => ConnectionsOpen = !ConnectionsOpen, () => ApiMode && !_closing);
+        Connect = new ChatCommand(_ => ConnectAsync(), () => Idle);
+        ToggleConnections = new ChatCommand(_ => ConnectionsOpen = !ConnectionsOpen, () => !_closing);
         SwitchTheme = new ChatCommand(_ =>
         {
             _desktop.ToggleTheme();
@@ -163,14 +164,7 @@ internal sealed partial class ConversationViewModel : INotifyPropertyChanged, IC
     {
         try
         {
-            if (ApiMode)
-            {
-                _session.ResetConversation();
-            }
-            else
-            {
-                _codex.Dispose();
-            }
+            _session.ResetConversation();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
             or Microsoft.Extensions.Options.OptionsValidationException)
@@ -265,12 +259,18 @@ internal sealed partial class ConversationViewModel : INotifyPropertyChanged, IC
             {
                 ApiVerified = false;
             }
-            var answer = ApiMode
-                ? await Task.Run(() => _session.SendAsync(text, paths, token), token)
-                : await SendSubscriptionAsync(text, token);
+            else
+            {
+                await PrepareSubscriptionAsync(token);
+            }
+            var answer = await Task.Run(() => _session.SendAsync(text, paths, token), token);
             if (ApiMode)
             {
                 ApiVerified = true;
+            }
+            else
+            {
+                RefreshLimits();
             }
             Transcript.Message("SealBot", answer, MessageKind.Answer, text);
         });

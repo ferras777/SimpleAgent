@@ -11,7 +11,8 @@
 
 | Command or flag | Behavior |
 | --- | --- |
-| `chatgpt [question]` | [ChatGPT text chat](sealbot.md#chatgpt-text-chat) via Codex. Quote one question or omit it for an interactive session. Type `/exit` to quit. |
+| `chatgpt [question] [options]` | [Run the same agent via Codex](sealbot.md#chatgpt-via-codex) with the usual `ask` options. Omit the question for interactive chat. Type `/exit` to quit. |
+| `chatgpt plan`, `chatgpt eval gaia` | Use the same planning and evaluation arguments with a ChatGPT login. |
 | `demo` | Runs the fixed offline example through the same HTTP response parser, tool dispatcher and terminal renderer as a live task. |
 | `ask "question"` | Starts a fresh live session. OpenAI chooses among the tools advertised for this run. |
 | `plan "goal"` | Uses native planning tools and a compactable in-memory conversation. |
@@ -63,7 +64,7 @@ The model sees how many turns remain, including the current request, and can ans
 
 For `gpt-5.4-mini`, the agent requests low reasoning effort from the third turn or when a checkpoint is outstanding. It requests medium effort on those turns when tables from multiple files are available to `data_query`. Reasoning shares the existing output token limit and may increase cost and latency. Other model IDs retain their own defaults.
 
-Research turns allow up to 1,024 output tokens. See the [tool reference](tool-reference.md) for hosted search limits. The footer sums Responses API token usage. Audio transcription is billed separately. Hosted tool fees can apply separately. [Default model capabilities](https://developers.openai.com/api/docs/models/gpt-5.4-mini) · [OpenAI API pricing](https://developers.openai.com/api/docs/pricing)
+With the Responses API, research turns allow up to 1,024 output tokens. See the [tool reference](tool-reference.md) for hosted search limits. The footer sums Responses API token usage. Audio transcription is billed separately. Hosted tool fees can apply separately. [Default model capabilities](https://developers.openai.com/api/docs/models/gpt-5.4-mini) · [OpenAI API pricing](https://developers.openai.com/api/docs/pricing)
 
 | Exit code | Meaning |
 | --- | --- |

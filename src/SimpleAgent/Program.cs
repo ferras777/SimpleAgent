@@ -31,42 +31,6 @@ internal static class Program
 
         try
         {
-            if (args is ["chatgpt"] or ["chatgpt", _])
-            {
-                using var chat = new CodexChat();
-                using var cancel = new CancellationTokenSource();
-                ConsoleCancelEventHandler stop = (_, e) =>
-                {
-                    e.Cancel = true;
-                    cancel.Cancel();
-                };
-                Console.CancelKeyPress += stop;
-                try
-                {
-                    Console.Error.WriteLine("ChatGPT · " + await chat.LoginAsync(cancel.Token));
-                    if (args is [_, var question])
-                    {
-                        Console.WriteLine(await chat.SendAsync(question, cancel.Token));
-                        return 0;
-                    }
-
-                    Console.Error.WriteLine("Enter a message or /exit.");
-                    while (await Console.In.ReadLineAsync(cancel.Token) is { } line && line != "/exit")
-                    {
-                        if (!string.IsNullOrWhiteSpace(line))
-                        {
-                            Console.WriteLine(await chat.SendAsync(line, cancel.Token));
-                        }
-                    }
-
-                    return 0;
-                }
-                finally
-                {
-                    Console.CancelKeyPress -= stop;
-                }
-            }
-
             Command command = Command.Parse(args);
             using IHost host = buildHost(command);
             try
@@ -126,7 +90,21 @@ internal static class Program
                         var token = lifetime.ApplicationStopping;
                         await using var tools = command.McpConfigPath is null ? null
                             : await AgentHost.ConnectAsync(host.Services, token);
-                        await session.RunAsync(command, token, tools);
+                        if (command.Interactive)
+                        {
+                            Console.Error.WriteLine("ChatGPT · Enter a message or /exit.");
+                            while (await Console.In.ReadLineAsync(token) is { } line && line != "/exit")
+                            {
+                                if (!string.IsNullOrWhiteSpace(line))
+                                {
+                                    await session.RunAsync(command with { Question = line }, token, tools);
+                                }
+                            }
+                        }
+                        else
+                        {
+                            await session.RunAsync(command, token, tools);
+                        }
                     }
                 }
             }
@@ -181,7 +159,9 @@ internal static class Program
           memory PROFILE list|search "query"      Inspect local notes
           memory PROFILE edit ID "text"           Replace the text of one saved note
           memory PROFILE forget ID                Delete one local note
-          chatgpt [question]                      Text chat with ChatGPT sign-in via Codex
+          chatgpt [question] [ask options]        Run the agent via ChatGPT sign-in with Codex
+          chatgpt plan [options] "goal"            Plan via ChatGPT
+          chatgpt eval gaia [options]             Evaluate via ChatGPT
           demo [--plain] [--record run.jsonl]       Replay a research task offline
           plan [--session NAME | --skill DIR] "goal"  Draft a plan with history or a local skill
           compare before.jsonl after.jsonl          Compare two recordings offline

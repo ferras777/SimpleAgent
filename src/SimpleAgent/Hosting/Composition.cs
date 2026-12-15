@@ -49,6 +49,11 @@ internal static class Composition
             return builder.Build();
         }
 
+        var codex = command.Subscription ? new CodexProvider
+        {
+            Checkpoint = command.Checkpoint is not null,
+            RequestLimit = command.Evaluation?.MaxRequests
+        } : null;
         AgentHost.Register(builder, command.Demo, command.Web, command.McpConfigPath, () =>
         {
             HttpMessageHandler handler = command.Demo ? new ReplayHandler(!plain) :
@@ -59,7 +64,7 @@ internal static class Composition
             }
 
             return handler;
-        });
+        }, TimeProvider.System, codex);
         builder.Services.PostConfigure<RunOptions>(settings =>
         {
             settings.UseWorkflow = command.Workflow;
@@ -83,7 +88,7 @@ internal static class Composition
                 "Use 1–64 ASCII letters, digits, hyphens or underscores for checkpoints.")
                 .ValidateOnStart();
             builder.Services.AddOptions<OpenAiOptions>().Validate(o => o.ChatEndpoint is null,
-                "Checkpointed research requires the Responses provider.").ValidateOnStart();
+                "Checkpointed research requires Responses or Codex.").ValidateOnStart();
             builder.Services.AddSingleton<IRunJournal, FileRunJournal>();
         }
         if (command.Report is { } report)
