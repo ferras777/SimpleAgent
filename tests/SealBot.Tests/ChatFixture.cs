@@ -1,7 +1,11 @@
+using SimpleAgent.Models.Runs;
+
 namespace SealBot.Tests;
 
 internal sealed class ChatFixture : IChatSession
 {
+    public ResearchMode Mode { get; set; }
+
     internal ConversationViewModel CreateModel(DesktopFixture desktop) => new(feedback =>
     {
         Feedback = feedback;

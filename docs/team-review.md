@@ -1,6 +1,6 @@
 # Experimental specialist review
 
-The CLI keeps the single research agent as its default. Use `--team` to ask a second agent to check a draft.
+The CLI and [SealBot](sealbot.md) keep Single as the default. Use `--team` to ask a second agent to check a draft.
 Both agents use the same configured model. This sends an additional request to the provider, including a
 selection of evidence. A review is an independent session with the same model and can repeat its mistakes.
 
@@ -26,7 +26,7 @@ dotnet run --project src/SimpleAgent -- ask --team --no-web --file examples/data
    The result retains research receipts and sources. Turns and reported token counts include both agents.
    [Local diagnostics](developer-experience.md) show the review request under `agent.review`.
 
-Use `--team` with standalone `ask` or `eval gaia`. The CLI rejects combining it with `--workflow`, MCP,
+In the CLI, use `--team` with standalone `ask` or `eval gaia`. The CLI rejects combining it with `--workflow`, MCP,
 clarification, memory, named sessions, checkpoints or report export via `--out`. Evaluation metrics via
 `--report` and local trace recording via `ask --record` remain available.
 

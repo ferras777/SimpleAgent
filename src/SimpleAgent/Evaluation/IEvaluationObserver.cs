@@ -15,6 +15,7 @@ internal interface IEvaluationObserver : IRunObserver
     bool? SourcesMatch { get; }
     double? EvidenceCoverage { get; }
     int RepeatedCalls { get; }
+    ResearchMode? SelectedMode { get; }
     int StartedTurns { get; }
     int CompletedTurns { get; }
     long? Tokens { get; }

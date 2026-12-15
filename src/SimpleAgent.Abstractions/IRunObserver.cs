@@ -7,6 +7,11 @@ namespace SimpleAgent.Abstractions;
 /// <summary>Observes the model and local tool lifecycle of a single run.</summary>
 public interface IRunObserver
 {
+    /// <summary>Reports the selected execution path and its local decision reason.</summary>
+    /// <param name="mode">The resolved strategy.</param>
+    /// <param name="reason">A short description without query text.</param>
+    void RouteSelected(ResearchMode mode, string reason) { }
+
     /// <summary>Reports a model request about to start.</summary>
     /// <param name="turn">The one-based model turn.</param>
     void ModelStarted(int turn);

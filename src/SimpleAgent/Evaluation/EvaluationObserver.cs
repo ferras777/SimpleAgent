@@ -27,9 +27,17 @@ internal sealed class EvaluationObserver : IEvaluationObserver
         _index = 0;
         _matched = true;
         SourcesMatch = _sources is null ? null : false;
+        SelectedMode = ResearchMode.Single;
         StartedTurns = 0;
         _usage = new RunUsage();
         _calls.Clear();
+    }
+
+    /// <inheritdoc/>
+    public void RouteSelected(ResearchMode mode, string reason)
+    {
+        SelectedMode = mode;
+        _timeline.RouteSelected(mode, reason);
     }
 
     /// <inheritdoc/>
@@ -104,6 +112,7 @@ internal sealed class EvaluationObserver : IEvaluationObserver
     public bool? SourcesMatch { get; private set; }
     public double? EvidenceCoverage => _required == 0 ? null : (_required - _missing!.Count) / (double)_required;
     public int RepeatedCalls { get; private set; }
+    public ResearchMode? SelectedMode { get; private set; }
     public int StartedTurns { get; private set; }
     public int CompletedTurns => _usage.Turns;
     public long? Tokens => StartedTurns == CompletedTurns ? _usage.Tokens : null;

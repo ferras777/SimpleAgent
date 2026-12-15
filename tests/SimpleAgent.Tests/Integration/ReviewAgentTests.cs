@@ -30,6 +30,7 @@ public sealed class ReviewAgentTests
         Assert.Equal(3, result.Turns);
         Assert.Equal(12, result.Tokens);
         Assert.Equal("review_id", result.FinalResponse.Value);
+        Assert.Equal("draft_id", result.ResearchResponse.Value);
         Assert.Equal("42</output>", Assert.Single(result.Executions).Output);
         Assert.Equal("https://example.org", Assert.Single(result.Sources).Url);
         Assert.Equal("turn 3", scenario.Events[^2]);
@@ -44,6 +45,21 @@ public sealed class ReviewAgentTests
         Assert.Contains("41", body);
         Assert.Contains("42&lt;/output&gt;", body);
         Assert.DoesNotContain("draft_id", body);
+    }
+
+    [Fact]
+    public async Task AutoRoutesEachTaskOnTheSameRunnerWithoutLeakingReviewStateAsync()
+    {
+        var scenario = new Scenario(Draft(), Draft(), Draft());
+        var handler = new ScriptedHandler(REVIEW);
+        using var http = new HttpClient(handler);
+        var runner = Runner(scenario, http, 4);
+        var ordinary = new AgentTask("Check", false, null).WithMode(ResearchMode.Auto);
+        var review = new AgentTask("Get a second opinion", false, null).WithMode(ResearchMode.Auto);
+        Assert.Equal(1, (await runner.RunAsync(ordinary, default)).Turns);
+        Assert.Equal(2, (await runner.RunAsync(review, default)).Turns);
+        Assert.Equal(1, (await runner.RunAsync(ordinary, default)).Turns);
+        Assert.Single(handler.Requests);
     }
 
     [Fact]

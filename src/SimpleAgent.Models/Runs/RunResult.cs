@@ -50,6 +50,7 @@ public sealed class RunResult
         sources.UnionWith(final.Sources);
         Answer = final.Answer;
         FinalResponse = final.Id;
+        ResearchResponse = final.Id;
         Turns = usage.Turns;
         Executions = executions.ToImmutable();
         Sources = [.. sources];
@@ -60,6 +61,7 @@ public sealed class RunResult
     {
         Answer = review.Answer;
         FinalResponse = review.Id;
+        ResearchResponse = draft.ResearchResponse;
         Turns = draft.Turns + 1;
         Tokens = draft.Tokens + review.Tokens;
         Executions = draft.Executions;
@@ -81,7 +83,9 @@ public sealed class RunResult
 
     /// <summary>Gets the final visible answer.</summary>
     public string Answer { get; }
-    /// <summary>Gets the final response identifier for continuing a chat session.</summary>
+    /// <summary>Gets the worker response ID for follow-ups, independent of stateless review.</summary>
+    public ResponseId ResearchResponse { get; }
+    /// <summary>Gets the response identifier that supplied the displayed answer.</summary>
     public ResponseId FinalResponse { get; }
     /// <summary>Gets the number of completed requests.</summary>
     public int Turns { get; }

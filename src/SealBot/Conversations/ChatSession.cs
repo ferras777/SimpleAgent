@@ -36,6 +36,12 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
         _connections = new ChatConnections(feedback, connect);
     }
 
+    public ResearchMode Mode { get; set; }
+
+    /// <inheritdoc/>
+    public void RouteSelected(ResearchMode mode, string reason) =>
+        Detail("Research mode", $"{mode} · {reason}");
+
     public IReadOnlyDictionary<string, string[]>? Servers => _connections.Current?.ConnectedServers;
 
     /// <inheritdoc/>
@@ -86,10 +92,19 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
             task = task.WithExternalTools(connection.Definitions);
         }
 
-        var result = await host.Services.GetRequiredService<IAgentRunner>().RunAsync(task, token, connection, this);
+        if (Mode == ResearchMode.Team && connection is not null)
+        {
+            throw new InvalidOperationException("Disconnect MCP tools before using Team mode.");
+        }
+        var result = await host.Services.GetRequiredService<IAgentRunner>()
+            .RunAsync(task.WithMode(Mode), token, connection, this);
         token.ThrowIfCancellationRequested();
-        store.Save(result.FinalResponse);
-        _previous = result.FinalResponse;
+        if (result.ResearchResponse != result.FinalResponse)
+        {
+            Detail("Review", "Follow-ups continue from the research draft.");
+        }
+        store.Save(result.ResearchResponse);
+        _previous = result.ResearchResponse;
         _files = task.Files;
         foreach (var source in result.Sources)
         {

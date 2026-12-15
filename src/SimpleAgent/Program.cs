@@ -133,6 +133,7 @@ internal static class Program
         SimpleAgent  /  Run inspector
 
           eval gaia --dataset path [--output path]  Evaluate a local Parquet or JSONL split
+                    [--auto]                        Choose a mode per task using local rules
                     [--team]                        Experimental independent review
                     [--workflow]                    Require evidence before grading each answer
                     [--limit N] [--id ID]           Default 2 tasks; repeat --id to select tasks
@@ -148,6 +149,7 @@ internal static class Program
           replay recording.jsonl [--plain]          Play a recorded run offline
           ask "question" [--file path] [--no-web]   Run a research task
                          [--clarify]                Allow one question and per-call approvals on stdin
+                         [--auto]                   Choose a mode using local rules
                          [--team]                   Experimental independent review
                          [--workflow]               Verify evidence with one bounded repair pass
                          [--checkpoint NAME]        Start durable Responses research

@@ -49,6 +49,10 @@ internal sealed class ConsoleSession : ITaskSession
         {
             task = task.Resume(previous);
         }
+        if (command.Auto)
+        {
+            task = task.WithMode(ResearchMode.Auto);
+        }
         _trace.Begin(command, task, _model);
         var result = clarification is null
             ? await _trace.WaitAsync(() => _runner.RunAsync(task, token, externalTools))

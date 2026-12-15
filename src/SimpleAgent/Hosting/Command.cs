@@ -23,6 +23,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
     internal string? Checkpoint { get; init; }
     internal bool Resume { get; init; }
     internal int? PauseAfter { get; init; }
+    internal bool Auto { get; init; }
     internal bool Team { get; init; }
     internal bool Workflow { get; init; }
     internal bool Plan { get; init; }
@@ -69,7 +70,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
             var evaluation = GaiaOptions.Parse(arguments);
             return new Command(string.Empty, false, null, evaluation.Web, evaluation.Plain)
             {
-                Evaluation = evaluation, Team = evaluation.Team, Workflow = evaluation.Workflow
+                Evaluation = evaluation, Auto = evaluation.Auto, Team = evaluation.Team, Workflow = evaluation.Workflow
             };
         }
 
@@ -100,6 +101,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
         bool plain = false;
         bool workflow = false;
         bool team = false;
+        bool auto = false;
         bool clarify = false;
         string? checkpoint = null;
         bool resume = false;
@@ -120,6 +122,9 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
                     break;
                 case "--no-web" when !demo:
                     web = false;
+                    break;
+                case "--auto" when !demo:
+                    auto = true;
                     break;
                 case "--team" when !demo:
                     team = true;
@@ -186,6 +191,11 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
             throw new ArgumentException("Supply a question after 'ask'.");
         }
 
+        if (auto && (team || workflow || report is not null || checkpoint is not null || session is not null
+            || memory is not null || mcpConfigPath is not null || clarify))
+        {
+            throw new ArgumentException("Use --auto for standalone research without another mode or external state.");
+        }
         if (team && (workflow || report is not null || checkpoint is not null || session is not null
             || memory is not null || mcpConfigPath is not null || clarify))
         {
@@ -206,7 +216,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
         }
         return new(question, demo, file, web, plain)
         {
-            Team = team, Workflow = workflow, Resume = resume, Checkpoint = checkpoint, PauseAfter = pauseAfter,
+            Auto = auto, Team = team, Workflow = workflow, Resume = resume, Checkpoint = checkpoint, PauseAfter = pauseAfter,
             Report = report is null ? null : new OutputFile(report, ".md", resume), Recording = recording,
             McpConfigPath = mcpConfigPath, Clarify = clarify,
             MemoryProfile = memory, SessionName = session

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using SimpleAgent.Models.Runs;
 
 namespace SealBot;
 
@@ -225,6 +226,18 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
         }
     }
 
+    private void SelectMode(ResearchMode mode, bool selected)
+    {
+        if (selected && Idle && _session.Mode != mode)
+        {
+            _session.Mode = mode;
+            Notify(nameof(SingleMode));
+            Notify(nameof(AutoMode));
+            Notify(nameof(WorkflowMode));
+            Notify(nameof(TeamMode));
+        }
+    }
+
     private void Refresh()
     {
         Notify(null);
@@ -259,6 +272,26 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
     public ChatCommand Connect { get; }
     public ChatCommand ToggleConnections { get; }
     public ChatCommand SwitchTheme { get; }
+    public bool SingleMode
+    {
+        get => _session.Mode == ResearchMode.Single;
+        set => SelectMode(ResearchMode.Single, value);
+    }
+    public bool AutoMode
+    {
+        get => _session.Mode == ResearchMode.Auto;
+        set => SelectMode(ResearchMode.Auto, value);
+    }
+    public bool WorkflowMode
+    {
+        get => _session.Mode == ResearchMode.Workflow;
+        set => SelectMode(ResearchMode.Workflow, value);
+    }
+    public bool TeamMode
+    {
+        get => _session.Mode == ResearchMode.Team;
+        set => SelectMode(ResearchMode.Team, value);
+    }
     public bool Dark => _desktop.IsDark;
     public string ThemeAction => Dark ? "Switch to light theme" : "Switch to dark theme";
     public bool Busy => _state.Busy;

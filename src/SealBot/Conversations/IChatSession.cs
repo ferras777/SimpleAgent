@@ -1,8 +1,12 @@
+using SimpleAgent.Models.Runs;
+
 namespace SealBot;
 
 /// <summary>Provides the conversation and connection operations used by the desktop window.</summary>
 internal interface IChatSession : IAsyncDisposable
 {
+    ResearchMode Mode { get; set; }
+
     /// <summary>Starts a new conversation while retaining active tool connections.</summary>
     void ResetConversation();
 
