@@ -229,7 +229,7 @@ internal sealed class WorkEngine : IWorkEngine
                         return work.Save(current with
                         {
                             State = WorkState.NeedsReview,
-                            Error = "Check the selected fact against the measure named in the goal."
+                            Error = "Check the selected fact against the subject and measure named in the goal."
                         });
                     }
                     if (current.Tools < current.Limits.MaxTools)

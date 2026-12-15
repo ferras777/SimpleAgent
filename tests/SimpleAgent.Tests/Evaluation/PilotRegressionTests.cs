@@ -158,6 +158,43 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StopAsync();
     }
 
+    [Theory]
+    [InlineData("sequential")]
+    [InlineData("parallel")]
+    public async Task StopsBeforeSubtractingMayasPaymentFromIvosCreditAsync(string mode)
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == "refund");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var handler = new ScriptedHandler
+        {
+            Respond = request =>
+            {
+                if (request.TryGetProperty("previous_response_id", out var previous)
+                    && previous.GetString() == sample.WestName)
+                {
+                    const string rows = """{"facts":["W10 | Ivo | approved | 925","W12 | Maya | approved | 864"]}""";
+                    return Complete("row", Message(rows));
+                }
+                return Reply(sample, mode, request, facts: true);
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.Equal(WorkState.NeedsReview, job.State);
+        Assert.Contains("subject", job.Error);
+        Assert.Equal(2, job.Tools);
+        Assert.Equal(2, job.Results.Length);
+        Assert.Equal(5, handler.Requests.Count);
+        Assert.True(new WorkFormula(SimpleAgent.Models.Tools.ArithmeticOperation.Subtract,
+            "F1.2", "F2.1").MatchesMeasures(job));
+        Assert.True(new WorkFormula(SimpleAgent.Models.Tools.ArithmeticOperation.Subtract,
+            "F1.1", "F2.1").MatchesMeasures(job with { Goal = "Compare Ivo and Maya" }));
+        await host.StopAsync();
+    }
+
     [Fact]
     public async Task RejectsCorrectDecisionFromSupersededPagesAsync()
     {

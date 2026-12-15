@@ -427,6 +427,15 @@ The comparison ignores case and trims outer whitespace. It checks identity only.
 resolve aliases, parse quoted delimiters or decide whether a status meets the requested
 conditions. Free-form questions retain the existing citation checks.
 
+### Checking the subject before calculation
+
+For records shaped like `code | subject | measure | amount`, the host can stop a wrong-subject
+selection before calling the calculator. Suppose the goal names Maya, the payment row is for
+Maya and the selected credit is for Ivo. If the same read also contains Maya's credit for the
+same measure, the task pauses for review. Select the correct fact ID before resuming.
+The host leaves explicit cross-subject comparisons alone when both subjects appear in the goal.
+This narrow check does not resolve aliases, arbitrary column layouts or missing rows.
+
 ### Combining local comparisons
 
 For a new checked plan made entirely of bound local reads followed by a comparison and an answer,
