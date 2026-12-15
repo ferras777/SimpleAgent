@@ -2,9 +2,50 @@
 
 [Evaluation guide](evaluation.md#autonomous-release-assessment) · [Cases and keys](../build/AutonomousPilot/Case.cs)
 
-**Keep the ordinary agent as the default. Defer v3.0.0.** The ordinary agent delivered
-four verified answers. When the arithmetic cases also require calculator evidence, the
-ordinary and parallel modes each pass three of four cases. Sequential execution passes one.
+**Keep checked execution opt-in and defer v3.0.0.** Checked sequential execution passed all
+four cases this round. Checked parallel execution accepted a wrong invoice total even though
+the final answer quoted the right rows. The ordinary agent passed two cases.
+
+## Operand checks on v2.52.0
+
+On 15 December 2026 we repeated the [v2.49.0 round](#paired-follow-up-on-v2490) once with
+`gpt-5.4-mini`. The inputs, questions, mode order, scoring criteria and ten-request allowance
+per attempt stayed the same. We used 67 of 120 requests. All 12 attempts count, including
+two errors. No attempt was rerun.
+
+| Mode | Answer and sources, v2.49 → v2.52 | With tools, v2.49 → v2.52 | Requests | Reported tokens | Total time | Rejections | Repairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ordinary | 4/4 → 2/4 | 3/4 → 2/4 | 18 | Incomplete | 31.633 s | 0 | 0 |
+| Checked sequential | 1/4 → 4/4 | 1/4 → 4/4 | 27 | 85,798 | 38.539 s | 3 | 3 |
+| Checked parallel | 3/4 → 2/4 | 3/4 → 2/4 | 22 | 69,550 | 25.474 s | 4 | 3 |
+
+| Case | Ordinary | Checked sequential | Checked parallel |
+| --- | --- | --- | --- |
+| Eligible carrier | Duplicate west row (2) | Pass (7) | Pass (6) |
+| Net invoice | Pass (4) | Pass (6) | Wrong total (7) |
+| Release shipment | Pass (3) | Pass (7) | Pass (7) |
+| Vouchers per team | Error (9) | Pass (7) | Plan JSON error (2) |
+
+Numbers in parentheses count requests. Usage for 11 attempts totaled 185,633 tokens.
+The ordinary voucher attempt did not retain usage. Requests overlapped on carrier selection
+and shipment release in parallel mode. Different completion rates limit timing comparisons.
+
+- **Sequential** gained three cases and verified both calculations. Three initial plans
+  failed JSON parsing and succeeded on repair. No live attempt used literal row recovery.
+  [Offline tests](../tests/SimpleAgent.Tests/Evaluation/PilotRegressionTests.cs) replay
+  the literal carrier draft from v2.49.0 in both checked modes.
+- **Ordinary** read the west file twice and repeated its row on the carrier task. It also
+  encountered missing text markers on the voucher task and ended with `InvalidDataException`.
+  The trace shows a calculator call, but no final result survived to verify it.
+- **Parallel** lost voucher allocation after two invalid planning responses. On the invoice
+  task the planner chose sequential reads. The first west fact was four returned units.
+  The third was 27 delivered units. The host multiplied the first fact by the correct unit
+  price of 14. The answer quoted the delivered row and reported 56 instead of 378. The
+  internal validator accepted it. The independent result and tool checks both failed.
+
+The selected rows and calculation must agree even when two rows come from the same observation.
+These four cases have informed multiple changes. A single round cannot establish general
+accuracy or justify changing the default.
 
 ## Paired follow-up on v2.49.0
 
@@ -48,8 +89,7 @@ identify a particular malformed field. Rejections now count both failed planning
 when a repair also fails. Earlier reports counted only the initial rejection in that case.
 
 The second set has now informed development. One observation per task and mode cannot
-separate model variability from the effect of code changes. Next, constrain operand references
-in the planning schema and test recovery from literal templates without relaxing source checks.
+separate model variability from the effect of code changes. The [next round](#operand-checks-on-v2520) evaluates the resulting changes.
 
 ## Fresh cases on v2.45.0
 
@@ -241,7 +281,10 @@ observations, so a false value means the report lacks matching evidence.
 The offline comparison keeps the original `passed` measure for paired comparisons.
 `calculations_verified` counts arithmetic attempts with matching evidence.
 `passed_with_tools` additionally requires that evidence for an arithmetic pass.
-Both extra metrics are null for older reports without tool measurements.
+When both rounds recorded calculator use, `gains_with_tools` and `regressions_with_tools`
+list cases that changed under this stricter rule. Tool metrics are null where unavailable.
+From v2.52.0, `recovered_rows_cases` lists attempts that used local citation recovery.
+Older reports show null for this list. An empty list means no observed recovery.
 
 ## Compare saved rounds
 

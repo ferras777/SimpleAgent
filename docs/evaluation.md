@@ -14,9 +14,9 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
-The [paired follow-up on v2.49.0](autonomous-pilot.md#paired-follow-up-on-v2490) recorded
-four correct answers with sources for the ordinary agent, one for sequential and three for
-parallel execution. Requiring calculator evidence reduced the ordinary score to three.
+In the [v2.52.0 comparison](autonomous-pilot.md#operand-checks-on-v2520), sequential execution
+passed all four cases, including both calculations. The ordinary and parallel modes passed
+two each. The parallel invoice answer quoted a different row from the one used in the formula.
 Keep checked execution opt-in and defer v3.0.0.
 
 The [offline task suite](autonomous-tasks.md#offline-evaluation)
@@ -35,7 +35,7 @@ A promotion decision needs complete, comparable runs. Check that the candidate p
 correct answers and improves correctness or latency without increased false acceptance. Also rehearse
 a stopped worker, a changed source, a lost approval and a time-zone change in a disposable profile.
 [Regression tests](autonomous-pilot.md#regression-coverage) exercise eight cases in all three modes.
-Both sets of four tasks now have two live rounds. Keep them for regression testing and
+The original set has two live rounds and the second set has three. Keep them for regression testing and
 reserve new inputs for a generalization check. An unattended OS restart rehearsal remains open.
 
 ## Compare two revisions
