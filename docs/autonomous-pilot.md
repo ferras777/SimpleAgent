@@ -2,9 +2,67 @@
 
 [Evaluation guide](evaluation.md#autonomous-release-assessment) · [Cases and keys](../build/AutonomousPilot/Case.cs)
 
-**Single and checked parallel execution both passed all four cases.** Single used 12 requests
-and parallel used 26. Checked sequential execution passed three cases and sent one supplier
-decision for review. Keep Single as the default.
+**Single and checked sequential each passed two of four new cases. Checked parallel passed one.**
+Single and sequential both returned the wrong refund after reading an obsolete PDF page.
+Keep Single as the default. The [proposed v3.0.0 criteria](evaluation.md#proposed-v300-release-criteria)
+remain open.
+
+## Mixed documents on v2.73.0
+
+On 15 December 2026 we ran the [mixed suite](#mixed-document-fixtures) once with
+`gpt-5.4-mini`. Each mode received the same two local files per case. The order rotated.
+We kept all 12 attempts, with no reruns and at most ten requests per attempt. Usage was
+complete. The round used 92 of 120 requests and 212,273 reported tokens.
+
+| Mode | Completed | Answer and sources | With tools | Requests | Reported tokens | Total time | Rejections | Repairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Single | 4/4 | 2/4 | 2/4 | 22 | 92,397 | 44.059 s | 0 | 0 |
+| Checked sequential | 3/4 | 2/4 | 2/4 | 32 | 52,710 | 55.986 s | 0 | 0 |
+| Checked parallel | 1/4 | 1/4 | 1/4 | 38 | 67,166 | 50.051 s | 5 | 3 |
+
+| Case | Single | Checked sequential | Checked parallel |
+| --- | --- | --- | --- |
+| Night permit | Source mismatch (9) | NeedsReview (10) | NeedsReview (10) |
+| Medical dispatch | Pass (5) | Pass (8) | NeedsReview (9) |
+| Credit refund | Wrong result (5) | Wrong result (7) | NeedsReview (10) |
+| Weekend clinic | Pass (3) | Pass (7) | Pass (9) |
+
+The numbers in parentheses are requests. A strict pass requires a completed answer, both exact
+records from the right files and, on arithmetic tasks, the observed operation with the right
+inputs and result. The four tasks are new. Their scores cannot measure improvement over v2.68.0.
+
+- **Night permit.** Single answered correctly by coincidence. It cited the superseded pages in
+  both PDFs. The current west and east assignments are also different. Both checked plans
+  separated comparison from final formatting and exhausted ten requests before the last step.
+  Sequential had the right rows in an intermediate result. Neither produced a completed answer.
+- **Medical dispatch.** All three modes computed 74 + 63 = 137. Parallel returned a literal
+  template with no fact references. The validator could not bind the calculated result and
+  sent it for review after one repair.
+- **Credit refund.** Single and sequential subtracted 329 from the superseded 780, producing 451. The approved
+  credit on page two was 864, so the correct balance was 535. Parallel stopped on a malformed
+  extraction containing duplicate JSON objects and an archived value.
+- **Weekend clinic.** All three modes identified Lyra and cited both records. Parallel needed
+  one repair. Requests overlapped in only two of its four attempts, dispatch and refund.
+
+Single completed four answers, including two with the wrong sources. Sequential completed
+three, including one with the wrong source. Parallel sent three for review. Each mode had
+one verified calculation out of two, including the parallel dispatch that stopped for review.
+The timing column sums all attempts, including early stops. Median time per attempt was
+9.27 s for Single, 12.92 s for sequential and 12.65 s for parallel. Four attempts per mode
+with different completion rates cannot establish a speed advantage.
+
+### What to fix next
+
+Make the effective version of each record explicit. Preserve page and row boundaries through
+extraction, then check whether the cited version satisfies the question before accepting a
+calculation. A correct equation on obsolete data still gives a wrong answer. The offline
+regressions reject archive-only evidence and the stale refund equation in the scorer.
+The production validator still accepted the obsolete credit in this round.
+
+Combine comparison and presentation when a separate final step adds no new evidence.
+Check that a rendered number links to the recorded calculation. Limit format instructions to
+the files present. Some plans asked for workbook fields in PDFs or a signed page in Excel.
+Retain these inputs as regressions and use independent cases for a release decision.
 
 ## Structured records follow-up on v2.68.0
 

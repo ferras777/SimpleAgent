@@ -14,30 +14,43 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
-In the [v2.68.0 comparison](autonomous-pilot.md#structured-records-follow-up-on-v2680),
-Single and checked parallel execution each passed four cases. Sequential execution passed
-three and stopped once for unresolved citations. Keep Single as the default. Before v3.0.0,
-investigate the supplier regression and repeat the assessment on independent inputs.
+The [mixed document round](autonomous-pilot.md#mixed-documents-on-v2730) on v2.73.0
+passed 2/4 cases in Single, 2/4 in checked sequential and 1/4 in checked parallel.
+**Keep Single as the default and defer v3.0.0.** Single and sequential both accepted
+an obsolete PDF credit. Parallel left three cases for review. Four cases in one round
+provide too little evidence to change the default.
 
-The [offline task suite](autonomous-tasks.md#offline-evaluation)
-checks orchestration. [Integration tests](../tests/SimpleAgent.Tests/Integration/WorkTests.cs) also cover
-mixed document origins, concurrent branches, one-use MCP decisions, schedule priority, missed periods and
-UTC reservations. These tests use scripted inference and disposable data.
+The [offline regression suite](autonomous-pilot.md#regression-coverage) exercises 20 cases
+across three modes. The five sets have two, three, two, two and one live rounds respectively.
+The [supplier citation regression](autonomous-pilot.md#structured-records-follow-up-on-v2680)
+now has an offline replay covering unique fact references and ambiguous citations. The mixed
+suite uses different files, so it cannot establish a live fix for the supplier case.
 
-Before a major release, compare the ordinary agent, checked sequential tasks and checked parallel
-tasks on the same held-out document and arithmetic cases. Use one fixed model and equal total request
-allowances per attempt including planning, repairs and review. Score against independent answers and
-source locations. Record wall time, requests, reported tokens, missing usage, rejected drafts and
-incorrectly accepted answers. Keep incomplete attempts in the report. Never repeat a failed attempt
-to select a better answer. Do not run external writes during a model comparison.
+The [worker rehearsal](autonomous-tasks.md#worker-restart-rehearsal) passed across processes
+and [two Linux guest boots](https://github.com/ntulenev/SimpleAgent/actions/runs/49646268703).
+[Integration tests](../tests/SimpleAgent.Tests/Integration/WorkTests.cs) cover changed files,
+approval loss and UTC offsets. Guest startup runs a test worker with a local transport.
+Windows login startup and sudden power loss remain untested.
 
-A promotion decision needs complete, comparable runs. Check that the candidate preserves previously
-correct answers and improves correctness or latency without increased false acceptance. Also rehearse
-a stopped worker, a changed source, a lost approval and a time-zone change in a disposable profile.
-[Regression tests](autonomous-pilot.md#regression-coverage) exercise sixteen cases in all three modes.
-The four sets have two, three, two and two live rounds respectively. Keep them for regression testing.
-The offline [worker restart rehearsal](autonomous-tasks.md#worker-restart-rehearsal) passed across
-two processes. An unattended OS restart rehearsal remains open.
+## Proposed v3.0.0 release criteria
+
+Treat autonomous tasks as opt-in while the checks below are open. Freeze the candidate,
+case keys, model ID, mode order, scoring code and request limits before collecting results.
+Keep the same inputs and rotate the mode order across cases. Include every attempt, including
+timeouts, refusals and requests for review. A change to the candidate starts a new series.
+
+| Check | Proposed threshold |
+| --- | --- |
+| Offline regression | All 20 fixture pairs pass scripted replay in each mode. All solution tests and worker rehearsals pass on the release commit. |
+| Independent evaluation | Two complete rounds on a new set of at least 12 paired cases, including conflicting records, PDF, Excel and arithmetic. Use at most ten requests per attempt. |
+| Quality | Each mode passes at least 90% of cases in each round with the right result, both exact sources and every required calculation. No completed answer may fail these checks. Count reviews as incomplete. |
+| Cost and latency | Report requests, tokens and median elapsed time per mode with complete usage. For a default change, require no lost Single passes and either more strict passes or at least 20% lower median latency than Single in both rounds. Report the difference in requests and tokens alongside the decision. |
+| Recovery | Verify restart after worker interruption, one catch-up, preserved quota and no replay of completed steps. Changed files and expired approvals must block use. Verify UTC scheduling across a time-zone change. |
+
+These thresholds are proposed project policy. Passing the release checks and changing the
+default are separate decisions. The default may remain Single at v3.0.0. Run the independent
+evaluation only with its own approved budget. The five existing suites are regression inputs
+and cannot serve as new held-out cases.
 
 ## Compare two revisions
 

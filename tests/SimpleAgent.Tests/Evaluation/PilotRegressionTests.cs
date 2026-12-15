@@ -97,8 +97,28 @@ public sealed class PilotRegressionTests : IDisposable
     }
 
     [Fact]
+    public async Task RejectsCorrectDecisionFromSupersededPagesAsync()
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == "permit");
+        string[] paths = sample.WriteFiles(_directory.FullName);
+        var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+        const string archive = "Result: no\nW1 | night | authorized | Pier 8\nE1 | night | assigned | Pier 6";
+        string current = $"Result: no\n{sample.WestLine}\n{sample.EastLine}";
+        (string?, string)[] observed = [(sample.WestName, files[0].Pdf!.ReadPage(1, 0)),
+            (sample.EastName, files[1].Pdf!.ReadPage(1, 0))];
+        Assert.Contains("W1 | night | authorized | Pier 8", observed[0].Item2);
+        Assert.Contains("E1 | night | assigned | Pier 6", observed[1].Item2);
+        Assert.True(sample.Correct(archive));
+        Assert.False(sample.Located(archive, observed));
+        Assert.False(sample.Located(current, observed));
+    }
+
+    [Fact]
     public void RequiresObservedOperationsAndMatchingInputsEvenWhenTheAnswerIsCorrect()
     {
+        var credit = PilotCase.Mixed.Single(c => c.Id == "refund");
+        Assert.False(credit.Matches("780 − 329 = 451", credit.Operation!.Value));
+        Assert.True(credit.Matches("864 − 329 = 535", credit.Operation.Value));
         var invoice = PilotCase.Fresh.Single(c => c.Id == "invoice");
         var operation = invoice.Operation!.Value;
         Assert.False(invoice.CalculatorVerified(null, null));
