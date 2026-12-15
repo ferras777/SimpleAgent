@@ -1247,7 +1247,11 @@ Each Responses API request allows up to 1,024 output tokens. Earlier turns allow
 | `2` | Invalid arguments or settings, including a missing key. |
 | `130` | User cancellation. |
 
-An HTTP 401 points to the key. An HTTP 429 points to quota or rate limits. A truncated stream or incomplete response fails the run. The agent does not automatically resubmit failed requests.
+An HTTP 401 points to the key. An HTTP 429 points to quota or rate limits. A truncated stream or incomplete response fails the run.
+Model requests are never automatically resubmitted. With at least five requests in 30 seconds, an 80% transient
+failure rate pauses the shared model connection for 15 seconds. Each host has its own circuit.
+Public document and Wikidata reads can retry once after HTTP 429, 502, 503 or 504 within the original timeout.
+The same connection checks apply to both attempts. MCP operations and report writes have no automatic retries.
 
 ## Build and verification
 

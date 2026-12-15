@@ -55,6 +55,11 @@ and the JSONL recording. Replay renders the stored events without calling the to
 
 ### Tool dispatch
 
+The shared model connection uses [a circuit breaker](../src/SimpleAgent.Hosting/Hosting/ModelCircuitHandler.cs)
+for transient outages. It does not repeat provider calls. The [public read policy](../src/SimpleAgent.Web/ReadResilience.cs)
+allows one retry for selected rejection statuses within the existing deadline. This policy is separate
+from application-level search recovery and checkpoint repair.
+
 The [framework walkthrough](agent-framework.md) compares the original and current implementations.
 HarnessAgent builds a single FunctionInvokingChatClient for tool calls. The outer loop evaluator resumes the same
 session with no new user input only when the adapter returns a recovery continuation. Its experimental API

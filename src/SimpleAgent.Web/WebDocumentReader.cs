@@ -8,10 +8,10 @@ namespace SimpleAgent.Tools;
 /// <summary>Streams public PDF and spreadsheet downloads into the existing bounded attachment readers.</summary>
 internal sealed class WebDocumentReader : IWebReader, IBrowserTransport, IDisposable
 {
-    internal WebDocumentReader(IDownloadDecoder decoder) : this(decoder, new SocketsHttpHandler
+    internal WebDocumentReader(IDownloadDecoder decoder) : this(decoder, ReadResilience.Wrap(new SocketsHttpHandler
     {
         ConnectCallback = PublicHttps.ConnectAsync, AllowAutoRedirect = false, UseCookies = false, UseProxy = false
-    }) { }
+    })) { }
 
     internal WebDocumentReader(IDownloadDecoder decoder, HttpMessageHandler transport)
     {

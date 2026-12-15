@@ -4,7 +4,7 @@ namespace SimpleAgent.Hosting;
 internal sealed class ModelConnection : IModelConnection, IDisposable
 {
     internal ModelConnection(HttpMessageHandler handler) =>
-        Http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        Http = new HttpClient(new ModelCircuitHandler(handler)) { Timeout = Timeout.InfiniteTimeSpan };
 
     /// <inheritdoc/>
     public void Dispose() => Http.Dispose();

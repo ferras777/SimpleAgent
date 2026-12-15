@@ -8,6 +8,7 @@
     <ProjectReference Include="../SimpleAgent.Documents/SimpleAgent.Documents.csproj" />
     <ProjectReference Include="../SimpleAgent.Tools/SimpleAgent.Tools.csproj" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <ProjectReference Include="../SimpleAgent.Abstractions/SimpleAgent.Abstractions.csproj" />
