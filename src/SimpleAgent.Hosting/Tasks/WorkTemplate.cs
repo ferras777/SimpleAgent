@@ -153,6 +153,7 @@ internal static class WorkTemplate
         Return exactly {"template":"Result: {F3.1}\n{F1.1}\n{F2.1}","fulfilled":true} using actual fact IDs.
         Each placeholder inserts the full saved quote and its citation. Include the required source rows,
         use the calculated fact for the result, and put no digits outside placeholders.
+        Cite the exact input facts used in the equation. If the operands are wrong, report a conflict.
         Use wording and line breaks requested by the user. If blocked or missing facts use the regular envelope.
 
         """;

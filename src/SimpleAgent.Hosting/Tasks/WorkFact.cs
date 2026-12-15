@@ -55,7 +55,9 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
         Extract evidence for current only. Read the bound file. For a discovery read use null for expected_text.
         Return only {"facts":["exact decisive line"]} with up to eight distinct verbatim passages copied from the
         first 1024 characters of a successful read. Include the label, value and unit together. Avoid guesses,
-        commentary, calculations and conclusions about other files. The host builds the step answer from the facts.
+        commentary, calculations and conclusions about other files. Return just the requested rows.
+        Put the decisive row first. Exclude alternatives, subtotals and unrelated rows unless requested.
+        The host builds the step answer from the facts.
         If blocked, use {"answer":"reason","claims":[],"questions":["decision needed"],"conflicts":[],"assumptions":[]}.
         Use questions only for a user decision. Report conflicting evidence in conflicts with questions empty.
         """;

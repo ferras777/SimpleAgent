@@ -153,6 +153,44 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StopAsync();
     }
 
+    [Theory]
+    [InlineData("sequential", "F1.1", false)]
+    [InlineData("parallel", "F1.1", false)]
+    [InlineData("sequential", "F1.3", true)]
+    [InlineData("parallel", "F1.3", true)]
+    public async Task ChecksInvoiceRowsAgainstTheActualEquationAsync(string mode, string operand, bool valid)
+    {
+        var sample = PilotCase.Fresh.Single(entry => entry.Id == "invoice");
+        string[] paths = [Path.Combine(_directory.FullName, "west.txt"), Path.Combine(_directory.FullName, "east.txt")];
+        await File.WriteAllTextAsync(paths[0], sample.West);
+        await File.WriteAllTextAsync(paths[1], sample.East);
+        var handler = new ScriptedHandler
+        {
+            Respond = request => Reply(sample, mode, request, facts: true, invoiceOperand: operand)
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.Equal(6, handler.Requests.Count);
+        Assert.Equal(0, job.Repairs);
+        Assert.Equal(valid, sample.CalculatorVerified(null, job));
+        Assert.Equal(valid ? WorkState.Completed : WorkState.NeedsReview, job.State);
+        if (valid)
+        {
+            Assert.True(sample.Correct(job.Results[^1]));
+        }
+        else
+        {
+            Assert.Equal(WorkValidation.INPUT_MISMATCH, job.Error);
+            Assert.Equal("56", job.Results[^1]);
+            Assert.Contains(sample.WestLine, job.PendingDraft!.Answer);
+            Assert.Throws<InvalidOperationException>(() => job.Export(Path.Combine(_directory.FullName, "bad.md")));
+        }
+        await host.StopAsync();
+    }
+
     private static string? Operation(PilotCase sample) => sample.Id switch
     {
         "stock" => "add",
@@ -163,7 +201,7 @@ public sealed class PilotRegressionTests : IDisposable
     };
 
     private static string Reply(PilotCase sample, string mode, JsonElement request, bool duplicate = false,
-        bool facts = false, bool literal = false)
+        bool facts = false, bool literal = false, string? invoiceOperand = null)
     {
         if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
         {
@@ -174,7 +212,7 @@ public sealed class PilotRegressionTests : IDisposable
             ];
             if (facts && Operation(sample) is { } operation)
             {
-                steps.Add(new { kind = "calculate", operation, left = "F1.1", right = "F2.1" });
+                steps.Add(new { kind = "calculate", operation, left = invoiceOperand ?? "F1.1", right = "F2.1" });
             }
             steps.Add(new { kind = "answer", instruction = "Compare" });
             var plan = JsonNode.Parse(WorkFixture.PLAN)!;
@@ -207,8 +245,17 @@ public sealed class PilotRegressionTests : IDisposable
         {
             string line = previous == "west.txt" ? sample.WestLine : sample.EastLine;
             Assert.Contains(line, request.GetProperty("input").ToString());
-            return facts ? Complete("row", Message(JsonSerializer.Serialize(new { facts = new[] { line } })))
+            string[] rows = invoiceOperand is null ? [line]
+                : (previous == "west.txt" ? sample.West : sample.East).Split('\n');
+            return facts ? Complete("row", Message(JsonSerializer.Serialize(new { facts = rows })))
                 : Submit(line, [(line, "read_file", line)], false);
+        }
+        if (invoiceOperand is not null)
+        {
+            string total = invoiceOperand == "F1.1" ? "56" : sample.Expected;
+            return Submit($"Result: {total}\n{sample.WestLine}\n{sample.EastLine}",
+                [(sample.WestLine, "S1.1", sample.WestLine), (sample.EastLine, "S2.1", sample.EastLine),
+                    (total, "S3.1", total)], true);
         }
         if (literal)
         {

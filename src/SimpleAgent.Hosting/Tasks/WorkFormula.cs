@@ -48,6 +48,39 @@ internal sealed record WorkFormula(ArithmeticOperation Operation, string Left, s
             Reference("left"), Reference("right"));
     }
 
+    internal static bool InputsCited(WorkItem item, ImmutableArray<WorkClaim> claims)
+    {
+        var required = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in item.Evidence.Reverse())
+        {
+            if (entry.Facts.Length != 1 || entry.Step < 1 || entry.Step > item.Results.Length
+                || !entry.Sources.Any(source => source.Tool == ToolNames.CALCULATOR))
+            {
+                continue;
+            }
+            var result = entry.Facts[0];
+            if (!required.Contains(result.Id) && !claims.Any(claim => claim.SourceId == result.SourceId))
+            {
+                continue;
+            }
+            if (Parse(item, item.Steps, entry.Step - 1) is { } formula)
+            {
+                required.Remove(result.Id);
+                required.Add(formula.Left);
+                required.Add(formula.Right);
+            }
+        }
+        foreach (var fact in item.Evidence.SelectMany(entry => entry.Facts))
+        {
+            if (required.Contains(fact.Id) && claims.Any(claim => claim.SourceId == fact.SourceId
+                && claim.Quote == fact.Quote && claim.Claim.Contains(fact.Quote, StringComparison.Ordinal)))
+            {
+                required.Remove(fact.Id);
+            }
+        }
+        return required.Count == 0;
+    }
+
     internal WorkDraft? Evaluate(WorkItem item)
     {
         var facts = item.Evidence.SelectMany(entry => entry.Facts).ToDictionary(f => f.Id);

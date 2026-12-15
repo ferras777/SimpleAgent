@@ -12,6 +12,7 @@ internal static class WorkValidation
         Func<string, string> decide = reason => reason switch
         {
             ACCEPT => ACCEPT,
+            INPUT_MISMATCH => REVIEW,
             _ when item.PendingDraft is not null || !HasBudget(item) || item.State == WorkState.Pausing => REVIEW,
             CONFLICT => REPLAN,
             _ => REPAIR
@@ -68,6 +69,10 @@ internal static class WorkValidation
                 return "Calculation mismatch";
             }
         }
+        if (evidence.Step == item.Steps.Length && !WorkFormula.InputsCited(item, evidence.Claims))
+        {
+            return INPUT_MISMATCH;
+        }
         if (!WorkQuantities.Covered(draft.Answer, evidence.Claims))
         {
             return "Unreported numerical statement";
@@ -105,6 +110,7 @@ internal static class WorkValidation
         return false;
     }
 
+    internal const string INPUT_MISMATCH = "Cite the exact calculation inputs or review the formula";
     private const string NUMBER = @"[-+]?\d+(?:[.,]\d+)?";
     private const string CONFLICT = "Conflicting sources";
     internal const string ACCEPT = "accept";
