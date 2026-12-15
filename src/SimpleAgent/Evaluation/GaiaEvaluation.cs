@@ -77,7 +77,8 @@ internal static class GaiaEvaluation
         try
         {
             return new GaiaReport(options.Report,
-                observer ?? throw new InvalidOperationException("The evaluation observer is unavailable."));
+                observer ?? throw new InvalidOperationException("The evaluation observer is unavailable."),
+                options.EvaluationStore);
         }
         catch
         {

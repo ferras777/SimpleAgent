@@ -3,6 +3,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.AI.Evaluation;
+using Microsoft.Extensions.AI.Evaluation.Reporting;
+using Microsoft.Extensions.AI.Evaluation.Reporting.Storage;
+using System.Security.Cryptography;
 using SimpleAgent.Storage;
 using SimpleAgent.Terminal;
 
@@ -11,11 +14,12 @@ namespace SimpleAgent.Evaluation;
 /// <summary>Writes one diagnostic JSON line per evaluated task and a compact summary to the terminal.</summary>
 internal sealed class GaiaReport : IDisposable
 {
-    internal GaiaReport(OutputFile destination, IEvaluationObserver observer)
+    internal GaiaReport(OutputFile destination, IEvaluationObserver observer, string? evaluationStore = null)
     {
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(observer);
         _observer = observer;
+        _store = evaluationStore is null ? null : new DiskBasedResultStore(evaluationStore);
         _writer = new StreamWriter(new FileStream(destination.FullPath, FileMode.CreateNew, FileAccess.Write,
             FileShare.Read), new UTF8Encoding(false)) { AutoFlush = true };
     }
@@ -49,6 +53,14 @@ internal sealed class GaiaReport : IDisposable
         IEvaluator evaluator = new GaiaEvaluator(correct, _observer.Calls, expectedTools);
         var response = new ChatResponse(new ChatMessage(ChatRole.Assistant, answer));
         var result = await evaluator.EvaluateAsync([], response, cancellationToken: token);
+        if (_store is not null)
+        {
+            // Dataset IDs are untrusted input. Never use them as paths or store the question or gold label.
+            string scenario = "gaia-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id)));
+            var record = new ScenarioRunResult(scenario, "attempt", _execution, DateTime.UtcNow,
+                Array.Empty<ChatMessage>(), response, result, chatDetails: null, tags: [status]);
+            await _store.WriteResultsAsync([record], token);
+        }
         Write(id, answer, status, failure, correct, metrics: result.Metrics.ToDictionary(
             pair => pair.Key, pair => pair.Value switch
             {
@@ -86,5 +98,7 @@ internal sealed class GaiaReport : IDisposable
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
     };
     private readonly IEvaluationObserver _observer;
+    private readonly IEvaluationResultStore? _store;
+    private readonly string _execution = Guid.NewGuid().ToString("N");
     private readonly StreamWriter _writer;
 }

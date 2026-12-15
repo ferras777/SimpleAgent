@@ -10,6 +10,36 @@ namespace SimpleAgent.Tests;
 public sealed class GaiaReportTests
 {
     [Fact]
+    public async Task OfflineBaselineProducesAStandardEvaluationRecordAsync()
+    {
+        string destination = Path.Combine(AppContext.BaseDirectory, "evaluation-results", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(destination);
+        string store = Path.Combine(destination, "store");
+        string report = Path.Combine(destination, "metrics.jsonl");
+        var command = Command.Parse(["eval", "gaia", "--dataset", Path.Combine(destination, "metadata.jsonl"),
+            "--output", Path.Combine(destination, "answers.jsonl"), "--report", report, "--evaluation-store", store]);
+        var scripted = new ScriptedHandler(
+            Complete("a", Call("sum", "calculator", """{"operation":"add","left":1,"right":1}""")),
+            Complete("b", Message("2")));
+        using var session = new Session(scripted, observeEvaluation: true);
+        await GaiaEvaluation.RunBatchAsync(command, session.ConsoleSession,
+            [new DatasetRow("arithmetic", "Private question", null, "2", ["calculator"])],
+            session.Observer, Score, default);
+        var results = new Microsoft.Extensions.AI.Evaluation.Reporting.Storage.DiskBasedResultStore(store);
+        var records = await results.ReadResultsAsync().ToListAsync();
+        var record = Assert.Single(records);
+        Assert.Empty(record.Messages);
+        Assert.Equal("2", record.ModelResponse.Text);
+        Assert.Contains("tool_selection_exact", record.EvaluationResult.Metrics.Keys);
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(report));
+        var metrics = document.RootElement.GetProperty("metrics");
+        Assert.True(metrics.GetProperty("answer_correct").GetBoolean());
+        Assert.True(metrics.GetProperty("tool_selection_exact").GetBoolean());
+        Assert.Equal(1d, metrics.GetProperty("tool_success_rate").GetDouble());
+        Assert.Equal(2, document.RootElement.GetProperty("model_turns").GetInt32());
+    }
+
+    [Fact]
     public async Task EvaluationReportAddsMetricsWithoutChangingRequestsOrPredictionsAsync()
     {
         var dir = Directory.CreateTempSubdirectory();

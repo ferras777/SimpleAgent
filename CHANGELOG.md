@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v1.7.0** adds `--evaluation-store` for Microsoft evaluation records and a deterministic arithmetic regression check in CI.
+
 **v1.6.0** adds opt-in OTLP export for CLI and desktop operations, token usage, tool outcomes and recoveries. See [local diagnostics](Readme.md#local-diagnostics).
 
 **v1.5.0** moves research prompts, user messages, date guidance and recovery instructions into a per-request `AIContextProvider`. Tool results retain their original call IDs.

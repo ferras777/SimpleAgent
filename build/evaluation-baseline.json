@@ -1,0 +1,6 @@
+{
+  "task_id": "arithmetic",
+  "minimum_tool_success_rate": 1,
+  "maximum_fixture_tokens": 14,
+  "maximum_model_turns": 2
+}
