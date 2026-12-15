@@ -16,7 +16,7 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
         Send = new ChatCommand(_ => SubmitAsync(), () => !ReadOnly && !string.IsNullOrWhiteSpace(Draft));
         Stop = new ChatCommand(_ => Cancel(), () => Busy && !_state.Stopping && !_closing);
         NewChat = new ChatCommand(_ => Reset(), () => Idle);
-        ManageTasks = new ChatCommand(_ => TasksRequested?.Invoke(), () => Idle);
+        ManageTasks = new ChatCommand(_ => TasksRequested?.Invoke(), () => !_closing);
         ManageLibrary = new ChatCommand(_ => OpenLibrary(), () => Idle);
         ManageMemory = new ChatCommand(_ => OpenMemory(), () => Idle);
         Attach = new ChatCommand(_ => PickFiles(), () => Idle);
@@ -321,6 +321,13 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
     internal event Action? DraftReset;
     internal event Action<MemoryViewModel>? MemoryRequested;
     internal event Action<LibraryViewModel>? LibraryRequested;
+    internal void SetTaskActivity(bool active)
+    {
+        BackgroundTask = active;
+        Notify(nameof(BackgroundTask));
+    }
+
+    public bool BackgroundTask { get; private set; }
     internal event Action? TasksRequested;
     public ChatCommand ManageTasks { get; }
     public ChatCommand ManageLibrary { get; }

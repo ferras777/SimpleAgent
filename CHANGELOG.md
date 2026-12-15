@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.21.0** keeps a task running when the SealBot task window closes, recovers interrupted
+plans on pause and adds [evidence-based replanning](docs/autonomous-tasks.md#replanning).
+
 **v2.20.0** brings [task management to SealBot](docs/autonomous-tasks.md#sealbot) with a plan
 editor, saved step results and explicit Markdown export shared with the CLI.
 

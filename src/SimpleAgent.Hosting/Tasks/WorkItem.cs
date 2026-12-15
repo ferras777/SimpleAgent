@@ -69,6 +69,8 @@ public sealed record WorkItem
     public required WorkOptions Limits { get; init; }
     /// <summary>Gets the approved source files.</summary>
     public ImmutableArray<WorkFile> Files { get; init; } = [];
+    /// <summary>Gets whether planning must stop for review before executing a worker.</summary>
+    public bool ReviewPlan { get; init; }
     /// <summary>Gets the ordered plan.</summary>
     public ImmutableArray<string> Steps { get; init; } = [];
     /// <summary>Gets the committed step results.</summary>

@@ -17,7 +17,9 @@ a planning request. Leave the review checkbox selected to inspect the plan befor
 Use **Edit plan** to change the remaining steps, one per line. **Save steps** keeps completed results.
 **Resume** advances the task. **Pause** stops after the current step. **Retry** restarts a failed step.
 **Cancel task** requires confirmation and is permanent. **Export Markdown** writes the final answer
-to a new file you select. Closing the task window pauses active work. Select the saved task to resume.
+to a new file you select. Close the task window to continue chatting while the task runs. The checklist button is highlighted
+during execution. Open it again to follow progress. SealBot runs one background task at a time.
+Exiting the app requests a pause and waits for the worker. No separate Windows service is installed.
 The CLI and desktop use the same local database. Use **Refresh** to see changes from another process.
 
 ## Try a task
@@ -44,6 +46,7 @@ before each attempt. A changed input stops execution. Use a fresh name for a new
 | `pause NAME` | From another terminal, ask the executor to stop after the current step. |
 | `resume NAME` | Continue the next unfinished step with the original provider and model. |
 | `edit NAME "step" ...` | Replace the entire pending portion of a paused or failed plan. Keep at least one pending step. |
+| `replan NAME` | Propose a revised set of pending steps based on the completed results. |
 | `retry NAME` | Retry a failed attempt with the remaining budget. |
 | `cancel NAME` | Permanently prevent further commits. A provider request already sent may still be billed. |
 | `export NAME report.md` | Publish the completed answer to a new Markdown file. Existing files are never replaced. |
@@ -52,6 +55,18 @@ Ctrl+C requests an immediate pause. A paused execution returns exit code 3. An i
 retried step starts from its beginning. Previously committed steps are never automatically rerun.
 The [lower-level journal](durable-execution.md) separately supports replaying individual tool calls
 within one `ask` invocation.
+
+## Replanning
+
+If a lookup uncovered a missing assumption, pause and choose **Replan** in SealBot or run
+`task replan sales` in the CLI. This makes one structured planning request using the saved goal,
+previous plan, filenames and completed evidence. The new proposal replaces only the unfinished
+steps. Review it before resuming. Use **Edit plan** instead to supply changes without a model call.
+A failed or interrupted replan keeps the old steps until a new proposal succeeds or you edit them.
+
+The executor holds an exclusive lock per task. If a process stops unexpectedly, opening the task
+or refreshing the list checks whether its lock is free. An orphaned run becomes **Paused**.
+Recovery never sends a model request. Resume only when you are ready to repeat the incomplete step.
 
 ## Limits and data
 
