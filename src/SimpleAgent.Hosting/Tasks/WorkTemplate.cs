@@ -149,6 +149,8 @@ internal static class WorkTemplate
         For a nonnumeric decision followed by supporting rows from different reads, return exactly
         {"decision":"Result: yes","support":["F1.1","F2.1"],"fulfilled":true} using the actual decision and
         saved fact IDs in the requested order. The host appends the full rows. Never join separate quotations.
+        For a shared name, choose rows with the same name in each file. Check all conditions on that name.
+        Distinguish the shared name from local row labels. If no match is supported, report the gap.
         For a calculated answer based on saved facts, prefer a JSON template instead of the claims envelope.
         Return exactly {"template":"Result: {F3.1}\n{F1.1}\n{F2.1}","fulfilled":true} using actual fact IDs.
         Each placeholder inserts the full saved quote and its citation. Include the required source rows,

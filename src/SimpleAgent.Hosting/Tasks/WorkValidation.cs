@@ -77,12 +77,17 @@ internal static class WorkValidation
         {
             return "Unreported numerical statement";
         }
-        foreach (string name in WorkDocuments.Required(item, item.Results.Length))
+        var required = WorkDocuments.Required(item, item.Results.Length);
+        foreach (string name in required)
         {
             if (!evidence.Claims.Any(claim => sources[claim.SourceId!].Covers(name)))
             {
                 return $"Missing evidence from {name}";
             }
+        }
+        if (evidence.Step == item.Steps.Length && !WorkEntities.Supported(item.Goal, draft, required, sources))
+        {
+            return ENTITY_MISMATCH;
         }
         if (evidence.Step == item.Steps.Length && item.Evidence.LastOrDefault() is { } previous
             && previous.Facts.Any(fact => previous.Sources.Any(source => source.Tool == ToolNames.CALCULATOR
@@ -110,6 +115,8 @@ internal static class WorkValidation
         return false;
     }
 
+    internal const string ENTITY_MISMATCH =
+        "Cite complete rows with the same requested name in the first or last column of each document";
     internal const string INPUT_MISMATCH = "Cite the exact calculation inputs or review the formula";
     private const string NUMBER = @"[-+]?\d+(?:[.,]\d+)?";
     private const string CONFLICT = "Conflicting sources";

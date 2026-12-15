@@ -446,6 +446,33 @@ public sealed class WorkTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Heath", "Bud | booth | Heath", true)]
+    [InlineData("heath", "Bud | booth | Heath", true)]
+    [InlineData("Heath", "Bud | booth | Heathland", false)]
+    [InlineData("Heath", "Heath | booth | Lake", false)]
+    [InlineData("Palm", "Palm | booth | Lake", true)]
+    [InlineData("Palm", "Bud | booth | Heath", false)]
+    public void ChecksNamesInTheSameColumnAcrossCitedRecords(string name, string east, bool valid)
+    {
+        const string west = "Palm | available | Heath";
+        const string goal = "Какой зал подходит? Укажи название.";
+        var sources = new Dictionary<string, WorkSource>
+        {
+            ["a"] = new("a", "read_file", "a.txt", west, "", true),
+            ["b"] = new("b", "read_file", "b.txt", east, "", true)
+        };
+        var evidence = new WorkEvidence { Claims = [new(west, west, "a"), new(east, east, "b")] };
+        var draft = new WorkDraft($"Ответ: {name}\n{west}\n{east}", evidence, "");
+        string[] files = ["a.txt", "b.txt"];
+        Assert.Equal(valid, WorkEntities.Supported(goal, draft, files, sources));
+        Assert.True(WorkEntities.Supported("Compare the records", draft, files, sources));
+        Assert.False(WorkEntities.Supported(goal, draft with { Answer = draft.Answer + "\nX | Y | Z" },
+            files, sources));
+        var partial = evidence with { Claims = [new(west, "Heath", "a"), new(east, east, "b")] };
+        Assert.False(WorkEntities.Supported(goal, draft with { Evidence = partial }, files, sources));
+    }
+
+    [Theory]
     [InlineData("Result: yes\r\nWest\r\nEast", "East", true)]
     [InlineData("Result: yes\nWest\nEast", "West", false)]
     [InlineData("Result: yes\nWest\nWest", "West", false)]

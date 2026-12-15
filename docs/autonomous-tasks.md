@@ -358,6 +358,21 @@ The validator rejects repeated sources, missing files, invented IDs and numeric 
 Use the calculation template for numbers. Source matching cannot prove that the conclusion
 follows logically from the observations.
 
+### Matching names across files
+
+For a checked question asking which entity meets the criteria and requesting its name, the host
+checks the first answer line against the cited rows. For example, `Palm | available | Heath` and
+`Bud | certified | Heath` support Heath. Pairing the first row with `Vine | certified | Lake`
+fails, even if both quotations came from the correct files. One repair is possible within the
+existing budget. An unresolved mismatch goes to review.
+
+This check recognizes common English and Russian question and name words. It applies when at
+least two required files have three-column pipe-delimited records. Give the name alone or use
+a result or answer prefix. The name must occupy the same first or last field in every cited
+row, ignoring case. This checks identity only. It cannot resolve aliases or decide whether
+a status meets the requested conditions. Free-form questions and other layouts retain the
+existing citation checks.
+
 ### Recovering literal rows
 
 If a fulfilled template contains a nonnumeric decision followed by two or more copied
