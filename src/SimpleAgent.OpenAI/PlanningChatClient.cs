@@ -1,0 +1,65 @@
+using System.ClientModel;
+using System.Net;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Options;
+using OpenAI.Responses;
+
+namespace SimpleAgent.OpenAI;
+
+/// <summary>Uses the shared provider with client-side history for non-streaming planning runs.</summary>
+public sealed class PlanningChatClient : DelegatingChatClient
+{
+    /// <summary>Configures a per-call deadline on the host's provider.</summary>
+    /// <param name="provider">The shared Responses chat client.</param>
+    /// <param name="options">Validated model and timeout settings.</param>
+    public PlanningChatClient(IChatClient provider, IOptions<OpenAiOptions> options) : base(provider)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _timeout = TimeSpan.FromSeconds(options.Value.TimeoutSeconds);
+    }
+
+    /// <inheritdoc/>
+    public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        var request = options?.Clone() ?? new ChatOptions();
+        // Keep history local so compacted items cannot reappear through a server continuation.
+#pragma warning disable OPENAI001
+        request.RawRepresentationFactory = _ => new CreateResponseOptions { StoredOutputEnabled = false };
+#pragma warning restore OPENAI001
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(_timeout);
+        try
+        {
+            var response = await base.GetResponseAsync(messages, request, deadline.Token);
+#pragma warning disable OPENAI001
+            if (response.RawRepresentation is ResponseResult result && result.Status != ResponseStatus.Completed)
+            {
+                throw new InvalidDataException("The planning response did not complete.");
+            }
+#pragma warning restore OPENAI001
+            return response;
+        }
+        catch (ClientResultException ex) when (ex.Status > 0)
+        {
+            throw ProviderFailure.ForStatus((HttpStatusCode)ex.Status);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("The planning turn exceeded the model timeout.");
+        }
+    }
+
+    /// <inheritdoc/>
+    public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Planning requires a complete response per turn.");
+
+    /// <inheritdoc/>
+    protected override void Dispose(bool disposing)
+    {
+        // The host owns the shared provider.
+    }
+
+    private readonly TimeSpan _timeout;
+}

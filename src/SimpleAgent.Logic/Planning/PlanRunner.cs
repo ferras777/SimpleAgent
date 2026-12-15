@@ -1,0 +1,88 @@
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Options;
+
+namespace SimpleAgent.Logic;
+
+/// <summary>Runs a self-contained planning session with native todo, mode and context management.</summary>
+public sealed class PlanRunner : IPlanRunner
+{
+    /// <summary>Connects a client with local history to the validated turn budget.</summary>
+    /// <param name="client">The stateless planning provider.</param>
+    /// <param name="options">The host's request limits.</param>
+    public PlanRunner(IChatClient client, IOptions<RunOptions> options)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(options);
+        _client = client;
+        _maxTurns = options.Value.MaxTurns;
+    }
+
+    /// <inheritdoc/>
+    public async Task<string> PlanAsync(string question, CancellationToken token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(question);
+        token.ThrowIfCancellationRequested();
+        // Function invocation can request one extra answer after its iteration limit.
+        // Count provider calls directly and reserve the last one for text only.
+        int remaining = _maxTurns;
+        var bounded = _client.AsBuilder().Use((messages, options, next, cancellation) =>
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (remaining <= 0)
+            {
+                throw new TurnLimitExceededException(_maxTurns);
+            }
+            if (--remaining == 0 && options is not null)
+            {
+                options = options.Clone();
+                options.Tools = null;
+                options.ToolMode = null;
+            }
+            // The default truncation strategy can evict the original goal before recent tool exchanges.
+            var history = messages.ToList();
+            if (!history.Any(message => message.Role == ChatRole.User && message.Text == question))
+            {
+                history.Insert(0, new ChatMessage(ChatRole.User, question));
+            }
+            return next(history, options, cancellation);
+        }).Build();
+        var agent = new HarnessAgent(bounded, new HarnessAgentOptions
+        {
+            Name = "SimpleAgentPlanner",
+            HarnessInstructions = """
+                Produce an actionable plan from the user's information. Do not execute the proposed actions.
+                Track complex work with the todo list. Finish with ordered steps, dependencies and checks.
+                State assumptions and open questions in the final answer.
+                """,
+            MaximumIterationsPerRequest = _maxTurns,
+#pragma warning disable MAAI001
+            AgentModeProviderOptions = new AgentModeProviderOptions { DisableModeSetTool = true },
+            MaxContextWindowTokens = CONTEXT_TOKENS,
+            MaxOutputTokens = OUTPUT_TOKENS,
+#pragma warning restore MAAI001
+            DisableFileMemory = true,
+            DisableAgentSkillsProvider = true,
+            DisableWebSearch = true,
+            DisableToolAutoApproval = true
+        });
+        using var telemetry = agent.GetService<OpenTelemetryAgent>();
+        using var pipeline = agent.GetService<IChatClient>();
+        var session = await agent.CreateSessionAsync(token);
+        var response = await agent.RunAsync(question, session, cancellationToken: token);
+        var last = response.Messages.LastOrDefault();
+        if (last is null || last.Role != ChatRole.Assistant
+            || last.Contents.Any(item => item is FunctionCallContent or ToolApprovalRequestContent))
+        {
+            throw new TurnLimitExceededException(_maxTurns);
+        }
+        return !string.IsNullOrWhiteSpace(last.Text) ? last.Text
+            : throw new InvalidDataException("The model returned an empty plan.");
+    }
+
+    // Application limits for the harness's ContextWindowCompactionStrategy.
+    private const int CONTEXT_TOKENS = 32_768;
+    private const int OUTPUT_TOKENS = 4_096;
+    private readonly IChatClient _client;
+    private readonly int _maxTurns;
+}

@@ -180,7 +180,7 @@ static async Task<string> RunWithHarnessAsync(IChatClient client, CancellationTo
 }
 ```
 
-## How SimpleAgent 1.1 uses the harness
+## How SimpleAgent uses the harness
 
 A tool's schema can change between turns. For example, opening a file inside an archive creates
 a document handle. Readers should accept that handle starting with the next request.
@@ -213,7 +213,7 @@ sequenceDiagram
     A-->>H: AgentResponse
 ```
 
-| Responsibility | Hand-written loop | SimpleAgent 1.1 |
+| Responsibility | Hand-written loop | SimpleAgent 1.2 |
 | --- | --- | --- |
 | Follow-up requests | `for` and `foreach` in `AgentRunner` | `FunctionInvokingChatClient` invokes functions in sequence and submits the results. |
 | Session state | History and local variables in the loop | Each task gets its own `AgentSession` and [RunContext](../src/SimpleAgent.Logic/RunContext.cs). |
@@ -250,13 +250,14 @@ Recheck the recovery tests when upgrading the package.
 
 - **One function loop.** `HarnessAgent` creates the `FunctionInvokingChatClient`. SimpleAgent
   configures that instance with the current task's functions, invocation order and error policy.
-- **Explicit capabilities.** The application supplies versioned instructions and tool schemas.
+- **Explicit capabilities for research.** The application supplies versioned instructions and tool schemas.
   The harness's default web search, file memory, skill discovery, planning modes, todo tools and
   automatic approvals are disabled. The provider can still search when the task allows it.
   Granting the harness access to a shared working directory would require a separate file store.
 - **State belongs to one run.** The host can share `AgentRunner` through dependency injection.
   Each run owns its document catalog, optional browser session, `AdditionalTools` list and history.
-  SealBot continues a conversation using the last successful response ID. The adapter forwards
+  SealBot and [named CLI sessions](../Readme.md#named-sessions) resume the last successful response ID.
+  The adapter forwards
   only the current batch of tool results. It keeps previous files out of shared framework state.
 - **Tool order and permissions.** With `AllowConcurrentInvocation = false`, selecting an attachment
   and reading a file happen in sequence. Both calls use the same snapshot of permissions, so
@@ -275,6 +276,39 @@ Recheck the recovery tests when upgrading the package.
 - **Telemetry.** If the host uses OpenTelemetry, subscribe to the trace source with
   `AddSource("SimpleAgent")`. The project does not configure an exporter. CLI traces and JSONL
   recordings have separate settings and may contain task data.
+
+### Choose where history lives
+
+The [CLI planner](../src/SimpleAgent.Logic/Planning/PlanRunner.cs) is a small example of a native
+harness session. Try `dotnet run --project src/SimpleAgent -- plan "Design a release checklist"`.
+The shared provider is an OpenAI Responses client adapted with `AsIChatClient`.
+The planner sets `StoredOutputEnabled = false` on each call. The harness therefore has the messages
+it needs to shorten the history. It exposes the todo tools and the current planning mode.
+Switching to execution, local files, skills and web search are disabled.
+
+The experimental `MaxContextWindowTokens` and `MaxOutputTokens` settings give Harness a 32,768-token
+application window and a 4,096-token output allowance. Its default `ContextWindowCompactionStrategy`
+can discard older tool results and then remove old message groups. This can lose details. The runner
+keeps the goal available and reserves the final request for a text answer. The
+[planning tests](../tests/SimpleAgent.Tests/Integration/PlanningTests.cs) exercise a real mode lookup,
+eight synthetic drafts, history reduction and a one-request limit through the SDK.
+
+Research tasks instead send `previous_response_id` and the new inputs. Trimming a local copy would
+leave earlier messages accessible on the server. An optional [checkpoint](../Readme.md#named-sessions)
+stores the ID across processes. A new task rebuilds the harness session, tool list and permissions.
+
+### Pause one operation for review
+
+For example, a server might offer a read-only order lookup and a tool that submits an order.
+The host can require approval for both. [RunFunction](../src/SimpleAgent.Logic/RunFunction.cs)
+wraps protected functions in `ApprovalRequiredAIFunction`. The framework returns a
+`ToolApprovalRequestContent` with the call ID. The host displays the original name and arguments,
+creates a response with `request.CreateResponse(approved)` and resumes the same session.
+Denied calls produce correlated errors without contacting the server. A new call needs a new decision.
+
+With a hand-written loop you would need to suspend dispatch, retain all pending calls and combine
+accepted and denied results in their original order. The framework handles suspension and binding.
+The application still decides which tools need consent and how a person can grant it.
 
 ### Choose an approach for your next project
 

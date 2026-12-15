@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using SimpleAgent.Evaluation;
 using SimpleAgent.Hosting;
+using SimpleAgent.Logic;
 using SimpleAgent.Mcp;
 using SimpleAgent.Terminal;
 
@@ -57,6 +58,12 @@ internal static class Program
                 {
                     var display = host.Services.GetRequiredService<ITracePlayback>();
                     await display.ReplayAsync(path, lifetime.ApplicationStopping);
+                }
+                else if (command.Plan)
+                {
+                    var planner = host.Services.GetRequiredService<IPlanRunner>();
+                    var plan = await planner.PlanAsync(command.Question, lifetime.ApplicationStopping);
+                    Console.WriteLine(RunTrace.Clean(plan));
                 }
                 else
                 {
@@ -112,6 +119,7 @@ internal static class Program
                     [--max-requests N] [--no-web]   Default 8 model requests across the batch
                     [--report metrics.jsonl]       Save per-task scores, tool calls, errors, turns and tokens
           demo [--plain]                            Replay a research task offline
+          plan "goal"                               Draft a plan with local harness history and todo tools
           replay recording.jsonl [--plain]          Play a recorded run offline
           ask "question" [--file path] [--no-web]   Run a task with OpenAI
                          [--clarify]                Allow one question and per-call MCP approvals on stdin

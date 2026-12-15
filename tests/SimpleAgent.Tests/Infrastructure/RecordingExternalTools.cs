@@ -7,7 +7,8 @@ namespace SimpleAgent.Tests;
 internal sealed class RecordingExternalTools : IExternalTools
 {
     internal RecordingExternalTools(string name, bool approve = false) =>
-        Definitions = [new ExternalToolDefinition(name, "Remote operation", """{"type":"object"}""", approve)];
+        Definitions = [new ExternalToolDefinition(name, "Remote operation", """{"type":"object"}""")
+            { RequiresApproval = approve }];
 
     public Task<ToolExecution> ExecuteAsync(FunctionCall call, CancellationToken token)
     {

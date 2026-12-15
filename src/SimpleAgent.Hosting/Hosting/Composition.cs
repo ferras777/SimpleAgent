@@ -72,7 +72,8 @@ public static class AgentHost
             sp.GetRequiredService<IModelConnection>().Http, sp.GetRequiredService<IOptions<OpenAiOptions>>(),
             sp.GetRequiredService<IResponseProgress>()));
         builder.Services.AddSingleton<IModelClient>(sp => new ResponsesClient(
-            sp.GetRequiredService<Microsoft.Extensions.AI.IChatClient>(), sp.GetRequiredService<IOptions<OpenAiOptions>>(),
+            sp.GetRequiredService<Microsoft.Extensions.AI.IChatClient>(),
+            sp.GetRequiredService<IOptions<OpenAiOptions>>(),
             sp.GetRequiredService<IResponseProgress>(), timeProvider));
         builder.Services.AddSingleton<IDownloadDecoder, DownloadDecoder>();
         builder.Services.AddSingleton<IWebReader>(sp => WebAdapters.Reader(sp.GetRequiredService<IDownloadDecoder>()));

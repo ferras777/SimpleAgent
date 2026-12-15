@@ -12,6 +12,21 @@ namespace SimpleAgent.Tests;
 [Trait("Category", "Logic")]
 public sealed class ToolDispatchTests
 {
+    [Fact]
+    public async Task DeniedOperationKeepsItsPositionAmongLocalResultsAsync()
+    {
+        var remote = new RecordingExternalTools("send", true);
+        var task = new AgentTask("Send", false, null).WithExternalTools(remote.Definitions);
+        var scenario = Batch(new FunctionCall(new("a"), ToolNames.CALCULATOR,
+            """{"operation":"add","left":1,"right":1}"""), new FunctionCall(new("b"), "send", "{}"));
+        var result = await scenario.CreateRunner(2, new LocalTools()).RunAsync(task, default, remote);
+        Assert.Empty(remote.Calls);
+        Assert.Equal("a", result.Executions[0].Call.Id.Value);
+        Assert.Null(result.Executions[0].Error);
+        Assert.Equal("b", result.Executions[1].Call.Id.Value);
+        Assert.Contains("approve", result.Executions[1].Error);
+    }
+
     [Theory]
     [InlineData("yes", true)]
     [InlineData("no", false)]

@@ -65,6 +65,11 @@ uses the provider response ID as the framework conversation ID so only new resul
 executions in the returned messages. Keep these bindings local to the task. The OpenAI adapter still
 builds the provider's strict tool schemas and streams progress directly to the host.
 
+The CLI [planner](../src/SimpleAgent.Logic/Planning/PlanRunner.cs) uses a separate HarnessAgent
+with the built-in todo and mode providers. Its [chat client](../src/SimpleAgent.OpenAI/PlanningChatClient.cs)
+disables stored output. This keeps history under the control of the harness's context window strategy.
+It shares the host's provider, timeout and request budget settings. It never binds research functions.
+
 [RunToolDispatcher](../src/SimpleAgent.Logic/RunToolDispatcher.cs) checks each function against the
 names offered at the start of the turn. Hosted search runs at the provider. A clarification channel
 can be used once per run. External names keep their external schema and executor even when a newly
