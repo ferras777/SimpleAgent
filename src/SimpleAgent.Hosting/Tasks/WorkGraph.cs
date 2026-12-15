@@ -11,9 +11,10 @@ internal static class WorkGraph
 
     internal static void Validate(WorkItem item, ImmutableArray<string> steps)
     {
-        foreach (string step in steps.Skip(item.Results.Length))
+        for (int index = item.Results.Length; index < steps.Length; index++)
         {
-            WorkDocuments.Binding(item, step);
+            WorkDocuments.Binding(item, steps[index]);
+            WorkFormula.Parse(item, steps, index);
         }
         if (item.Parallel && (Concurrent(steps[0]) || Concurrent(steps[^1])
             || steps.Any(step => Concurrent(step) && string.IsNullOrWhiteSpace(step[PREFIX.Length..]))))

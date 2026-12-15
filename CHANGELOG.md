@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.43.0** evaluates [local arithmetic](docs/autonomous-tasks.md#local-arithmetic) over extracted facts.
+
 **v2.42.0** separates [fact extraction](docs/autonomous-tasks.md#extracted-facts) from answer writing.
 
 **v2.41.0** records [task failure diagnostics](docs/autonomous-tasks.md#failure-diagnostics) without copying task content.

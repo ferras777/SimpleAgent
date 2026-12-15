@@ -288,6 +288,66 @@ public sealed class WorkTests : IDisposable
         await host.StopAsync();
     }
 
+    [Theory]
+    [InlineData("add", "47", "68", "115")]
+    [InlineData("subtract", "203", "127", "76")]
+    [InlineData("multiply", "-2", "2.5", "-5.0")]
+    [InlineData("divide", "3", "2", "1.5")]
+    [InlineData("divide", "3", "0", null)]
+    [InlineData("add", "3 kg", "1", null)]
+    [InlineData("subtract", "x", "1", null)]
+    [InlineData("add", "2 and 3", "1", null)]
+    public void ComputesOnlyExplicitDecimalFacts(string operation, string left, string right, string? expected)
+    {
+        var item = new WorkItem
+        {
+            Name = "calc", Model = "m", Provider = "local", Goal = "Run", Limits = new WorkOptions(), Validate = true,
+            Steps = ["Read", "Read", $"[calc:{operation} F1.1 F2.1]", "Report"], Results = [left, right],
+            Evidence = [new WorkEvidence { Facts = [new("F1.1", "S1.1", "left | " + left)] },
+                new WorkEvidence { Facts = [new("F2.1", "S2.1", right)] }]
+        };
+        var formula = WorkFormula.Parse(item, item.Steps, 2)!;
+        var draft = formula.Evaluate(item);
+        Assert.Equal(expected, draft?.Answer);
+        if (draft is not null)
+        {
+            Assert.Equal("accept", WorkValidation.Check(item, draft));
+            Assert.Equal("F3.1", Assert.Single(draft.Evidence.Facts).Id);
+        }
+        Assert.Throws<InvalidDataException>(() => WorkFormula.Parse(item, ["[calc:add F1.1 F2.1]", "End"], 0));
+        Assert.Throws<InvalidDataException>(() => WorkFormula.Parse(item, ["Read", "[calc:add F1.1 F1.1]"], 1));
+    }
+
+    [Fact]
+    public async Task ComputesSavedFactsWithoutAModelRequestAsync()
+    {
+        var path = Path.Combine(_root.FullName, "input.txt");
+        await File.WriteAllTextAsync(path, "West | 47\nEast | 68");
+        var handler = new ScriptedHandler(PLAN, Complete("read", Call("a", "read_file", "{}")),
+            Complete("facts", Message("""{"facts":["West | 47","East | 68"]}""")),
+            Complete("end", Message("""
+                {"answer":"115\nWest | 47\nEast | 68","fulfilled":true,"claims":[
+                {"claim":"115","quote":"115","source":"S2.1"},
+                {"claim":"West | 47","quote":"West | 47","source":"S1.1"},
+                {"claim":"East | 68","quote":"East | 68","source":"S1.1"}],
+                "conflicts":[],"questions":[],"assumptions":[]}
+                """)));
+        using var host = Build(handler, 4);
+        await host.StartAsync();
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        await engine.StartValidatedAsync("sum", "Add", [path], false, true, null, default);
+        var store = host.Services.GetRequiredService<IWorkStore>();
+        store.Edit("sum", ["[file:input.txt] Read", "[calc:add F1.1 F1.2]", "Report"]);
+        var job = await engine.ContinueAsync("sum", false, null, default);
+        Assert.Equal(WorkState.Completed, job.State);
+        Assert.Equal("115", job.Results[1]);
+        Assert.Equal("47 + 68 = 115", Assert.Single(job.Evidence[1].Sources).Detail);
+        Assert.Equal(4, job.Requests);
+        Assert.Equal(2, job.Tools);
+        Assert.DoesNotContain(job.Timeline, row => row.Step == 2 && !row.Planning);
+        await host.StopAsync();
+    }
+
     [Fact]
     public async Task RecordsTheSelectedFileForEachReadAsync()
     {

@@ -286,6 +286,28 @@ the first fact from step one. Inspect these under `Facts` in `task evidence NAME
 An unknown, duplicate or ambiguous quote invalidates the extraction. A question or conflict
 still uses the regular step envelope. Previously saved plans and claim envelopes remain supported.
 
+## Local arithmetic
+
+A checked plan can run a standalone calculation after its operands have been committed.
+For example, use the following plan for a pair of rows ending in `| 47` and `| 68`.
+
+```text
+[file:west.txt] Extract the sealed row.
+[file:east.txt] Extract the sealed row.
+[calc:add F1.1 F2.1]
+Report the total and quote both rows.
+```
+
+Use `add`, `subtract`, `multiply` or `divide` with two earlier facts. Each input must be
+a signed decimal with a point or an integer, alone or in the last pipe-delimited field,
+with up to 28 digits. The shared decimal calculator records the equation, references and
+result. The result is itself a fact (`F3.1` above). Inspect the operation and operand order
+when reviewing a plan. The host cannot infer whether a selected row or operation is appropriate.
+
+Each calculation consumes one task tool slot and no model request. The final synthesis
+still needs its own request. Missing facts, ambiguous formats, overflow, zero divisors
+and exhausted tool budgets stop for review. Edit the remaining plan to recover.
+
 ## Failure diagnostics
 
 After an exception, `task stats NAME` exposes `failure` with phase, step, last request when
