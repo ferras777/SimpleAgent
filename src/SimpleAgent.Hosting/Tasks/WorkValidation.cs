@@ -41,11 +41,11 @@ internal static class WorkValidation
         }
         if (!evidence.Questions.IsEmpty)
         {
-            return "Unanswered question";
+            return evidence.NeedsLookup ? "Read the assigned file for the current step" : "Unanswered question";
         }
         if (!evidence.Fulfilled)
         {
-            return "Goal incomplete";
+            return evidence.Step < item.Steps.Length ? "Finish just the current step" : "Goal incomplete";
         }
         if (evidence.Claims.IsEmpty)
         {
