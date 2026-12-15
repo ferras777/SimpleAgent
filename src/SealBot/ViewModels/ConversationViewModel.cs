@@ -89,7 +89,17 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
 
     private void Reset()
     {
-        _session.ResetConversation();
+        try
+        {
+            _session.ResetConversation();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or Microsoft.Extensions.Options.OptionsValidationException)
+        {
+            Transcript.Message("SealBot", "Could not clear the saved conversation. Check session settings and access.",
+                MessageKind.Error);
+            return;
+        }
         Transcript.Clear();
         _state.ClearFiles();
         UpdateFiles();

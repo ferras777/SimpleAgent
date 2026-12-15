@@ -25,7 +25,8 @@ Install the .NET 10 SDK and run either command from the repository root. Set `OP
 
 You can also start the **SealBot** project in Visual Studio.
 It uses the same `SimpleAgent__*` settings as the CLI. The window keeps one conversation
-in memory. Closing it clears the local chat.
+in memory. Closing it clears the local chat. To continue the provider conversation after closing
+SealBot, opt in to a [named session](#named-sessions).
 
 Use the sun or moon button in the title bar to switch between light and dark themes. SealBot remembers the choice.
 Enter sends a message and Shift+Enter inserts a line break. Use **Attach** to attach documents. A follow-up
@@ -1057,6 +1058,7 @@ Playback reads only the recording and renders the events in order. It works offl
 | --- | --- |
 | `demo` | Runs the fixed offline example through the same HTTP response parser, tool dispatcher and terminal renderer as a live task. |
 | `ask "question"` | Starts a fresh live session. OpenAI chooses among the tools advertised for this run. |
+| `--session NAME` | Resumes the last successful response saved under this name for `ask`. |
 | `--clarify` | Lets the model ask one question and read the user's reply from stdin during `ask`. |
 | `--out file.md` | Enables `write_report` for this live task and selects the output filename. |
 | `--record run.jsonl` | Saves the visible trace of a completed live task. |
@@ -1143,7 +1145,24 @@ The left column measures seconds from the start of the trace. A diamond opens a 
 
 One task can span several model turns. On each turn the client posts to `https://api.openai.com/v1/responses` with streaming enabled. It reads server-sent events until a terminal event arrives. For a completed response containing local function calls, it executes each call and posts the outputs together with their original `call_id` values and `previous_response_id`. When the response contains an answer and no pending calls, the run ends. [Function calling](https://developers.openai.com/api/docs/guides/function-calling) · [Streaming events](https://developers.openai.com/api/docs/guides/streaming-responses)
 
-Live requests set `store: true` so OpenAI can continue the previous response. The question, any invoked file contents and subsequent tool outputs become part of the API session. The utility writes its trace to standard output. Redirect it to keep a local transcript. [OpenAI conversation state and storage](https://developers.openai.com/api/docs/guides/conversation-state)
+Live research requests set `store: true` so OpenAI can continue the previous response. The question, any invoked file contents and subsequent tool outputs become part of the API session. The utility writes its trace to standard output. Redirect it to keep a local transcript. [OpenAI conversation state and storage](https://developers.openai.com/api/docs/guides/conversation-state)
+
+### Named sessions
+
+```powershell
+dotnet run --project src/SimpleAgent -- ask --session trip --no-web "My train leaves at 10 AM."
+dotnet run --project src/SimpleAgent -- ask --session trip --no-web "When should I arrive to be 20 minutes early?"
+```
+
+SealBot reads `SimpleAgent__SessionName` on startup. The CLI requires an explicit `--session`.
+Use 1–64 ASCII letters, digits, underscores or hyphens. Both hosts share the same per-user namespace.
+Use one writer per name. The last successful save wins. GAIA and demo runs stay isolated.
+
+The local checkpoint contains the provider response ID only. On Windows it lives in
+`%LOCALAPPDATA%\SimpleAgent\sessions\v1-trip.txt` for the example above. Reattach files and reconnect MCP
+after a restart. Previous messages and tool results may still be visible to the provider.
+Delete the checkpoint or start a new conversation in SealBot to forget the pointer locally.
+Provider retention and account access determine whether an old ID still works.
 
 ## Configuration and limits
 

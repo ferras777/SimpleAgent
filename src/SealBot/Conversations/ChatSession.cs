@@ -15,7 +15,7 @@ using SimpleAgent.OpenAI;
 
 namespace SealBot;
 
-/// <summary>Connects one in-memory desktop conversation to the shared agent and MCP sessions.</summary>
+/// <summary>Connects one desktop conversation to the shared agent and MCP sessions.</summary>
 internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgress, IResponseDiagnostics,
     IUserClarification, IToolApproval
 {
@@ -41,6 +41,13 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     /// <inheritdoc/>
     public void ResetConversation()
     {
+        var host = _host ??= AgentHost.Desktop(this, this);
+        host.Services.GetRequiredService<IConversationStore>().Reset();
+        ClearContext();
+    }
+
+    private void ClearContext()
+    {
         _previous = null;
         _files = [];
         _usage = new RunUsage();
@@ -65,7 +72,8 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
             Detail("File", Path.GetFileName(path));
         }
 
-        var task = AgentTask.ForChat(text, paths.Length == 0 ? _files : files, _previous);
+        var store = host.Services.GetRequiredService<IConversationStore>();
+        var task = AgentTask.ForChat(text, paths.Length == 0 ? _files : files, _previous ?? store.Load());
         Trace("Attachments", task.Files.IsEmpty ? "No files in context." :
             string.Join("\n", task.Files.Select((file, index) => $"{index + 1}. {file.Name}")));
         var connection = _connections.Current;
@@ -76,6 +84,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
 
         var result = await host.Services.GetRequiredService<IAgentRunner>().RunAsync(task, token, connection, this);
         token.ThrowIfCancellationRequested();
+        store.Save(result.FinalResponse);
         _previous = result.FinalResponse;
         _files = task.Files;
         foreach (var source in result.Sources)
@@ -164,7 +173,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
         }
         finally
         {
-            ResetConversation();
+            ClearContext();
             var host = _host;
             _host = null;
             host?.Dispose();

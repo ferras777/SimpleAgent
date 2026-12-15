@@ -16,13 +16,16 @@ internal sealed class ConsoleSession : ITaskSession
     /// <param name="runner">The model and tool coordinator.</param>
     /// <param name="trace">The current terminal timeline.</param>
     /// <param name="options">The live model configuration.</param>
+    /// <param name="store">The optional conversation checkpoint for this command.</param>
     /// <param name="clarification">The terminal input channel when clarification was enabled.</param>
     public ConsoleSession(IAgentRunner runner, IRunTrace trace, IOptions<OpenAiOptions> options,
-        IUserClarification? clarification = null)
+        IConversationStore store, IUserClarification? clarification = null)
     {
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(trace);
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(store);
+        _store = store;
         _runner = runner;
         _trace = trace;
         _model = options.Value.Model;
@@ -42,6 +45,10 @@ internal sealed class ConsoleSession : ITaskSession
         }
 
         var clarification = command.Clarify ? _clarification : null;
+        if (command.SessionName is not null && _store.Load() is { } previous)
+        {
+            task = task.Resume(previous);
+        }
         _trace.Begin(command, task, _model);
         var result = clarification is null
             ? await _trace.WaitAsync(() => _runner.RunAsync(task, token, externalTools))
@@ -52,11 +59,17 @@ internal sealed class ConsoleSession : ITaskSession
             throw new InvalidOperationException("The run ended without exporting the requested report.");
         }
 
+        token.ThrowIfCancellationRequested();
+        if (command.SessionName is not null)
+        {
+            _store.Save(result.FinalResponse);
+        }
         _trace.Finish(result);
         return result;
     }
 
     private readonly IAgentRunner _runner;
+    private readonly IConversationStore _store;
     private readonly IRunTrace _trace;
     private readonly string _model;
     private readonly IUserClarification? _clarification;

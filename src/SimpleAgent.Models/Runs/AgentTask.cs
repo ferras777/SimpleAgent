@@ -81,7 +81,17 @@ public sealed class AgentTask
     /// <summary>Gets the attachments available to this chat message.</summary>
     public ImmutableArray<Attachment> Files { get; private init; } = [];
     /// <summary>Gets the last completed response for a follow-up chat message.</summary>
-    public ResponseId? PreviousResponse { get; private init; }
+    public ResponseId? PreviousResponse { get; private set; }
+
+    /// <summary>Resumes a provider conversation while keeping this task's tools and file permissions.</summary>
+    /// <param name="previous">The last completed response from the named conversation.</param>
+    public AgentTask Resume(ResponseId previous)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        var task = (AgentTask)MemberwiseClone();
+        task.PreviousResponse = previous;
+        return task;
+    }
     /// <summary>Gets whether this task is a conversational desktop message.</summary>
     public bool IsChat { get; private init; }
 
