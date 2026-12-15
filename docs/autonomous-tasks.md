@@ -330,6 +330,13 @@ to rewrite the conclusion. Check the equation and selected rows before resuming.
 This check establishes consistency. A consistently quoted but irrelevant row can still
 produce an incorrect answer.
 
+A final claim can use the saved calculator source ID (`S3.1`) or its fact ID (`F3.1`).
+If no calculator ran in the final step, `calculator` also resolves to a single saved
+calculation with the exact quoted value. The host checks both the saved fact and the
+calculator observation. Two calculations with the same result require an explicit ID.
+An unknown ID or a partial value cannot fall back to a numeric guess. The same input
+citation checks apply to every form.
+
 ## Answers from saved facts
 
 A checked final step can return a template with references to saved facts.
