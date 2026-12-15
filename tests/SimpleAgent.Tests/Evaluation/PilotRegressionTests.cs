@@ -257,6 +257,56 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StopAsync();
     }
 
+    [Theory]
+    [InlineData("calculator", true)]
+    [InlineData("F3.1", true)]
+    [InlineData("S3.1", true)]
+    [InlineData("F2.1", false)]
+    [InlineData("S4.1", false)]
+    public async Task ResolvesOnlySupportedBalanceCitationsAsync(string source, bool valid)
+    {
+        var sample = PilotCase.Holdout.Single(entry => entry.Id == "balance");
+        string[] paths = [Path.Combine(_directory.FullName, "west.txt"), Path.Combine(_directory.FullName, "east.txt")];
+        await File.WriteAllTextAsync(paths[0], sample.West);
+        await File.WriteAllTextAsync(paths[1], sample.East);
+        var handler = new ScriptedHandler
+        {
+            Respond = request => Reply(sample, "sequential", request, facts: true, calculationSource: source)
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.Equal(valid ? WorkState.Completed : WorkState.NeedsReview, job.State);
+        Assert.Equal(valid ? 6 : 7, job.Requests);
+        Assert.Equal(valid ? 0 : 1, job.Repairs);
+        Assert.True(sample.CalculatorVerified(null, job));
+        var evidence = valid ? job.Evidence[^1] : job.PendingDraft!.Evidence;
+        Assert.Equal(valid ? "S3.1" : null, evidence.Claims.Single(c => c.Claim == "565").SourceId);
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public void RequiresOneExactCalculatorObservationForAResultAlias()
+    {
+        static WorkEvidence Saved(int step) => new()
+        {
+            Step = step, Sources = [new($"S{step}.1", "calculator", "formula", "565", "830 - 265 = 565")],
+            Facts = [new($"F{step}.1", $"S{step}.1", "565")]
+        };
+        var assertion = new WorkAssertion("565", "calculator", "565");
+        var first = Saved(3);
+        Assert.Null(WorkEvidence.SavedCalculation([first, Saved(4)], assertion));
+        Assert.Equal("S3.1", WorkEvidence.SavedCalculation([first, Saved(4)], assertion with { Source = "F3.1" }));
+        Assert.Null(WorkEvidence.SavedCalculation([first], assertion with { Quote = "56" }));
+        Assert.Null(WorkEvidence.SavedCalculation([first with { Facts = [] }], assertion));
+        Assert.Null(WorkEvidence.SavedCalculation([first with
+        {
+            Sources = [first.Sources[0] with { Tool = "read_file" }]
+        }], assertion));
+    }
+
     private static string? Operation(PilotCase sample) => sample.Id switch
     {
         "stock" or "registry" => "add",
@@ -267,7 +317,7 @@ public sealed class PilotRegressionTests : IDisposable
     };
 
     private static string Reply(PilotCase sample, string mode, JsonElement request, bool duplicate = false,
-        bool facts = false, bool literal = false, string? invoiceOperand = null)
+        bool facts = false, bool literal = false, string? invoiceOperand = null, string? calculationSource = null)
     {
         if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
         {
@@ -322,12 +372,12 @@ public sealed class PilotRegressionTests : IDisposable
             return facts ? Complete("row", Message(JsonSerializer.Serialize(new { facts = rows })))
                 : Submit(line, [(line, "read_file", line)], false);
         }
-        if (invoiceOperand is not null)
+        if (invoiceOperand is not null || calculationSource is not null)
         {
             string total = invoiceOperand == "F1.1" ? "56" : sample.Expected;
             return Submit($"Result: {total}\n{sample.WestLine}\n{sample.EastLine}",
                 [(sample.WestLine, "S1.1", sample.WestLine), (sample.EastLine, "S2.1", sample.EastLine),
-                    (total, "S3.1", total)], true);
+                    (total, calculationSource ?? "S3.1", total)], true);
         }
         if (literal)
         {
