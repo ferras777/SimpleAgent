@@ -337,7 +337,12 @@ The planner requests a strict JSON object. The host checks the full response, in
 count, file bindings and dependency markers. It also accepts a single JSON Markdown block.
 A checked task can spend one additional planning request on malformed JSON-shaped plans within
 its existing task budget. The planner receives the original input and format instructions.
-The invalid text stays out of the correction request. A second invalid response stops the run.
+The correction includes a rule code without the rejected text. Inspect `timeline[].plan_issue`
+in `task stats NAME` for the failed rule and one-based step when available. For example,
+`formula_syntax` indicates a malformed operation and `formula_reference` indicates a forward
+reference. File binding, plan shape, step limits and parallel group errors have separate codes.
+Both rejected responses count as rejections even if only one repair is allowed.
+A second invalid response stops the run.
 Provider exceptions, tool calls and plain text refusals do not trigger this correction.
 
 ## Step documents

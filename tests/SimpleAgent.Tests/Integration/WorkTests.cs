@@ -790,6 +790,7 @@ public sealed class WorkTests : IDisposable
         Assert.Equal(repair ? 1 : 0, result.Repairs);
         Assert.All(result.Timeline, row => Assert.True(row.Planning));
         var format = handler.Requests[0].GetProperty("text").GetProperty("format");
+        Assert.Equal("plan_json", result.Timeline[0].PlanIssue?.Code);
         Assert.Equal("research_steps", format.GetProperty("name").GetString());
         Assert.True(format.GetProperty("strict").GetBoolean());
         if (repair)
@@ -797,6 +798,29 @@ public sealed class WorkTests : IDisposable
             Assert.DoesNotContain("private-malformed", handler.Requests[1].ToString());
             Assert.Equal(["Compute", "Explain"], result.Steps.ToArray());
         }
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("[calc:wrong F1.1 F1.1]", "formula_syntax")]
+    [InlineData("[calc:add F1.1 F2.1]", "formula_reference")]
+    [InlineData("[file:private.txt] Read", "file_binding")]
+    public async Task PersistsBothPlanningFailuresWithoutResponseTextAsync(string instruction, string code)
+    {
+        string rejected = PLAN.Replace("Compute", "private-step").Replace("Explain", instruction + "\\\",\\\"Report");
+        var handler = new ScriptedHandler(rejected, rejected);
+        using var host = Build(handler);
+        await host.StartAsync();
+        await Assert.ThrowsAsync<InvalidDataException>(() => host.Services.GetRequiredService<IWorkEngine>()
+            .StartValidatedAsync("issue", "Goal", [], false, true, null, default));
+        var job = host.Services.GetRequiredService<IWorkStore>().Get("issue");
+        Assert.Equal(2, job.Rejections);
+        Assert.Equal(1, job.Repairs);
+        Assert.Equal(new WorkFailure("planning", 2, 2, code, 0), job.Failure);
+        Assert.All(job.Timeline, row => Assert.Equal(new WorkPlanIssue(code, 2), row.PlanIssue));
+        Assert.Contains(code, handler.Requests[1].ToString());
+        Assert.DoesNotContain("private", handler.Requests[1].ToString());
+        Assert.DoesNotContain("private", WorkCommand.Statistics(job));
         await host.StopAsync();
     }
 

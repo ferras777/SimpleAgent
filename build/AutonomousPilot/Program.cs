@@ -117,6 +117,7 @@ internal static class Program
             Status = failure ?? job?.State.ToString() ?? "Completed", Answer = answer,
             Correct = completed && sample.Correct(answer), Located = completed && sample.Located(answer, readings),
             Rejected = job?.Rejections ?? 0, Repairs = job?.Repairs ?? 0, Graph = job?.Graph,
+            PlanIssues = job?.Timeline.Where(r => r.PlanIssue != null).Select(r => new { r.Number, r.PlanIssue }),
             Reason = job?.Error, Failure = job?.Failure
         });
     }

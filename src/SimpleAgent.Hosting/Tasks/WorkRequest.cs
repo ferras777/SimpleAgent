@@ -7,6 +7,8 @@ public sealed record WorkRequest
     public int Number { get; init; }
     /// <summary>Gets whether this request generated a plan.</summary>
     public bool Planning { get; init; }
+    /// <summary>Gets the rejected planning rule, even when a later repair succeeds.</summary>
+    public WorkPlanIssue? PlanIssue { get; init; }
     /// <summary>Gets the one-based step being prepared or executed.</summary>
     public int Step { get; init; }
     /// <summary>Gets elapsed model time, absent for uncompleted calls.</summary>
