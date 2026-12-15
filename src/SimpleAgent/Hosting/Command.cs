@@ -47,12 +47,19 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
 
         if (args is ["plan", .. var goal])
         {
+            string? planName = null;
+            if (goal is ["--session", var name, .. var remaining] && !name.StartsWith("--", StringComparison.Ordinal))
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(name);
+                planName = name;
+                goal = remaining;
+            }
             string text = string.Join(' ', goal).Trim();
             if (text.Length == 0 || goal.Any(word => word.StartsWith("--", StringComparison.Ordinal)))
             {
                 throw new ArgumentException("Use plan \"goal\" without research options.");
             }
-            return new Command(text, false, null, false, true) { Plan = true };
+            return new Command(text, false, null, false, true) { Plan = true, SessionName = planName };
         }
 
         if (args.Length == 0 || args[0] is not ("demo" or "ask"))

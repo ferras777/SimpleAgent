@@ -282,7 +282,9 @@ Recheck the recovery tests when upgrading the package.
 The [CLI planner](../src/SimpleAgent.Logic/Planning/PlanRunner.cs) is a small example of a native
 harness session. Try `dotnet run --project src/SimpleAgent -- plan "Design a release checklist"`.
 The shared provider is an OpenAI Responses client adapted with `AsIChatClient`.
-The planner sets `StoredOutputEnabled = false` on each call. The harness therefore has the messages
+With `plan --session NAME`, the host restores the agent's serialized session before calling `RunAsync`
+and replaces the local snapshot after success. The planner sets `StoredOutputEnabled = false` on each call.
+The harness therefore has the messages
 it needs to shorten the history. It exposes the todo tools and the current planning mode.
 Switching to execution, local files, skills and web search are disabled.
 

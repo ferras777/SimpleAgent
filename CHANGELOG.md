@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v1.8.0** adds `plan --session NAME` to serialize local Microsoft Agent Framework sessions. Research pointers remain separate.
+
 **v1.7.0** adds `--evaluation-store` for Microsoft evaluation records and a deterministic arithmetic regression check in CI.
 
 **v1.6.0** adds opt-in OTLP export for CLI and desktop operations, token usage, tool outcomes and recoveries. See [local diagnostics](Readme.md#local-diagnostics).

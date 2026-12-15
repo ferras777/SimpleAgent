@@ -67,13 +67,48 @@ public sealed class PlanningTests
         Assert.Throws<ArgumentException>(() => Command.Parse(["plan"]));
     }
 
-    private static PlanRunner CreatePlanner(HttpClient http, int maxTurns)
+    [Fact]
+    public async Task NamedPlannerResumesLocallyAndOnlyCommitsCompleteAnswersAsync()
+    {
+        var command = Command.Parse(["plan", "--session", "release", "Design a release"]);
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var settings = Options.Create(new SessionOptions
+            {
+                SessionName = command.SessionName, DirectoryPath = directory.FullName
+            });
+            using var first = new HttpClient(new ScriptedHandler(MODE_CALL, FINAL_ANSWER));
+            await CreatePlanner(first, 3, new PlanningSessionStore(settings)).PlanAsync(command.Question, default);
+            var path = Assert.Single(directory.GetFiles()).FullName;
+            var before = await File.ReadAllTextAsync(path);
+            Assert.DoesNotContain("fixture", before);
+            Assert.Null(new ConversationStore(settings).Load());
+            using var failed = new HttpClient(new ScriptedHandler(MODE_CALL));
+            await Assert.ThrowsAsync<TurnLimitExceededException>(() =>
+                CreatePlanner(failed, 1, new PlanningSessionStore(settings)).PlanAsync("Fail", default));
+            Assert.Equal(before, await File.ReadAllTextAsync(path));
+            var handler = new ScriptedHandler(FINAL_ANSWER);
+            using var second = new HttpClient(handler);
+            await CreatePlanner(second, 2, new PlanningSessionStore(settings)).PlanAsync("Refine", default);
+            var request = Assert.Single(handler.Requests);
+            Assert.False(request.GetProperty("store").GetBoolean());
+            Assert.Contains(command.Question, request.GetProperty("input").GetRawText());
+            Assert.Contains("Draft, test, deploy.", request.GetProperty("input").GetRawText());
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    private static PlanRunner CreatePlanner(HttpClient http, int maxTurns, IAgentSessionStore? store = null)
     {
         var options = Options.Create(new OpenAiOptions { ApiKey = "fixture" });
         var trace = new RunTrace(Session.CreateConsole(TextWriter.Null));
         var provider = ResponsesClient.CreateProvider(http, options, trace);
         return new PlanRunner(new PlanningChatClient(provider, options),
-            Options.Create(new RunOptions { MaxTurns = maxTurns }));
+            Options.Create(new RunOptions { MaxTurns = maxTurns }), store);
     }
 
     [Fact]

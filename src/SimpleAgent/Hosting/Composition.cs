@@ -82,7 +82,7 @@ internal static class Composition
             builder.Services.AddTransient<IPlanRunner>(sp => new PlanRunner(
                 new PlanningChatClient(sp.GetRequiredService<Microsoft.Extensions.AI.IChatClient>(),
                     sp.GetRequiredService<IOptions<OpenAiOptions>>()),
-                sp.GetRequiredService<IOptions<RunOptions>>()));
+                sp.GetRequiredService<IOptions<RunOptions>>(), sp.GetRequiredService<IAgentSessionStore>()));
         }
         configure?.Invoke(builder.Services);
         return builder.Build();

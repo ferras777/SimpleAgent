@@ -74,6 +74,8 @@ The CLI [planner](../src/SimpleAgent.Logic/Planning/PlanRunner.cs) uses a separa
 with the built-in todo and mode providers. Its [chat client](../src/SimpleAgent.OpenAI/PlanningChatClient.cs)
 disables stored output. This keeps history under the control of the harness's context window strategy.
 It shares the host's provider, timeout and request budget settings. It never binds research functions.
+For explicitly named plans, [PlanningSessionStore](../src/SimpleAgent.Hosting/Sessions/PlanningSessionStore.cs)
+calls the agent's own session serializer and deserializer. A failed run leaves the previous JSON file intact.
 
 [RunToolDispatcher](../src/SimpleAgent.Logic/RunToolDispatcher.cs) checks each function against the
 names offered at the start of the turn. Hosted search runs at the provider. A clarification channel
