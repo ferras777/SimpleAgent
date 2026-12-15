@@ -13,6 +13,19 @@ public sealed record WorkEvidence
         int step = number ?? item.Results.Length + 1;
         var sources = ObserveSources(item, result, step);
         var evidence = new WorkEvidence { Step = step, Sources = sources };
+        if (item.Validate && step < item.Steps.Length
+            && WorkDocuments.Binding(item, item.Steps[step - 1]) is { } document)
+        {
+            var facts = WorkFact.Extract(result.Answer, evidence, document);
+            if (!facts.IsEmpty)
+            {
+                return (string.Join(Environment.NewLine, facts.Select(fact => fact.Quote)), evidence with
+                {
+                    Structured = true, Fulfilled = true, Facts = facts,
+                    Claims = [.. facts.Select(fact => new WorkClaim(fact.Quote, fact.Quote, fact.SourceId))]
+                });
+            }
+        }
         var draft = Parse(result.Answer);
         if (draft is null)
         {
@@ -114,6 +127,8 @@ public sealed record WorkEvidence
     public bool NeedsLookup { get; init; }
     /// <summary>Gets observed source excerpts.</summary>
     public ImmutableArray<WorkSource> Sources { get; init; } = [];
+    /// <summary>Gets verified passages extracted independently of the final wording.</summary>
+    public ImmutableArray<WorkFact> Facts { get; init; } = [];
     /// <summary>Gets assertions and their matched source identifiers.</summary>
     public ImmutableArray<WorkClaim> Claims { get; init; } = [];
     /// <summary>Gets unresolved conflicting observations.</summary>
