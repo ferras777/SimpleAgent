@@ -194,6 +194,24 @@
                                                  ToolTip="Experimental review. Follow-ups use the research draft."/>
                                 </StackPanel>
                             </Border>
+                            <Button Command="{Binding ManageLibrary}" Padding="7,8" MaxWidth="102"
+                                    ToolTip="{Binding LibraryHint}" AutomationProperties.Name="Skills and knowledge">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                        <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding LibraryActive}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource Tint}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <DockPanel>
+                                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding LibraryLabel}" Margin="6,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                            </Button>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <Button x:Name="Stop" Content="■   Stop" Background="{DynamicResource Hover}"
                                         Command="{Binding Stop}" Visibility="{Binding Busy, Converter={StaticResource Visible}}" Margin="0,0,6,0"/>

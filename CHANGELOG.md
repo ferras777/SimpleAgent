@@ -2,6 +2,10 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.18.0** adds [Library](docs/library.md) to SealBot. Save a selection of local documents,
+preview a trusted Agent Skill and reuse either or both across chats. Local search finds up to
+three passages with their source locations for each question.
+
 **v2.17.1** records [review rejection codes](docs/evaluation.md#review-rejections) in evaluation
 reports and documents the [v2.16.1 pilot](docs/conflicting-evidence.md#v2161-pilot).
 

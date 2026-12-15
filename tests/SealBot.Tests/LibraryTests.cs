@@ -1,0 +1,177 @@
+using System.IO;
+using SimpleAgent.Models.Documents;
+using Xunit;
+
+namespace SealBot.Tests;
+
+public sealed class LibraryTests : IDisposable
+{
+    [Fact]
+    public async Task ReopensOnlyPathsAndKeepsTheOriginalFilesWhenDeletingAsync()
+    {
+        var path = Path.Combine(_root.FullName, "travel.md");
+        await File.WriteAllTextAsync(path, "Railway private text");
+        ChatLibrary? active = null;
+        var model = new LibraryViewModel(Catalog, null, value => { active = value; return true; })
+        {
+            Name = "Travel", SelectFiles = () => [path, path], Confirm = _ => false
+        };
+        await model.AddFiles.ExecuteAsync();
+        Assert.Single(model.Files);
+        await model.Activate.ExecuteAsync();
+        Assert.Null(active);
+        Assert.Empty(Catalog.Read());
+        model.Confirm = _ => true;
+        await model.Activate.ExecuteAsync();
+        Assert.NotNull(active);
+        Assert.DoesNotContain("private text", await File.ReadAllTextAsync(CatalogPath));
+        Assert.Single(Catalog.Read());
+        await File.WriteAllTextAsync(path, "Different content");
+        var attachment = Attachment.FromUtf8("current.txt", "user attachment"u8);
+        var task = active.CreateTask("Railway", [attachment], null, default);
+        Assert.Equal(2, task.Files.Length);
+        Assert.Same(attachment, task.Attachment);
+        Assert.Equal("Railway private text", Assert.Single(task.Passages).Text);
+        var next = active.CreateTask("Railway", [attachment], new("previous"), default);
+        Assert.Equal(2, next.Files.Length);
+        Assert.Equal("previous", next.PreviousResponse!.Value);
+        Assert.Throws<ArgumentException>(() =>
+            active.CreateTask("Railway", [Attachment.FromUtf8("TRAVEL.md", "x"u8)], null, default));
+        await model.Disable.ExecuteAsync();
+        Assert.Null(active);
+        var reopened = new LibraryViewModel(Catalog, null, _ => true) { Confirm = _ => true };
+        Assert.Null(reopened.Selected);
+        reopened.Selected = Assert.Single(reopened.Entries);
+        Assert.Equal(path, Assert.Single(reopened.Files));
+        await reopened.Delete.ExecuteAsync();
+        Assert.Empty(Catalog.Read());
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task RequiresReviewAfterSkillChangesAndSupportsStandaloneSkillsAsync()
+    {
+        var skill = _root.CreateSubdirectory("inspect");
+        var path = Path.Combine(skill.FullName, "SKILL.md");
+        await File.WriteAllTextAsync(path, "---\nname: inspect\ndescription: Check\n---\nPrivate instructions");
+        ChatLibrary? active = null;
+        var model = new LibraryViewModel(Catalog, null, value => { active = value; return true; })
+        {
+            SelectSkill = () => path, Confirm = _ => true
+        };
+        await model.ChooseSkill.ExecuteAsync();
+        Assert.Equal("inspect", model.Name);
+        Assert.Contains("Private instructions", model.Preview);
+        await File.AppendAllTextAsync(path, " updated");
+        await model.Activate.ExecuteAsync();
+        Assert.Contains("changed", model.Message);
+        Assert.Null(active);
+        Assert.Empty(Catalog.Read());
+        await model.ChooseSkill.ExecuteAsync();
+        await model.Activate.ExecuteAsync();
+        Assert.NotNull(active);
+        Assert.Empty(active.Knowledge.Documents);
+        Assert.Contains("updated", active.Preview);
+        Assert.DoesNotContain("Private instructions", await File.ReadAllTextAsync(CatalogPath));
+        await model.ClearSkill.ExecuteAsync();
+        Assert.False(model.Activate.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task BrokenDocumentsLeaveTheChatAndSavedEntryAloneAsync()
+    {
+        var file = Path.Combine(_root.FullName, "missing.md");
+        var model = new LibraryViewModel(Catalog, null, _ => throw new InvalidOperationException("Unexpected reset"))
+        {
+            Name = "Guides", SelectFiles = () => [file], Confirm = _ => true
+        };
+        await model.AddFiles.ExecuteAsync();
+        await model.Activate.ExecuteAsync();
+        Assert.True(model.Idle);
+        Assert.Contains("missing.md", model.Message);
+        Assert.Empty(Catalog.Read());
+        await model.RemoveFile.ExecuteAsync(file);
+        Assert.Empty(model.Files);
+        Assert.False(model.Activate.CanExecute(null));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ChatLibrary.OpenAsync(new LibraryEntry("Guides", [file], null), null, new CancellationToken(true)));
+    }
+
+    [Fact]
+    public async Task CatalogSupportsRenamingAndRejectsDuplicateNamesAndRemotePathsAsync()
+    {
+        var file = Path.Combine(_root.FullName, "guide.md");
+        var entry = new LibraryEntry("Guides", [file], null);
+        await Catalog.SaveAsync(entry, null, default);
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Catalog.SaveAsync(entry with { Name = "guides" }, null, default));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Catalog.SaveAsync(new("Remote", [@"\\server\files\abc.md"], null), null, default));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Catalog.SaveAsync(new("Bad", [file + ".exe"], null), null, default));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Catalog.SaveAsync(new("Bad", [], file), null, default));
+        await Catalog.SaveAsync(entry with { Name = "Updated" }, "Guides", default);
+        Assert.Equal("Updated", Assert.Single(Catalog.Read()).Name);
+    }
+
+    [Fact]
+    public async Task SwitchResetsConversationOnlyAfterConfirmedLoadAsync()
+    {
+        var path = Path.Combine(_root.FullName, "travel.md");
+        await File.WriteAllTextAsync(path, "Railway text");
+        var chat = new ChatFixture();
+        await using var model = chat.CreateModel(new DesktopFixture());
+        model.Draft = "Previous draft";
+        var editor = model.CreateLibraryEditor(Catalog);
+        editor.Name = "Travel";
+        editor.SelectFiles = () => [path];
+        await editor.AddFiles.ExecuteAsync();
+        editor.Confirm = _ => false;
+        await editor.Activate.ExecuteAsync();
+        Assert.Equal(0, chat.Resets);
+        Assert.Equal("Previous draft", model.Draft);
+        editor.Confirm = _ => true;
+        await editor.Activate.ExecuteAsync();
+        Assert.Equal(1, chat.Resets);
+        Assert.Empty(model.Draft);
+        Assert.Equal("Travel", model.LibraryLabel);
+        Assert.True(model.LibraryActive);
+        await model.NewChat.ExecuteAsync();
+        Assert.True(model.LibraryActive);
+        var reopened = model.CreateLibraryEditor(Catalog);
+        reopened.Confirm = _ => true;
+        await reopened.Disable.ExecuteAsync();
+        Assert.Null(chat.Library);
+        Assert.False(model.LibraryActive);
+        Assert.Equal(3, chat.Resets);
+    }
+
+    [Fact]
+    public async Task LockedCatalogKeepsTheOriginalAndDoesNotResetTheChatAsync()
+    {
+        var path = Path.Combine(_root.FullName, "guide.md");
+        await File.WriteAllTextAsync(path, "Local content");
+        await Catalog.SaveAsync(new LibraryEntry("Guides", [path], null), null, default);
+        int resets = 0;
+        var editor = new LibraryViewModel(Catalog, "Guides", _ => ++resets > 0) { Confirm = _ => true };
+        editor.Name = "Revised";
+        using (File.Open(CatalogPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            await editor.Activate.ExecuteAsync();
+            Assert.NotEmpty(editor.Message);
+            Assert.Equal(0, resets);
+            Assert.Equal("Guides", Assert.Single(Catalog.Read()).Name);
+        }
+        await editor.Activate.ExecuteAsync();
+        Assert.Equal(1, resets);
+        Assert.Equal("Revised", Assert.Single(Catalog.Read()).Name);
+        Assert.Equal(2, _root.GetFiles().Length);
+    }
+
+    public void Dispose() => _root.Delete(true);
+
+    private string CatalogPath => Path.Combine(_root.FullName, "catalog.json");
+    private LibraryCatalog Catalog => new(CatalogPath);
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory();
+}

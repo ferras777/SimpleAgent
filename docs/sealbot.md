@@ -9,6 +9,9 @@ It uses the same `SimpleAgent__*` settings as the CLI. The window keeps one conv
 in memory. Closing it clears the local chat. To continue the provider conversation after closing
 SealBot, opt in to a [named session](running-tasks.md#named-sessions).
 
+Choose [**Library**](library.md) beside the research modes to save a set of documents,
+review a skill or use both together. The button shows the active library name.
+
 Open **Manage memory** beside MCP to [save or edit notes](memory.md) for future chats.
 Memory starts off unless you configure a profile. Switching profiles or turning memory off
 asks for confirmation before starting a fresh chat.
