@@ -2,10 +2,70 @@
 
 [Evaluation guide](evaluation.md#autonomous-release-assessment) · [Cases and keys](../build/AutonomousPilot/Case.cs)
 
-**Single and checked sequential each passed two of four new cases. Checked parallel passed one.**
-Single and sequential both returned the wrong refund after reading an obsolete PDF page.
-Keep Single as the default. The [proposed v3.0.0 criteria](evaluation.md#proposed-v300-release-criteria)
-remain open.
+**Checked parallel passed three of four cases. Single and checked sequential each passed two.**
+Keep Single as the default. One paired round with incomplete usage is too little evidence
+for a default change or a major release.
+
+## Mixed documents follow-up on v2.77.0
+
+On 15 December 2026 we repeated the [v2.73.0 round](#mixed-documents-on-v2730) once using
+`gpt-5.4-mini`. We verified identical input bytes, questions, scoring code, mode order and
+limits. All 12 attempts counted, including failures and reviews. No attempt was rerun.
+The round used 78 of 120 requests, down from 92. Strict passes rose from 5 to 7 of 12.
+Completed answers failing the strict check fell from three to two. The Single permit error
+left incomplete token usage. A total token or cost comparison would be misleading.
+
+| Mode | Strict passes | New passes | Lost passes | Requests | Median per attempt |
+| --- | ---: | --- | --- | ---: | ---: |
+| Single | 2 → 2 | refund | dispatch | 22 → 21 | 9.27 → 7.13 s |
+| Checked sequential | 2 → 2 | permit | clinic | 32 → 29 | 12.92 → 11.74 s |
+| Checked parallel | 1 → 3 | permit, dispatch | None | 38 → 28 | 12.65 → 9.44 s |
+
+### Attempt details
+
+| Mode | Completed | Answer and sources | With tools | Requests | Reported tokens | Total time | Rejections | Repairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Single | 3/4 | 3/4 | 2/4 | 21 | Incomplete | 42.724 s | 0 | 0 |
+| Checked sequential | 3/4 | 2/4 | 2/4 | 29 | 58,505 | 44.901 s | 2 | 1 |
+| Checked parallel | 3/4 | 3/4 | 3/4 | 28 | 52,261 | 35.713 s | 1 | 0 |
+
+| Case | Single | Checked sequential | Checked parallel |
+| --- | --- | --- | --- |
+| Night permit | InvalidDataException (10) | Pass (6) | Pass (6) |
+| Medical dispatch | Unverified calculation (3) | Pass (8) | Pass (8) |
+| Credit refund | Pass (5) | NeedsReview (7) | NeedsReview (7) |
+| Weekend clinic | Pass (3) | Wrong result (8) | Pass (7) |
+
+Parentheses show model requests. A strict pass requires a completed result, both exact
+source records in the requested order and an observed matching calculation where required.
+
+- **Night permit.** Both checked modes finished in six requests with two reads and one
+  decision step. Single issued multiple attachment switches, read the same east page twice
+  in one turn and ended with `InvalidDataException` on request ten. The report has no
+  accepted answer or detailed exception reason for this attempt.
+- **Medical dispatch.** All three returned 137 with the right rows. Single skipped the
+  requested calculator. Both checked modes verified 74 + 63. Parallel passed without a repair.
+- **Credit refund.** Single used 864 from the current page and returned 535. Both checked
+  modes reached the current page but omitted Maya from the west lookup instruction. They
+  calculated 925 − 329 = 596 using Ivo's credit and then cited Maya's 864. Input validation
+  stopped both drafts for review. No completed answer used the archived credit.
+- **Weekend clinic.** Sequential returned an entire record in the result field instead of
+  just Lyra. Both sources were correct. Parallel recovered the literal rows and passed.
+
+Parallel requests overlapped on permit and dispatch only. Median times include failures
+and review stops. Four cases per mode cannot establish a general speed advantage.
+These cases informed the implementation and now serve as regression inputs.
+
+### Changes after measurement
+
+In v2.78.0 the planner is instructed to repeat the requested subject in each relevant read.
+A [local check](autonomous-tasks.md#checking-the-subject-before-calculation) stops the
+observed credit mismatch before subtraction. Scripted replays cover both checked modes.
+The table reports v2.77.0 only. No paid follow-up measured this additional check.
+
+Next, give PDF reads explicit file handles, check requested calculator use in Single and
+validate the result field independently of its supporting records. Use a new held-out set
+for the [release decision](evaluation.md#proposed-v300-release-criteria).
 
 ## Mixed documents on v2.73.0
 
