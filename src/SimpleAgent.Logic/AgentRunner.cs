@@ -67,6 +67,17 @@ public sealed class AgentRunner : IAgentRunner
             ?? throw new InvalidOperationException("The agent harness requires a chat client.");
         var session = await agent.CreateSessionAsync(token);
         var response = await agent.RunAsync(task.Question, session, cancellationToken: token);
+        while (response.Messages.SelectMany(message => message.Contents)
+            .OfType<ToolApprovalRequestContent>().ToArray() is { Length: > 0 } requests)
+        {
+            var decisions = new ChatMessage(ChatRole.User, new List<AIContent>());
+            foreach (var request in requests)
+            {
+                decisions.Contents.Add(await chat.DecideAsync(request, clarification as IToolApproval, token));
+            }
+
+            response = await agent.RunAsync([decisions], session, cancellationToken: token);
+        }
         var completed = response.Messages.LastOrDefault()?.RawRepresentation as RunResult
             ?? throw new InvalidDataException("Expected a completed run from the agent.");
         _logger.LogDebug("Run completed after {TurnCount} model turns", completed.Turns);

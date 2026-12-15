@@ -220,7 +220,7 @@ sequenceDiagram
 | Recovery | A `continue` statement restarts the loop. | The harness evaluates the last response and resumes the same session for an eligible retry. |
 | Function calls | `FunctionCall` and a list of `ToolExecution` objects | [RunFunction](../src/SimpleAgent.Logic/RunFunction.cs) binds an `AIFunction` to the original call and returns `FunctionResultContent`. |
 | Continuation | The runner passes `ToolContinuation` explicitly. | [RunChatClient](../src/SimpleAgent.Logic/RunChatClient.cs) checks `ConversationId` and `call_id` before building a `ToolContinuation`. |
-| Tool permissions | The dispatcher checks each call. | The same [dispatcher](../src/SimpleAgent.Logic/RunToolDispatcher.cs) checks the turn's permissions and the connected MCP server. |
+| Tool permissions | The dispatcher checks each call. | `ApprovalRequiredAIFunction` pauses risky MCP calls. The [dispatcher](../src/SimpleAgent.Logic/RunToolDispatcher.cs) also checks the turn's permissions and the connected MCP definition. |
 | Provider protocol | HTTP, SSE, function schemas and citations | The shared OpenAI `IChatClient` owns the SDK pipeline. [ResponsesClient](../src/SimpleAgent.OpenAI/ResponsesClient.cs) uses its protocol overload for raw search statuses, missing usage fields and citations. |
 | Observability | `IRunObserver` events and JSONL recordings | `OpenTelemetryAgent` adds tracing under the `SimpleAgent` source with message content collection disabled. |
 

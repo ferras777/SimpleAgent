@@ -24,6 +24,17 @@ internal sealed class RunContext : IAsyncDisposable
 
     internal RunHistory History { get; } = new();
 
+    internal bool RequiresApproval(FunctionCall call) =>
+        _task.ExternalTools.TryGetValue(call.Name, out var tool) && tool.RequiresApproval;
+
+    internal ToolExecution Reject(FunctionCall call)
+    {
+        var result = ToolExecution.Failed(call, "The user did not approve this operation.");
+        _observer.ToolStarted(call);
+        _observer.ToolFinished(result);
+        return result;
+    }
+
     internal async Task<(AgentTask Turn, ModelTurn Response)> RequestAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

@@ -16,6 +16,19 @@ namespace SimpleAgent.Tests;
 public sealed class McpRunTests
 {
     [Fact]
+    public async Task ServerPolicyOverridesReadOnlyHintAsync()
+    {
+        await using var server = new McpFixture();
+        var options = new McpOptions
+        {
+            Servers = new() { ["orders"] = new McpServerOptions { Url = new Uri(server.Url), RequireApproval = true } }
+        };
+        await using var tools = await McpToolSession.OpenAsync(Options.Create(options), default);
+        Assert.NotEmpty(tools.Definitions);
+        Assert.All(tools.Definitions, definition => Assert.True(definition.RequiresApproval));
+    }
+
+    [Fact]
     public async Task DiscoversAllowedMcpToolsAndReturnsCallResultsThroughResponsesAsync()
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));

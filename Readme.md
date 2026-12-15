@@ -140,6 +140,13 @@ export OPENAI_API_KEY
 ### Let the agent ask for clarification
 
 Pass `--clarify` to let the agent ask one focused question if it needs a decision or a source it could not find.
+
+The same flag enables interactive MCP approvals in the CLI. SealBot uses the chat input.
+An MCP call requires confirmation unless the server marks it read-only without a destructive hint.
+Set `"requireApproval": true` inside a server entry to confirm **every** call, including reads.
+Server annotations are advisory. Connect only to trusted servers and restrict their allowed tools.
+Review the tool name and arguments, then type `yes` to authorize that single invocation.
+Other replies, end of input and runs without a channel deny the operation. Only the decision reaches the model.
 The terminal shows the question and reads one line from stdin. The next model turn receives your reply
 and continues the original task with the evidence it already collected.
 

@@ -15,6 +15,8 @@ public sealed record McpServerOptions
     public Dictionary<string, string?>? Headers { get; init; }
     /// <summary>The permitted tool names.</summary>
     public string?[]? Tools { get; init; }
+    /// <summary>Require confirmation even for tools that the server marks as read-only.</summary>
+    public bool RequireApproval { get; init; }
 
     /// <summary>Whether the endpoint and transport settings agree.</summary>
     public bool IsValid => (Tools is null || Tools.All(name => !string.IsNullOrWhiteSpace(name)))

@@ -6,8 +6,18 @@ using SimpleAgent.Models.Turns;
 namespace SimpleAgent.Terminal;
 
 /// <summary>Reads one reply from the terminal for a model clarification question.</summary>
-internal sealed class ConsoleClarification : IUserClarification
+internal sealed class ConsoleClarification : IUserClarification, IToolApproval
 {
+    /// <inheritdoc/>
+    public async Task<bool> ApproveAsync(FunctionCall call, CancellationToken token)
+    {
+        string args = System.Text.Json.JsonSerializer.Serialize(call.Arguments);
+        await _output.WriteLineAsync($"Allow MCP tool {call.Name} with arguments {args}? Type yes to allow once.");
+        await _output.FlushAsync(token);
+        string? reply = await Task.Run(() => _input.ReadLineAsync(token).AsTask(), token).WaitAsync(token);
+        return string.Equals(reply?.Trim(), "yes", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Connects the clarification channel to the CLI streams.</summary>
     /// <param name="input">The stream used to read the user's reply.</param>
     /// <param name="output">The stream used to show the question.</param>

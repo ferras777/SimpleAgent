@@ -89,6 +89,7 @@ internal sealed class McpFixture : IAsyncDisposable
     {
         name,
         description = "Return the order number.",
+        annotations = new { readOnlyHint = true },
         inputSchema = new { type = "object", properties = new { order = new { type = "integer" } } }
     };
 

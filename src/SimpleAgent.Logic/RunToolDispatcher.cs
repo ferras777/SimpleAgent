@@ -26,9 +26,9 @@ internal sealed class RunToolDispatcher
             return ToolExecution.Failed(call, "This tool is disabled for this turn.");
         }
 
-        if (turn.ExternalTools.ContainsKey(call.Name))
+        if (turn.ExternalTools.TryGetValue(call.Name, out var definition))
         {
-            if (_external is null || !_external.Definitions.Any(tool => tool.Name == call.Name))
+            if (_external is null || !_external.Definitions.Contains(definition))
             {
                 return ToolExecution.Failed(call, "The external tool is unavailable for this turn.");
             }
