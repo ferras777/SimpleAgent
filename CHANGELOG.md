@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.44.0** renders [answers from saved facts](docs/autonomous-tasks.md#answers-from-saved-facts) with host-generated citations.
+
 **v2.43.0** evaluates [local arithmetic](docs/autonomous-tasks.md#local-arithmetic) over extracted facts.
 
 **v2.42.0** separates [fact extraction](docs/autonomous-tasks.md#extracted-facts) from answer writing.

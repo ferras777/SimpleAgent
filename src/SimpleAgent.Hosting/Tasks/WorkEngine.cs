@@ -380,7 +380,12 @@ internal sealed class WorkEngine : IWorkEngine
         });
         string stage = index + 1 == item.Steps.Length ? SYNTHESIZE : LOOKUP;
         bool extract = item.Validate && bound is not null && index + 1 < item.Steps.Length;
+        bool template = item.Validate && index + 1 == item.Steps.Length && item.Evidence.Any(e => !e.Facts.IsEmpty);
         string format = extract ? WorkFact.FORMAT : stage + WorkEvidence.FORMAT;
+        if (template)
+        {
+            format += "\n" + WorkTemplate.FORMAT;
+        }
         string question = INSTRUCTIONS + format + "\n" + context;
         var task = available.Count == 0 ? new AgentTask(question, item.Web, null)
             : AgentTask.ForChat(question, available, null);
@@ -417,7 +422,7 @@ internal sealed class WorkEngine : IWorkEngine
     }
 
     private string Provider => _model.Value.ChatEndpoint?.AbsoluteUri ?? "responses";
-    private const int MAX_RESULT = 16_000;
+    internal const int MAX_RESULT = 16_000;
     private const int MAX_FILES = 8;
     private const string LOOKUP =
         "This is an intermediate step. The goal is background only. Complete just current. " +

@@ -79,6 +79,12 @@ internal static class WorkValidation
                 return $"Missing evidence from {name}";
             }
         }
+        if (evidence.Step == item.Steps.Length && item.Evidence.LastOrDefault() is { } previous
+            && previous.Facts.Any(fact => previous.Sources.Any(source => source.Tool == ToolNames.CALCULATOR
+                && source.Id == fact.SourceId) && !evidence.Claims.Any(claim => claim.SourceId == fact.SourceId)))
+        {
+            return "Missing calculated result";
+        }
         if (item.Results.Length + 1 == item.Steps.Length && !item.Files.IsEmpty
             && !evidence.Claims.Any(claim => sources[claim.SourceId!].Document))
         {

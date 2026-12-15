@@ -26,6 +26,10 @@ public sealed record WorkEvidence
                 });
             }
         }
+        if (WorkTemplate.Render(item, result.Answer, evidence) is { } rendered)
+        {
+            return (rendered.Answer, rendered.Evidence);
+        }
         var draft = Parse(result.Answer);
         if (draft is null)
         {
