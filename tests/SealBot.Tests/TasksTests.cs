@@ -108,6 +108,44 @@ public sealed class TasksTests : IDisposable
         Assert.Equal("2024", Assert.Single(store.Get("sample").Replies).Answer);
     }
 
+    [Fact]
+    public async Task NavigatesFromReportToMatchedSourceAndResetsBetweenTasksAsync()
+    {
+        IWorkStore store = new WorkStore(Options.Create(new WorkOptions { Root = _root.FullName }));
+        store.Create(Example() with
+        {
+            State = WorkState.Completed, Results = ["First", "Total 6"],
+            Evidence =
+            [
+                new WorkEvidence
+                {
+                    Step = 1, Sources = [new WorkSource("S1.1", "calculator", "calculator", "6", "2 * 3 = 6")],
+                    Assumptions = ["January only"]
+                },
+                new WorkEvidence { Step = 2, Claims = [new WorkClaim("Total 6", "6", "S1.1")] }
+            ]
+        });
+        var panel = new TasksViewModel(store, (_, _) => throw new InvalidOperationException());
+        panel.Selected = Assert.Single(panel.Items);
+        Assert.True(panel.ShowOverview);
+        panel.Section = "Findings";
+        Assert.Contains("January only", panel.Notes);
+        panel.Section = "Report";
+        Assert.Equal("Total 6", panel.Report);
+        Assert.Single(panel.Claims);
+        await panel.InspectSource.ExecuteAsync("missing");
+        Assert.True(panel.ShowReport);
+        await panel.InspectSource.ExecuteAsync("S1.1");
+        Assert.True(panel.ShowEvidence);
+        Assert.Equal("6", Assert.Single(panel.Observations).Excerpt);
+        Assert.True(panel.Focused);
+        await panel.ClearFocus.ExecuteAsync();
+        Assert.False(panel.Focused);
+        await panel.New.ExecuteAsync();
+        Assert.True(panel.ShowOverview);
+        Assert.Empty(panel.Observations);
+    }
+
     private static WorkItem Example() => new()
     {
         Name = "sample", Goal = "Check", Model = "fixture", Provider = "responses", Limits = new WorkOptions(),

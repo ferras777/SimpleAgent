@@ -18,6 +18,19 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         Clear = new ChatCommand(_ => ClearFiles(), () => Idle && Creating && _files.Length > 0);
         Start = new ChatCommand(_ => RunAsync(), () => Idle && Creating
             && !string.IsNullOrWhiteSpace(_goal) && MemoryOptions.IsProfileName(_name.Trim()));
+        InspectSource = new ChatCommand(value =>
+        {
+            if (value is string id && AllSources.Any(entry => entry.Id == id))
+            {
+                _focus = id;
+                Section = EVIDENCE;
+            }
+        }, () => Inspecting);
+        ClearFocus = new ChatCommand(_ =>
+        {
+            _focus = null;
+            Update();
+        }, () => Focused);
         Answer = new ChatCommand(_ => Try(SaveReply), () => Idle && Waiting && !string.IsNullOrWhiteSpace(_reply));
         Resume = new ChatCommand(_ => RunAsync(), () => CanContinue);
         Replan = new ChatCommand(_ => RunAsync(true), () => CanContinue);
@@ -70,6 +83,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         }
         if (!Editing)
         {
+            Section = PLAN;
             Pending = string.Join(Environment.NewLine, item.Steps.Skip(item.Results.Length));
             Editing = true;
             return;
@@ -93,7 +107,8 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     {
         if (_item?.Name != item?.Name)
         {
-            _showMetrics = false;
+            _section = OVERVIEW;
+            _focus = null;
         }
         if (_item?.Name != item?.Name || _item?.Question != item?.Question)
         {
@@ -208,7 +223,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
         foreach (var command in new[] { New, Refresh, Attach, Clear, Start, Resume, Replan, Pause, Cancel,
-                     Edit, Export, Answer })
+                     Edit, Export, Answer, InspectSource, ClearFocus })
         {
             command.Refresh();
         }
@@ -241,7 +256,8 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     public ChatCommand Cancel { get; }
     public ChatCommand Edit { get; }
     public ChatCommand Export { get; }
-    private bool CanContinue => Idle && !Editing && _item?.State is WorkState.Paused or WorkState.Failed or WorkState.NeedsReview;
+    private bool CanContinue => Idle && !Editing
+        && _item?.State is WorkState.Paused or WorkState.Failed or WorkState.NeedsReview;
     public bool Idle => _running is null;
     public bool Creating => _item is null;
     public bool Inspecting => !Creating;
@@ -256,24 +272,94 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     public string FileNames => _files.Length == 0
         ? "No files selected" : string.Join(", ", _files.Select(Path.GetFileName));
     public string Sources => (Web ? "Web enabled · " : "Web off · ") + FileNames;
-    public string Status => _item is null ? "New task" : $"{_item.State} · {_item.Results.Length}/{_item.Steps.Length}";
+    public string Status => _item is null ? "New task" : $"{StatusName} · {_item.Results.Length}/{_item.Steps.Length}";
+    private string StatusName => _item?.State switch
+    {
+        WorkState.WaitingForInput => "Waiting for input",
+        WorkState.NeedsReview => "Needs review",
+        _ => _item?.State.ToString() ?? string.Empty
+    };
+    public string Latest => _item?.Results.LastOrDefault() ?? "No steps completed yet.";
+    public string CurrentLabel => _item?.State is WorkState.Running ? "Current step" : "Task progress";
     public double Progress => _item is { Steps.Length: > 0 } item ? (double)item.Results.Length / item.Steps.Length : 0;
     public string Usage => _item is null ? string.Empty
         : $"{Count(_item.Requests, "request")} · {Count(_item.Tools, "tool")} · {_item.Tokens:N0} tokens · " +
             $"{_item.Elapsed.TotalSeconds:N1}s · {Cost(_item.EstimatedUsd)}";
-    public bool ShowMetrics
+    public ChatCommand InspectSource { get; }
+    public ChatCommand ClearFocus { get; }
+    public IReadOnlyList<string> Sections { get; } = [OVERVIEW, PLAN, EVIDENCE, FINDINGS, TIMELINE, REPORT];
+    public string Section
     {
-        get => _showMetrics;
+        get => _section;
         set
         {
-            if (_showMetrics != value)
+            if (value != _section && Sections.Contains(value))
             {
-                _showMetrics = value;
+                _section = value;
+                if (value != EVIDENCE)
+                {
+                    _focus = null;
+                }
                 Update();
             }
         }
     }
-    public bool ShowResults => !ShowMetrics;
+
+    public bool ShowMetrics
+    {
+        get => Section == TIMELINE;
+        set => Section = value ? TIMELINE : PLAN;
+    }
+    public bool ShowResults => Section == PLAN;
+    public bool ShowOverview => Section == OVERVIEW;
+    public bool ShowEvidence => Section == EVIDENCE;
+    public bool ShowFindings => Section == FINDINGS;
+    public bool ShowNotes => ShowFindings && Notes.Length > 0;
+    public bool ShowReport => Section == REPORT;
+    public bool Focused => _focus is not null;
+    public bool ShowClaims => ShowFindings || ShowReport;
+    public string NextStep => _item is not { } item ? string.Empty : item.State switch
+    {
+        WorkState.Completed => "Report ready",
+        WorkState.WaitingForInput => "Your input is needed",
+        WorkState.NeedsReview => "Review the pending draft in Plan",
+        WorkState.Cancelled => "Task cancelled",
+        _ => item.Steps.Skip(item.Results.Length).FirstOrDefault() ?? "Preparing the plan"
+    };
+    public string Summary => _item is not { } item ? string.Empty
+        : $"{AllSources.Count()} sources · {AllClaims.Count(c => c.SourceId is not null)} linked claims · " +
+            $"{item.Repairs} repairs · {item.Replans} replans";
+    public string Checks => _item?.Validate == true ? "Quoted evidence required" : "Standard checks";
+    public string Report => _item is { State: WorkState.Completed, Results.Length: > 0 } item
+        ? item.Results[^1] : "The final report will appear after the task completes.";
+    public string Notes => _item is not { } item ? string.Empty : string.Join("\n\n",
+        item.Evidence.SelectMany(e => NotesFor(e, $"Step {e.Step}"))
+            .Concat(item.PendingDraft is { } draft ? NotesFor(draft.Evidence, "Draft") : [])
+            .Concat(item.Replies.Select(reply => $"Your decision · {reply.Question}\n{reply.Answer}")));
+
+    private static IEnumerable<string> NotesFor(WorkEvidence evidence, string label) =>
+        evidence.Conflicts.Select(note => $"{label} · Conflict\n{note}")
+            .Concat(evidence.Assumptions.Select(note => $"{label} · Assumption\n{note}"))
+            .Concat(evidence.Questions.Select(note => $"{label} · Open question\n{note}"));
+
+    private IEnumerable<WorkSource> AllSources => (_item?.Evidence ?? []).SelectMany(e => e.Sources)
+        .Concat(_item?.PendingDraft?.Evidence.Sources ?? []);
+    private IEnumerable<WorkClaim> AllClaims => (_item?.Evidence ?? []).SelectMany(e => e.Claims);
+    public IEnumerable<WorkSource> Observations => AllSources.Where(entry => !Focused || entry.Id == _focus);
+    public string EvidenceHint => !AllSources.Any() ? "No recorded observations for this task."
+        : Focused ? "Selected source" : "Saved excerpts · Select a claim in Findings to inspect its source.";
+    private IEnumerable<WorkClaim> VisibleClaims => ShowReport
+        ? (_item?.Evidence.FirstOrDefault(e => _item.State == WorkState.Completed
+            && e.Step == _item.Results.Length)?.Claims ?? [])
+        : AllClaims;
+    public string ClaimsLabel => VisibleClaims.Any() ? "Claims and sources" : "No recorded claims.";
+    public IEnumerable<object> Claims => VisibleClaims.Select(claim => new
+    {
+        claim.Claim, claim.Quote, claim.SourceId,
+        Link = claim.SourceId is null ? "Unmatched" : $"View {claim.SourceId}  →",
+        Linked = claim.SourceId is not null
+    });
+
     public string Budget => _item is null ? string.Empty
         : $"Limits · {_item.Limits.MaxRequests} requests · {_item.Limits.MaxTools} tools · " +
             $"{_item.Limits.MaxTokens:N0} tokens · {_item.Limits.MaxMinutes} min";
@@ -340,7 +426,14 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     private string _reply = string.Empty;
     private string _goal = string.Empty;
     private string[] _files = [];
-    private bool _showMetrics;
+    private const string OVERVIEW = "Overview";
+    private const string PLAN = "Plan";
+    private const string FINDINGS = "Findings";
+    private const string EVIDENCE = "Evidence";
+    private const string TIMELINE = "Timeline";
+    private const string REPORT = "Report";
+    private string _section = OVERVIEW;
+    private string? _focus;
     private WorkItem? _item;
     private Task? _running;
     private CancellationTokenSource? _stop;

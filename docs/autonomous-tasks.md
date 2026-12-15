@@ -14,7 +14,7 @@ a planning request. Leave the review checkbox selected to inspect the plan befor
 
 ![A paused task in SealBot with two example results and one pending step](sealbot-tasks.png)
 
-Use **Edit plan** to change the remaining steps, one per line. **Save steps** keeps completed results.
+Open **Plan** and use **Edit plan** to change the remaining steps, one per line. **Save steps** keeps completed results.
 **Resume** advances the task. **Pause** stops after the current step. **Retry** restarts a failed step.
 **Cancel task** requires confirmation and is permanent. **Export Markdown** writes the final answer
 to a new file you select. Close the task window to continue chatting while the task runs. The checklist button is highlighted
@@ -62,7 +62,7 @@ within one `ask` invocation.
 If a lookup uncovered a missing assumption, pause and choose **Replan** in SealBot or run
 `task replan sales` in the CLI. This makes one structured planning request using the saved goal,
 previous plan, filenames and completed evidence. The new proposal replaces only the unfinished
-steps. Review it before resuming. Use **Edit plan** instead to supply changes without a model call.
+steps. Review it before resuming. Open **Plan** and use **Edit plan** instead to supply changes without a model call.
 A failed or interrupted replan keeps the old steps until a new proposal succeeds or you edit them.
 
 The executor holds an exclusive lock per task. If a process stops unexpectedly, opening the task
@@ -71,7 +71,7 @@ Recovery never sends a model request. Resume only when you are ready to repeat t
 
 ## Usage and costs
 
-Select **Timeline** on a saved task to inspect each model request, including the planner.
+Open **Timeline** on a saved task to inspect each model request, including the planner.
 The task duration covers active execution. Each row measures only a model request. The tool
 counts include local dispatches and hosted searches observed on that turn.
 
@@ -170,3 +170,24 @@ Saving a reply leaves the task paused. Resume starts the unfinished step again, 
 decisions with the model. The same file permissions and remaining budget apply. Replanning also sees
 your decisions. Questions can contain untrusted text. Keep secrets out of replies, the local database
 and shell history. Cancel the task if you do not want to answer.
+
+## Research workspace
+
+Open a saved task from the checklist beside **Trace**. The six sections share the same saved state.
+
+| Section | Contents |
+| --- | --- |
+| Overview | Next action, source and claim counts, remaining work and configured limits |
+| Plan | Completed results, pending instructions and any draft held for review |
+| Evidence | Saved excerpts with tool arguments, document names, citations and calculator equations |
+| Findings | Reported claims, conflicts, assumptions and your answers |
+| Timeline | Per-request timing, tool calls, errors, token use and optional price estimates |
+| Report | Completed answer with links for its reported claims |
+
+![Inspecting claims in the SealBot research workspace](sealbot-task-findings.png)
+
+Select **View S1.1** beside a claim to inspect the corresponding saved observation.
+**All sources** returns to the full list. Links stay inside SealBot and never open untrusted files
+or URLs. Markdown export still writes just the completed answer. Screenshots use illustrative data.
+
+![Source excerpts saved for a research task](sealbot-task-evidence.png)
