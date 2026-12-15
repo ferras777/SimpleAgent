@@ -837,6 +837,18 @@ public sealed class WorkTests : IDisposable
         var variants = format.GetProperty("schema").GetProperty("properties").GetProperty("steps")
             .GetProperty("items").GetProperty("anyOf");
         Assert.Equal(4, variants.GetArrayLength());
+        var calculation = variants.EnumerateArray().Select(v => v.GetProperty("properties"))
+            .Single(p => p.TryGetProperty("operation", out _));
+        foreach (string field in new[] { "left", "right" })
+        {
+            var ids = calculation.GetProperty(field).GetProperty("enum").EnumerateArray()
+                .Select(id => id.GetString()).ToArray();
+            Assert.Equal(48, ids.Distinct().Count());
+            Assert.Contains("F1.1", ids);
+            Assert.Contains("F6.8", ids);
+            Assert.DoesNotContain("F7.1", ids);
+            Assert.DoesNotContain("{F1.1}", ids);
+        }
         Assert.All(variants.EnumerateArray(), schema =>
         {
             Assert.False(schema.GetProperty("additionalProperties").GetBoolean());
@@ -890,6 +902,36 @@ public sealed class WorkTests : IDisposable
         var json = """{"steps":[""" + step + """,{"kind":"answer","instruction":"Done"}]}""";
         var error = Assert.Throws<InvalidDataException>(() => WorkPlanner.Parse(item, json));
         Assert.Equal(new WorkPlanIssue(expected, 1), WorkPlanIssue.From(error));
+    }
+
+    [Theory]
+    [InlineData("F1.1", "F2.1", null)]
+    [InlineData("F1.2", "F2.1", "formula_reference")]
+    [InlineData("F1.1", "F2.2", "formula_reference")]
+    [InlineData("{F1.1}", "F2.1", "formula_left")]
+    [InlineData("F1.1", "2", "formula_right")]
+    public void LimitsReplannedOperandsToCommittedFactsAndPriorProducers(string left, string right, string? code)
+    {
+        var item = new WorkItem
+        {
+            Name = "typed", Goal = "Run", Model = "m", Provider = "local", Limits = new WorkOptions(), Validate = true,
+            Steps = ["Read", "Answer"], Results = ["12"],
+            Evidence = [new WorkEvidence { Step = 1, Facts = [new("F1.1", "S1.1", "12")] }]
+        };
+        object[] steps =
+        [
+            new { kind = "calculate", operation = "add", left = "F1.1", right = "F1.1" },
+            new { kind = "calculate", operation = "divide", left, right },
+            new { kind = "answer", instruction = "Finish" }
+        ];
+        string json = JsonSerializer.Serialize(new { steps });
+        if (code is null)
+        {
+            Assert.Equal("[calc:divide F1.1 F2.1]", WorkPlanner.Parse(item, json)[2]);
+            return;
+        }
+        var error = Assert.Throws<InvalidDataException>(() => WorkPlanner.Parse(item, json));
+        Assert.Equal(new WorkPlanIssue(code, 3), WorkPlanIssue.From(error));
     }
 
     [Fact]

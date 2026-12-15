@@ -361,6 +361,13 @@ facts and `answer` ends the plan. For example, a parallel checked task can retur
 }
 ```
 
+The schema limits each operand to fact IDs from `F1.1` through `F6.8`. In an eight-step plan,
+step six is the latest possible input because the calculation and final answer follow it.
+During validation a read can supply up to eight facts, a calculation supplies one, and
+a research step supplies none. Replanning uses only the actual facts of completed steps.
+A missing row still stops execution for review. `formula_left` or `formula_right` identifies
+an invalid ID and `formula_reference` identifies an unavailable fact.
+
 The host checks field names, allowed files, concurrency and references, then converts the
 steps to the same editable plan used by SealBot, CLI and saved jobs. Existing string plans
 remain readable. A structurally valid plan can still choose the wrong operation or inputs.
@@ -373,8 +380,8 @@ A checked task can spend one additional planning request on malformed JSON-shape
 its existing task budget. The planner receives the original input and format instructions.
 The correction includes a rule code without the rejected text. Inspect `timeline[].plan_issue`
 in `task stats NAME` for the failed rule and one-based step when available. For example,
-`formula_syntax` indicates a malformed operation and `formula_reference` indicates a forward
-reference. File binding, plan shape, step limits and parallel group errors have separate codes.
+`formula_syntax` indicates malformed editor syntax, `formula_operation` flags an unsupported
+typed calculation and `formula_reference` indicates an unavailable input. File binding, plan shape, step limits and parallel group errors have separate codes.
 Both rejected responses count as rejections even if only one repair is allowed.
 A second invalid response stops the run.
 Provider exceptions, tool calls and plain text refusals do not trigger this correction.

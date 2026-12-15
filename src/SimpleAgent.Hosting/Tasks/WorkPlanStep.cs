@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.AI;
@@ -9,7 +10,29 @@ namespace SimpleAgent.Hosting;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record WorkPlanStep
 {
-    internal static string Compile(JsonElement value, WorkItem item, int number, bool last)
+    internal static ImmutableArray<string> Compile(JsonElement steps, WorkItem item)
+    {
+        var pending = ImmutableArray.CreateBuilder<string>();
+        var available = item.Evidence.SelectMany(entry => entry.Facts).Select(fact => fact.Id)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var value in steps.EnumerateArray())
+        {
+            int number = item.Results.Length + pending.Count + 1;
+            var step = ReadStep(value, number);
+            pending.Add(step.Format(item, number, pending.Count + 1 == steps.GetArrayLength(), available));
+            if (step.Kind == READ)
+            {
+                available.UnionWith(WorkFact.References(number));
+            }
+            else if (step.Kind == CALCULATE)
+            {
+                available.Add(WorkFact.Reference(number, 1));
+            }
+        }
+        return pending.ToImmutable();
+    }
+
+    private static WorkPlanStep ReadStep(JsonElement value, int number)
     {
         if (value.ValueKind != JsonValueKind.Object)
         {
@@ -32,47 +55,62 @@ internal sealed record WorkPlanStep
         {
             throw WorkPlanIssue.Invalid("step_shape", "Unexpected step fields.", number);
         }
-        if (last != (step.Kind == ANSWER))
+        return step;
+    }
+
+    private string Format(WorkItem item, int number, bool last, HashSet<string> available)
+    {
+        if (last != (Kind == ANSWER))
         {
             throw WorkPlanIssue.Invalid("answer_position", "End the plan with one answer.", number);
         }
-        if (step.Kind == CALCULATE)
+        if (Kind == CALCULATE)
         {
-            if (!item.Validate || step.Operation is null || !_operations.Contains(step.Operation)
-                || !ValidReference(step.Left) || !ValidReference(step.Right)
-                || step.Instruction is not null || step.File is not null || step.Parallel is not null)
+            if (!item.Validate || Operation is null || !_operations.Contains(Operation)
+                || Instruction is not null || File is not null || Parallel is not null)
             {
-                throw WorkPlanIssue.Invalid("formula_syntax", "Expected an operation and two fact IDs.", number);
+                throw WorkPlanIssue.Invalid("formula_operation", "Use a supported checked operation.", number);
             }
-            return $"[calc:{step.Operation} {step.Left} {step.Right}]";
+            ValidateOperand(Left, available, number, "formula_left");
+            ValidateOperand(Right, available, number, "formula_right");
+            return $"[calc:{Operation} {Left} {Right}]";
         }
-        string? text = step.Instruction?.Trim();
-        if (step.Kind is not (READ or RESEARCH or ANSWER) || string.IsNullOrEmpty(text)
-            || step.Left is not null || step.Right is not null || step.Operation is not null
-            || (step.Kind == READ) != (step.File is not null) || last == step.Parallel.HasValue
+        string? text = Instruction?.Trim();
+        if (Kind is not (READ or RESEARCH or ANSWER) || string.IsNullOrEmpty(text)
+            || Left is not null || Right is not null || Operation is not null
+            || (Kind == READ) != (File is not null) || last == Parallel.HasValue
             || text.StartsWith(WorkGraph.PREFIX, StringComparison.Ordinal)
             || text.StartsWith("[file:", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("[calc:", StringComparison.OrdinalIgnoreCase))
         {
             throw WorkPlanIssue.Invalid("step_shape", "Check the step fields and omit editor markers.", number);
         }
-        if (step.Parallel == true && (!item.Parallel || number <= item.Results.Length + 1))
+        if (Parallel == true && (!item.Parallel || number <= item.Results.Length + 1))
         {
             throw WorkPlanIssue.Invalid("parallel_group", "Only group pending independent steps.", number);
         }
-        if (step.File is not null)
+        if (File is not null)
         {
-            if (!WorkDocuments.Names(item).Contains(step.File, StringComparer.OrdinalIgnoreCase))
+            if (!WorkDocuments.Names(item).Contains(File, StringComparer.OrdinalIgnoreCase))
             {
                 throw WorkPlanIssue.Invalid("file_binding", "Use an approved filename.", number);
             }
-            text = $"[file:{step.File}] {text}";
+            text = $"[file:{File}] {text}";
         }
-        return step.Parallel == true ? WorkGraph.PREFIX + text : text;
+        return Parallel == true ? WorkGraph.PREFIX + text : text;
     }
 
-    private static bool ValidReference(string? id) =>
-        id is not null && System.Text.RegularExpressions.Regex.IsMatch(id, FACT_ID);
+    private static void ValidateOperand(string? id, HashSet<string> available, int number, string code)
+    {
+        if (id is null || !_operands.Contains(id))
+        {
+            throw WorkPlanIssue.Invalid(code, "Expected a fact ID such as F1.1.", number);
+        }
+        if (!available.Contains(id))
+        {
+            throw WorkPlanIssue.Invalid("formula_reference", "Use a fact from an earlier read or calculation.", number);
+        }
+    }
 
     private static object Variant(string kind, object fields)
     {
@@ -88,12 +126,13 @@ internal sealed record WorkPlanStep
     {
         var text = new { type = "string" };
         var flag = new { type = "boolean" };
+        var operand = new { type = "string", @enum = _operands };
         var operation = new { type = "string", @enum = _operations };
         object[] variants =
         [
             Variant(READ, new { file = text, instruction = text, parallel = flag }),
             Variant(RESEARCH, new { instruction = text, parallel = flag }),
-            Variant(CALCULATE, new { operation, left = text, right = text }),
+            Variant(CALCULATE, new { operation, left = operand, right = operand }),
             Variant(ANSWER, new { instruction = text })
         ];
         return ChatResponseFormat.ForJsonSchema(JsonSerializer.SerializeToElement(new
@@ -114,7 +153,7 @@ internal sealed record WorkPlanStep
     private const int INPUT_FIELDS = 4;
     private const int RESEARCH_FIELDS = 3;
     private const int ANSWER_FIELDS = 2;
-    private const string FACT_ID = @"\AF[1-8]\.[1-8]\z";
+    private const int CALCULATION_AND_ANSWER = 2;
     private const string KIND = "kind";
     private const string READ = "read";
     private const string RESEARCH = "research";
@@ -126,5 +165,7 @@ internal sealed record WorkPlanStep
     };
     private static readonly string[] _operations =
         [.. Enum.GetNames<ArithmeticOperation>().Select(name => name.ToLowerInvariant())];
+    private static readonly string[] _operands =
+        [.. Enumerable.Range(1, WorkItem.MAX_STEPS - CALCULATION_AND_ANSWER).SelectMany(WorkFact.References)];
     internal static readonly ChatResponseFormat Schema = CreateSchema();
 }
