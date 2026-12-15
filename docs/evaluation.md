@@ -14,10 +14,11 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
-In the [v2.52.0 comparison](autonomous-pilot.md#operand-checks-on-v2520), sequential execution
-passed all four cases, including both calculations. The ordinary and parallel modes passed
-two each. The parallel invoice answer quoted a different row from the one used in the formula.
-Keep checked execution opt-in and defer v3.0.0.
+On the [four new cases in v2.58.0](autonomous-pilot.md#independent-cases-on-v2580),
+Single and checked parallel execution each passed three cases. Checked sequential execution
+passed two and accepted a decision based on two different studios. All six calculations
+passed the tool check. Two attempts stopped on invalid plans. Keep checked execution
+opt-in and defer v3.0.0.
 
 The [offline task suite](autonomous-tasks.md#offline-evaluation)
 checks orchestration. [Integration tests](../tests/SimpleAgent.Tests/Integration/WorkTests.cs) also cover
@@ -35,7 +36,7 @@ A promotion decision needs complete, comparable runs. Check that the candidate p
 correct answers and improves correctness or latency without increased false acceptance. Also rehearse
 a stopped worker, a changed source, a lost approval and a time-zone change in a disposable profile.
 [Regression tests](autonomous-pilot.md#regression-coverage) exercise twelve cases in all three modes.
-The original set has two live rounds and the second set has three. Keep them for regression testing and
+The three sets have two, three and one live rounds respectively. Keep them for regression testing and
 reserve new inputs for a generalization check. An unattended OS restart rehearsal remains open.
 
 ## Compare two revisions
