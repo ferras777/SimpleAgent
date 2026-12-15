@@ -12,6 +12,18 @@ Attach files, ask a follow-up question and switch between **Answer**, **Activity
 | --- | --- |
 | [![SealBot charts monthly orders from January to July in dark mode.](docs/sealbot-csv-chart.png)](docs/sealbot-csv-chart.png) | [![SealBot shows a three-day forecast in light mode.](docs/sealbot-weather.png)](docs/sealbot-weather.png) |
 
+## Choose a research mode
+
+Select **Single**, **Auto**, **Workflow** or **Team** beside **Attach**. [See routing rules and CLI flags](docs/routing.md).
+
+[![Single uses one agent. Auto routes locally. Workflow checks evidence. Team adds independent review.](docs/research-modes.svg)](docs/routing.md)
+
+## Connect MCP and add Skills
+
+| [MCP · Connect a tool server](docs/mcp.md#connect-mcp-tools) | [Skills · Activate a skill in Library](docs/library.md#try-it-with-the-repository) |
+| --- | --- |
+| [![Connect the local research server and inspect its three tools.](docs/sealbot-mcp.gif)](docs/sealbot-mcp.gif) | [![Preview the evidence-audit skill and activate the Audit library.](docs/sealbot-skills.gif)](docs/sealbot-skills.gif) |
+
 ## Watch the agent work
 
 The **SimpleAgent CLI** shows each model turn, tool call and source. Record a run to replay it offline, compare two runs or evaluate a set of questions against reference answers.
