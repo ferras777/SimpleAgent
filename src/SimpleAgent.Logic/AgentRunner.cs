@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Models.Runs;
+using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
 
 namespace SimpleAgent.Logic;
@@ -146,6 +147,10 @@ public sealed class AgentRunner : IAgentRunner
         if (!RequestedLines.Supported(task, draft, records))
         {
             return "Requested lines could not be verified against the named files.";
+        }
+        if (!RequestedResult.Supported(task.Question, draft.Answer, records))
+        {
+            return "The result field does not match the requested format or cited records.";
         }
         return RequestedCalculation.Supported(task.Question, draft, records) ? null
             : "The requested calculator result could not be verified against the answer and cited amounts.";

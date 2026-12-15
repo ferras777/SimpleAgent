@@ -195,6 +195,73 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StopAsync();
     }
 
+    [Theory]
+    [InlineData("single")]
+    [InlineData("sequential")]
+    [InlineData("parallel")]
+    public async Task RepairsClinicRowInPlaceOfTheNameAsync(string mode)
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == "clinic");
+        var paths = sample.WriteFiles(_directory.FullName);
+        int drafts = 0;
+        var handler = new ScriptedHandler
+        {
+            Respond = request =>
+            {
+                string response = Reply(sample, mode, request, facts: mode != "single");
+                string correct = "Result: " + sample.Expected;
+                if (response.Contains(correct, StringComparison.Ordinal) && Interlocked.Increment(ref drafts) == 1)
+                {
+                    return response.Replace(correct, "Result: " + sample.WestLine, StringComparison.Ordinal);
+                }
+                return response;
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        if (mode == "single")
+        {
+            var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+            var run = await host.Services.GetRequiredService<IAgentRunner>()
+                .RunAsync(AgentTask.ForChat(sample.Goal, files, null), default);
+            Assert.True(sample.Correct(run.Answer));
+            Assert.True(sample.Located(run.Answer, run, null));
+        }
+        else
+        {
+            var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+            var job = await host.Services.GetRequiredService<IWorkEngine>()
+                .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+            Assert.Equal(WorkState.Completed, job.State);
+            Assert.Equal(1, job.Repairs);
+            Assert.True(sample.Correct(job.Results[^1]));
+            Assert.True(sample.Located(job.Results[^1], null, job));
+        }
+        Assert.Equal(2, drafts);
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("clinic", "Result: Lyra", true)]
+    [InlineData("clinic", "Result: Mira", false)]
+    [InlineData("clinic", "Result: W15 | dental | certified | Lyra", false)]
+    [InlineData("clinic", "Lyra", false)]
+    [InlineData("clinic", "Result: Lyra\nExtra", false)]
+    [InlineData("permit", "Result: no", true)]
+    [InlineData("permit", "Result: maybe", false)]
+    [InlineData("dispatch", "Result: 137", true)]
+    [InlineData("dispatch", "Result: 137 units", false)]
+    [InlineData("dispatch", "Result: 137.4", false)]
+    public void ChecksTheFirstFieldIndependentlyOfBothCitations(string id, string first, bool accepted)
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == id);
+        var answer = $"{first}\n{sample.WestLine}\n{sample.EastLine}";
+        string[] records = [sample.WestLine, sample.EastLine];
+        Assert.Equal(accepted, SimpleAgent.Models.Tools.RequestedResult.Supported(sample.Goal, answer, records));
+        Assert.False(SimpleAgent.Models.Tools.RequestedResult.Supported(sample.Goal, answer, [.. records.Reverse()]));
+        Assert.True(SimpleAgent.Models.Tools.RequestedResult.Supported("Explain your choice", answer, records));
+    }
+
     [Fact]
     public async Task RejectsCorrectDecisionFromSupersededPagesAsync()
     {

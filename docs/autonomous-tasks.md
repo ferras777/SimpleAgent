@@ -435,6 +435,17 @@ The comparison ignores case and trims outer whitespace. It checks identity only.
 resolve aliases, parse quoted delimiters or decide whether a status meets the requested
 conditions. Free-form questions retain the existing citation checks.
 
+### Checking a labelled result
+
+An explicit template such as `Result: <answer>` enables a separate first-line check in Single
+and checked tasks. An integer must be an integer without additional text. A yes/no field
+must contain one of the requested choices. A requested name must be a whole field in each
+delimited supporting record. Copying an entire row into the result is rejected. For a three-line
+request, the other two lines must match the verified records in the requested order.
+
+This is a format and evidence check. The host cannot infer whether a yes/no decision is true
+from its spelling. Free-form responses do not need this template.
+
 ### Requested calculator evidence
 
 For an explicit instruction such as "use the calculator", Single verifies a numeric first-line

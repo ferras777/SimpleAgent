@@ -125,6 +125,10 @@ internal static class WorkValidation
         {
             return ENTITY_MISMATCH;
         }
+        if (evidence.Step == item.Steps.Length && !ResultSupported(item.Goal, draft, required, sources))
+        {
+            return "Give just the requested result in the first field and cite exact records in order.";
+        }
         if (evidence.Step == item.Steps.Length && item.Evidence.LastOrDefault() is { } previous
             && previous.Facts.Any(fact => previous.Sources.Any(source => source.Tool == ToolNames.CALCULATOR
                 && source.Id == fact.SourceId) && !evidence.Claims.Any(claim => claim.SourceId == fact.SourceId)))
@@ -137,6 +141,31 @@ internal static class WorkValidation
             return "Missing document evidence";
         }
         return ACCEPT;
+    }
+
+    private static bool ResultSupported(string goal, WorkDraft draft, string[] required,
+        IReadOnlyDictionary<string, WorkSource> sources)
+    {
+        if (!RequestedResult.IsRequested(goal))
+        {
+            return true;
+        }
+        var requested = required.Select(name => (Name: name, Index: DocumentRecords.Position(goal, name)))
+            .Where(file => file.Index >= 0).OrderBy(file => file.Index);
+        var lines = draft.Answer.ReplaceLineEndings("\n").Split('\n',
+            StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        List<string> records = [];
+        foreach (var file in requested)
+        {
+            string? row = lines.Skip(1).FirstOrDefault(line => draft.Evidence.Claims.Any(claim =>
+                claim.Quote == line && sources[claim.SourceId!].Covers(file.Name)));
+            if (row is null)
+            {
+                return false;
+            }
+            records.Add(row);
+        }
+        return RequestedResult.Supported(goal, draft.Answer, records);
     }
 
     private static bool ContainsNumber(string text, string expected)
