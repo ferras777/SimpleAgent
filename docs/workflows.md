@@ -49,4 +49,5 @@ time, filtered aggregation, percentage change and consecutive-month analysis.
 
 Use the official local GAIA scorer. Require a strict increase in correct answers, no loss of any previously
 correct task and complete, comparable runs before promoting the team. A single four-task pilot is exploratory.
+See the [recorded results and release decision](team-review.md#pilot-results).
 Record usage and latency separately. Do not retry failed tasks to select a favorable outcome.

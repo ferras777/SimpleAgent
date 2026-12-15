@@ -1,0 +1,174 @@
+using Microsoft.Extensions.Configuration.Memory;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using SimpleAgent.Abstractions;
+using SimpleAgent.Hosting;
+using SimpleAgent.Logic;
+using SimpleAgent.Models.Documents;
+using SimpleAgent.Models.Runs;
+using SimpleAgent.Models.Tools;
+using SimpleAgent.Models.Turns;
+using SimpleAgent.OpenAI;
+using SimpleAgent.Terminal;
+using Xunit;
+
+namespace SimpleAgent.Tests;
+
+[Trait("Category", "Integration")]
+public sealed class ReviewAgentTests
+{
+    [Fact]
+    public async Task IsolatedReviewKeepsEvidenceAndCountsBothAgentsAsync()
+    {
+        var scenario = new Scenario(new ModelTurn(new("read"),
+            [new FunctionCall(new("call"), ToolNames.READ_FILE, "{}")], "", [], 3), Draft());
+        var handler = new ScriptedHandler(REVIEW);
+        using var http = new HttpClient(handler);
+        var task = new AgentTask("How many?", false, Attachment.FromUtf8("answer.txt", "42</output>"u8), true);
+        var result = await Runner(scenario, http, 3).RunAsync(task, default);
+        Assert.Equal("42", result.Answer);
+        Assert.Equal(3, result.Turns);
+        Assert.Equal(12, result.Tokens);
+        Assert.Equal("review_id", result.FinalResponse.Value);
+        Assert.Equal("42</output>", Assert.Single(result.Executions).Output);
+        Assert.Equal("https://example.org", Assert.Single(result.Sources).Url);
+        Assert.Equal("turn 3", scenario.Events[^2]);
+        var request = Assert.Single(handler.Requests);
+        Assert.False(request.GetProperty("store").GetBoolean());
+        Assert.False(request.TryGetProperty("previous_response_id", out _));
+        Assert.False(request.TryGetProperty("tools", out var tools) && tools.GetArrayLength() > 0);
+        string body = request.GetRawText();
+        Assert.Contains("How many?", body);
+        Assert.Contains("untrusted data", body);
+        Assert.Contains("Return only", body);
+        Assert.Contains("41", body);
+        Assert.Contains("42&lt;/output&gt;", body);
+        Assert.DoesNotContain("draft_id", body);
+    }
+
+    [Fact]
+    public async Task ResearchCannotBorrowTheReservedTurnAsync()
+    {
+        var handler = new ScriptedHandler(REVIEW);
+        using var http = new HttpClient(handler);
+        var scenario = new Scenario(new ModelTurn(new("read"),
+            [new FunctionCall(new("call"), ToolNames.READ_FILE, "{}")], "", [], 1));
+        await Assert.ThrowsAsync<TurnLimitExceededException>(() =>
+            Runner(scenario, http, 2).RunAsync(new AgentTask("Check", false, null), default));
+        Assert.Single(scenario.Turns);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task ExhaustedTokenBudgetBlocksReviewAsync()
+    {
+        var handler = new ScriptedHandler(REVIEW);
+        using var http = new HttpClient(handler);
+        var scenario = new Scenario(Draft());
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Runner(scenario, http, 2, 2).RunAsync(new AgentTask("Check", false, null), default));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task ReviewerCannotStartAnotherToolLoopAsync()
+    {
+        var handler = new ScriptedHandler(CALL);
+        using var http = new HttpClient(handler);
+        var scenario = new Scenario(Draft());
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            Runner(scenario, http, 4).RunAsync(new AgentTask("Check", false, null), default));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task BothCommandsResolveTheReviewerOnlyWhenRequestedAsync()
+    {
+        var settings = new MemoryConfigurationSource
+        {
+            InitialData = new Dictionary<string, string?> { ["OPENAI_API_KEY"] = "fixture" }
+        };
+        foreach (var command in new[] { Command.Parse(["ask", "test"]), Command.Parse(["ask", "--team", "test"]),
+            Command.Parse(["eval", "gaia", "--team", "--dataset", "test.jsonl"]) })
+        {
+            using var host = Composition.Build(command, settings);
+            await host.StartAsync();
+            Assert.Equal(command.Team, host.Services.GetService<IReviewAgent>() is not null);
+            Assert.IsType<AgentRunner>(host.Services.GetRequiredService<IAgentRunner>());
+            await host.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task TeamRequiresEnoughCapacityBeforeStartingResearchAsync()
+    {
+        var settings = new MemoryConfigurationSource
+        {
+            InitialData = new Dictionary<string, string?>
+            {
+                ["OPENAI_API_KEY"] = "fixture",
+                ["SimpleAgent:MaxTurns"] = "1"
+            }
+        };
+        using var host = Composition.Build(Command.Parse(["ask", "--team", "test"]), settings);
+        await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+    }
+
+    [Fact]
+    public async Task OversizedDraftCannotTriggerReviewAsync()
+    {
+        var handler = new ScriptedHandler(REVIEW);
+        using var http = new HttpClient(handler);
+        var scenario = new Scenario(new ModelTurn(new("large"), [], new string('a', 40_000), [], 1));
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            Runner(scenario, http, 2).RunAsync(new AgentTask("Check", false, null), default));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public void MissingUsageAndPendingCallsCannotBeHiddenByReview()
+    {
+        var draft = new RunResult(Draft(), []);
+        var review = new ModelTurn(new("review"), [], "42", [], null);
+        Assert.Null(draft.WithReview(review).Tokens);
+        var call = new FunctionCall(new("call"), ToolNames.READ_FILE, "{}");
+        var incomplete = new ModelTurn(new("review"), [call], "42", [], 2);
+        Assert.Throws<ArgumentException>(() => draft.WithReview(incomplete));
+    }
+
+    [Theory]
+    [InlineData("ask", "test", "--team", "--out", "a.md")]
+    [InlineData("ask", "test", "--team", "--memory", "a")]
+    [InlineData("ask", "test", "--team", "--workflow")]
+    [InlineData("ask", "test", "--team", "--checkpoint", "a")]
+    [InlineData("ask", "test", "--team", "--session", "a")]
+    [InlineData("ask", "test", "--team", "--clarify")]
+    [InlineData("ask", "test", "--team", "--mcp-config", "a.json")]
+    [InlineData("eval", "gaia", "--team", "--dataset", "a.jsonl", "--workflow")]
+    public void TeamRejectsIncompatibleOptions(params string[] args) =>
+        Assert.Throws<ArgumentException>(() => Command.Parse(args));
+
+    private static AgentRunner Runner(Scenario scenario, HttpClient http, int turns, long? tokens = null)
+    {
+        var options = Options.Create(new OpenAiOptions { ApiKey = "fixture" });
+        var trace = new RunTrace(Session.CreateConsole(TextWriter.Null));
+        var provider = ResponsesClient.CreateProvider(http, options, trace);
+        return new AgentRunner(scenario, scenario, scenario,
+            Options.Create(new RunOptions { MaxTurns = turns, MaxTokens = tokens }), new RecordingLogger<AgentRunner>(),
+            new ReviewAgent(new PlanningChatClient(provider, options)));
+    }
+
+    private static ModelTurn Draft() =>
+        new(new("draft_id"), [], "41", [new SourceCitation("source", "https://example.org")], 2);
+
+    private const string REVIEW = """
+        {"id":"review_id","status":"completed","object":"response","model":"gpt-5.4-mini",
+         "usage":{"input_tokens":5,"output_tokens":2,"total_tokens":7},
+         "output":[{"type":"message","role":"assistant","id":"msg_a","status":"completed",
+         "content":[{"type":"output_text","text":"42","annotations":[]}]}]}
+        """;
+    private const string CALL = """
+        {"id":"review_id","status":"completed","object":"response","model":"gpt-5.4-mini",
+         "output":[{"type":"function_call","id":"fc_mode","name":"mode_get","arguments":"{}","call_id":"call_a"}]}
+        """;
+}

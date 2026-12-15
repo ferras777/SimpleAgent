@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.9.0** adds [experimental specialist review](docs/team-review.md) for `ask` and `eval gaia`.
+Both modes solved all four pilot tasks. The single agent remains the default.
+
 **v2.8.0** adds [local diagnostics](docs/developer-experience.md) with Aspire Dashboard, prompt template
 fingerprints, offline demo recordings and `compare` for two recorded runs.
 
