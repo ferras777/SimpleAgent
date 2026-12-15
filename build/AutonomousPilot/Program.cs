@@ -13,19 +13,21 @@ internal static class Program
 {
     private static async Task Main(string[] args)
     {
-        if (args is not [CHECK or LIVE, var output] || Directory.Exists(output)
-            || Case.All.Length * _modes.Length * Composition.LIMIT > Meter.CEILING)
+        bool fresh = args is [CHECK or LIVE, _, FRESH];
+        var cases = fresh ? Case.Fresh : Case.All;
+        if ((!fresh && args is not [CHECK or LIVE, _]) || Directory.Exists(args[1])
+            || cases.Length * _modes.Length * Composition.LIMIT > Meter.CEILING)
         {
-            throw new ArgumentException("Expected --check or --live and a new output directory.");
+            throw new ArgumentException("Expected --check or --live, a new output directory and optionally --fresh.");
         }
         bool live = args[0] == LIVE;
-        string root = Directory.CreateDirectory(output).FullName;
+        string root = Directory.CreateDirectory(args[1]).FullName;
         using var report = new StreamWriter(File.Open(Path.Combine(root, "results.jsonl"), FileMode.CreateNew))
         {
             AutoFlush = true
         };
         int total = 0;
-        foreach (var (index, sample) in Case.All.Index())
+        foreach (var (index, sample) in cases.Index())
         {
             string source = Directory.CreateDirectory(Path.Combine(root, sample.Id)).FullName;
             string[] paths = [Path.Combine(source, "west.txt"), Path.Combine(source, "east.txt")];
@@ -166,6 +168,7 @@ internal static class Program
     private const string SINGLE = "single";
     private const string PARALLEL = "parallel";
     private const string CHECK = "--check";
+    private const string FRESH = "--fresh";
     private const string LIVE = "--live";
     private static readonly string[] _modes = [SINGLE, "sequential", PARALLEL];
 }

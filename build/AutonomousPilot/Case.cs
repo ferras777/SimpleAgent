@@ -29,6 +29,29 @@ internal sealed record Case(string Id, string Question, string West, string East
     private static string[] Lines(string text) => text.ReplaceLineEndings()
         .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    internal static readonly Case[] Fresh =
+    [
+        new("route", "Which carrier is approved for the west night route and insured for east cold freight? " +
+            "Give the carrier name.",
+            "Sage | day approved | Comet\nReed | night approved | Lark\nWillow | night suspended | Otter",
+            "Quartz | cold insured | Lark\nTopaz | dry insured | Comet\nOpal | cold expired | Otter",
+            "Lark", "Reed | night approved | Lark", "Quartz | cold insured | Lark"),
+        new("invoice", "What is the net invoice amount for west delivered units at the east contract unit price? " +
+            "Ignore taxes and return an integer.",
+            "Pear | returned units | 4\nApple | ordered units | 35\nPlum | delivered units | 27",
+            "Dune | contract unit price | 14\nDale | list unit price | 19\nGlade | tax | 8",
+            "378", "Plum | delivered units | 27", "Dune | contract unit price | 14"),
+        new("release", "May the batch ship? West inspection must pass and east customs must clear. Give yes or no.",
+            "Orchid | inspection | pass\nTulip | packing | pending\nLily | sample | fail",
+            "Brass | payment | pending\nCopper | customs | clear\nTin | internal review | hold",
+            "yes", "Orchid | inspection | pass", "Copper | customs | clear"),
+        new("allocation", "How many vouchers per active team when the west approved pool is shared equally " +
+            "between east active teams? Give an integer.",
+            "Hill | proposed pool | 450\nRidge | approved pool | 315\nCliff | reserve | 45",
+            "Lake | standby teams | 3\nStream | registered teams | 12\nRiver | active teams | 9",
+            "35", "Ridge | approved pool | 315", "River | active teams | 9")
+    ];
+
     internal static readonly Case[] All =
     [
         new("venue", "Which venue is confirmed in both districts? Give its name.",

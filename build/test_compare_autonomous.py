@@ -64,6 +64,19 @@ class ComparisonTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     pilot.compare(self.old, self.new)
 
+    def test_new_suite_is_separate(self):
+        with self.assertRaises(ValueError):
+            pilot.compare(self.old, self.new, pilot.FRESH)
+        mapping = dict(zip(pilot.CASES, pilot.FRESH, strict=True))
+        for root in (self.old, self.new):
+            for old, new in mapping.items():
+                (root / old).rename(root / new)
+            self.save(root, [dict(row, Id=mapping[row["Id"]]) for row in self.rows])
+        result = pilot.compare(self.old, self.new, pilot.FRESH)
+        self.assertEqual(4, result["parallel"]["candidate"]["passed"])
+        with self.assertRaises(ValueError):
+            pilot.compare(self.old, self.new)
+
     def test_rejects_changed_inputs(self):
         (self.new / "venue" / "east.txt").write_text("different", encoding="utf-8")
         with self.assertRaises(ValueError):

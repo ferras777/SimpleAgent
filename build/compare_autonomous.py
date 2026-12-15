@@ -4,18 +4,19 @@ import json
 from pathlib import Path
 
 CASES = ("venue", "stock", "transfer", "margin")
+FRESH = ("route", "invoice", "release", "allocation")
 MODES = ("single", "sequential", "parallel")
 LIMIT = 10
 MODEL = "gpt-5.4-mini"
 
 
-def read_round(directory):
+def read_round(directory, cases):
     rows = {}
     path = directory / "results.jsonl"
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         row = json.loads(line)
         key = row["Id"], row["Mode"]
-        if key in rows or key[0] not in CASES or key[1] not in MODES:
+        if key in rows or key[0] not in cases or key[1] not in MODES:
             raise ValueError("Unexpected or duplicate case and mode")
         if row["MODEL"] != MODEL or row["LIMIT"] != LIMIT:
             raise ValueError("Different model or request allowance")
@@ -32,7 +33,7 @@ def read_round(directory):
         if not row["MissingUsage"] and (type(row["Tokens"]) is not int or row["Tokens"] < 0):
             raise ValueError("Invalid reported usage")
         rows[key] = row
-    if len(rows) != len(CASES) * len(MODES):
+    if len(rows) != len(cases) * len(MODES):
         raise ValueError("A round must contain every case in all three modes")
     return rows
 
@@ -41,8 +42,8 @@ def passed(row):
     return row["Status"] == "Completed" and row["Correct"] and row["Located"]
 
 
-def summary(rows, mode):
-    group = [rows[case, mode] for case in CASES]
+def summary(rows, mode, cases):
+    group = [rows[case, mode] for case in cases]
     missing = sum(r["MissingUsage"] for r in group)
     completed = sum(r["Status"] == "Completed" for r in group)
     review = sum(r["Status"] == "NeedsReview" for r in group)
@@ -61,16 +62,16 @@ def summary(rows, mode):
                 overlaps=sum(r["Overlap"] for r in group))
 
 
-def compare(baseline, candidate):
-    old, new = read_round(baseline), read_round(candidate)
-    for case in CASES:
+def compare(baseline, candidate, cases=CASES):
+    old, new = read_round(baseline, cases), read_round(candidate, cases)
+    for case in cases:
         for name in ("west.txt", "east.txt"):
             if (baseline / case / name).read_bytes() != (candidate / case / name).read_bytes():
                 raise ValueError(f"Changed input for {case}")
     result = {}
     for mode in MODES:
-        changed = [case for case in CASES if passed(old[case, mode]) != passed(new[case, mode])]
-        result[mode] = dict(baseline=summary(old, mode), candidate=summary(new, mode),
+        changed = [case for case in cases if passed(old[case, mode]) != passed(new[case, mode])]
+        result[mode] = dict(baseline=summary(old, mode, cases), candidate=summary(new, mode, cases),
                             gains=[case for case in changed if passed(new[case, mode])],
                             regressions=[case for case in changed if passed(old[case, mode])])
     return result
@@ -80,5 +81,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("baseline", type=Path)
     cli.add_argument("candidate", type=Path)
+    cli.add_argument("--fresh", action="store_true", help="Compare the second set of four cases")
     args = cli.parse_args()
-    print(json.dumps(compare(args.baseline, args.candidate), indent=2))
+    print(json.dumps(compare(args.baseline, args.candidate, FRESH if args.fresh else CASES), indent=2))

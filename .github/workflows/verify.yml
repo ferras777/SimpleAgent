@@ -37,6 +37,8 @@ jobs:
         run: dotnet test SimpleAgent.slnx -c Release --no-build --settings tests/coverage.runsettings --results-directory obj/coverage
       - name: Verify the three-mode pilot with a local transport
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/autonomous-check
+      - name: Check new pilot cases with a local transport
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/autonomous-fresh --fresh
       - name: Check offline agent metrics
         run: ./build/verify-evaluation.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
