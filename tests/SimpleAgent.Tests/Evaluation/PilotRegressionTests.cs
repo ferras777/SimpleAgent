@@ -165,7 +165,14 @@ public sealed class PilotRegressionTests : IDisposable
         }
         if (facts)
         {
-            string value = Operation(sample) is null ? sample.Expected : "{F3.1}";
+            if (Operation(sample) is null)
+            {
+                return Complete("report", Message(JsonSerializer.Serialize(new
+                {
+                    decision = "Result: " + sample.Expected, support = new[] { "F1.1", "F2.1" }, fulfilled = true
+                })));
+            }
+            const string value = "{F3.1}";
             string template = "Result: " + value + "\n{F1.1}\n{F2.1}";
             return Complete("report", Message(JsonSerializer.Serialize(new { template, fulfilled = true })));
         }

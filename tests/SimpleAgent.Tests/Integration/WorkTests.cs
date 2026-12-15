@@ -349,6 +349,47 @@ public sealed class WorkTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Result: yes", "F2.1", true)]
+    [InlineData("Result: yes", "F1.1", false)]
+    [InlineData("Result: yes", "F3.1", false)]
+    [InlineData("Result: 100", "F2.1", false)]
+    [InlineData("Result: yes\nExtra", "F2.1", false)]
+    public void RequiresSeparateObservationsForOneDecision(string decision, string east, bool valid)
+    {
+        const string inspection = "Orchid | inspection | pass";
+        const string customs = "Copper | customs | clear";
+        var item = new WorkItem
+        {
+            Name = "release", Goal = "Use west.txt and east.txt", Model = "m", Provider = "local",
+            Limits = new WorkOptions(), Files = [new("west.txt", "w"), new("east.txt", "e")],
+            Validate = true, Steps = ["Read west", "Read east", "Decide"], Results = [inspection, customs],
+            Evidence =
+            [
+                new WorkEvidence
+                {
+                    Step = 1, Sources = [new("S1.1", "read_file", "west.txt", inspection, "", true)],
+                    Facts = [new("F1.1", "S1.1", inspection)]
+                },
+                new WorkEvidence
+                {
+                    Step = 2, Sources = [new("S2.1", "read_file", "east.txt", customs, "", true)],
+                    Facts = [new("F2.1", "S2.1", customs)]
+                }
+            ]
+        };
+        var json = JsonSerializer.Serialize(new { decision, support = new[] { "F1.1", east }, fulfilled = true });
+        var draft = WorkTemplate.Render(item, json, new WorkEvidence { Step = 3 });
+        Assert.Equal(valid, draft is not null);
+        if (draft is not null)
+        {
+            Assert.Equal("accept", WorkValidation.Check(item, draft));
+            Assert.Equal(["S1.1", "S2.1"],
+                draft.Evidence.Claims.Where(c => c.Claim == decision).Select(c => c.SourceId));
+            Assert.Equal($"Result: yes\n{inspection}\n{customs}", draft.Answer.ReplaceLineEndings("\n"));
+        }
+    }
+
+    [Theory]
     [InlineData("Remaining: {F2.1} from {F1.1}", "accept")]
     [InlineData("From {F1.1} we have {F2.1} remaining.", "accept")]
     [InlineData("Remaining: {F2.1}", "Missing evidence from west.txt")]
