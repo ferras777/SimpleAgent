@@ -256,7 +256,7 @@ Recheck the recovery tests when upgrading the package.
   Granting the harness access to a shared working directory would require a separate file store.
 - **State belongs to one run.** The host can share `AgentRunner` through dependency injection.
   Each run owns its document catalog, optional browser session, `AdditionalTools` list and history.
-  SealBot and [named CLI sessions](../Readme.md#named-sessions) resume the last successful response ID.
+  SealBot and [named CLI sessions](running-tasks.md#named-sessions) resume the last successful response ID.
   The adapter forwards
   only the current batch of tool results. It keeps previous files out of shared framework state.
 - **Tool order and permissions.** With `AllowConcurrentInvocation = false`, selecting an attachment
@@ -299,7 +299,7 @@ keeps the goal available and reserves the final request for a text answer. The
 eight synthetic drafts, history reduction and a one-request limit through the SDK.
 
 Research tasks instead send `previous_response_id` and the new inputs. Trimming a local copy would
-leave earlier messages accessible on the server. An optional [checkpoint](../Readme.md#named-sessions)
+leave earlier messages accessible on the server. An optional [checkpoint](running-tasks.md#named-sessions)
 stores the ID across processes. A new task rebuilds the harness session, tool list and permissions.
 
 ### Pause one operation for review

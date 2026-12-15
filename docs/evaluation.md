@@ -11,7 +11,7 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Compare two revisions
 
-Complete the [GAIA setup](../Readme.md#evaluate-a-gaia-split) once. Run these commands from the repository
+Complete the [GAIA setup](gaia.md#evaluate-a-gaia-split) once. Run these commands from the repository
 root. Staging copies 25 labeled attachment tasks and adds five controls. It refuses to overwrite a directory.
 Keep the same staged dataset across revisions. Running the CLI sends questions and attachment content to
 your configured provider and can incur charges.

@@ -33,7 +33,7 @@ They cannot tell whether a model will find the right query or choose the right p
 
 ## Plan a comparison
 
-Build the CLI in Release and complete [GAIA setup](../Readme.md#evaluate-a-gaia-split) once. Run the
+Build the CLI in Release and complete [GAIA setup](gaia.md#evaluate-a-gaia-split) once. Run the
 following checks from the repository root in the prepared Python environment. The local scorer must
 accept each reference and reject the other variant's answer. No API key is needed for these checks.
 

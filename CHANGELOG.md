@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.10.1** shortens the [README](Readme.md), moves detailed instructions into linked guides
+and updates the [SealBot screenshots and recording](docs/sealbot.md#try-the-sample-files) for the current interface.
+
 **v2.10.0** adds [eight paired evidence tasks](docs/conflicting-evidence.md), offline reference checks
 and a comparison report that identifies gains and regressions for each mode.
 
@@ -48,7 +51,7 @@ The CLI still uses the same commands and the existing OpenAI configuration. See 
 
 **v1.7.0** adds `--evaluation-store` for Microsoft evaluation records and a deterministic arithmetic regression check in CI.
 
-**v1.6.0** adds opt-in OTLP export for CLI and desktop operations, token usage, tool outcomes and recoveries. See [local diagnostics](Readme.md#local-diagnostics).
+**v1.6.0** adds opt-in OTLP export for CLI and desktop operations, token usage, tool outcomes and recoveries. See [local diagnostics](docs/developer-experience.md#local-diagnostics).
 
 **v1.5.0** moves research prompts, user messages, date guidance and recovery instructions into a per-request `AIContextProvider`. Tool results retain their original call IDs.
 
@@ -56,8 +59,8 @@ The CLI still uses the same commands and the existing OpenAI configuration. See 
 
 **v1.3.0** uses typed Microsoft.Extensions.AI functions for arithmetic and unit conversion. Each function supplies both its input schema and its executable delegate.
 
-**v1.2.0** adds [planning](Readme.md#plan-a-task), [named sessions](Readme.md#named-sessions)
-and [evaluation metrics](Readme.md#inspect-a-gaia-evaluation-report). Both hosts share the OpenAI SDK
+**v1.2.0** adds [planning](docs/running-tasks.md#plan-a-task), [named sessions](docs/running-tasks.md#named-sessions)
+and [evaluation metrics](docs/gaia.md#inspect-a-gaia-evaluation-report). Both hosts share the OpenAI SDK
 provider. The research adapter keeps the original SSE fields for evidence and recovery.
 The CLI planner uses the experimental Harness context budget API with local history.
 
@@ -174,53 +177,53 @@ credential persistence after checkout.
 
 **v0.37.1** adds a [CSV chart example](docs/sealbot-csv-chart.png) to the README with the source file and the exact prompt.
 
-**v0.37.0** adds timelines, interactive checklists, city clocks, line charts and pros and cons to desktop answers. [Try the five formats](Readme.md#formatted-answers)
+**v0.37.0** adds timelines, interactive checklists, city clocks, line charts and pros and cons to desktop answers. [Try the five formats](docs/sealbot.md#formatted-answers)
 
-**v0.36.0** refreshes SealBot's light and dark themes, conversation layout and composer. Desktop answers support Markdown, forecasts with the seal presenter, calculations, unit conversions, comparison charts, unresolved task cards and copying. [Formatted answers](Readme.md#formatted-answers)
+**v0.36.0** refreshes SealBot's light and dark themes, conversation layout and composer. Desktop answers support Markdown, forecasts with the seal presenter, calculations, unit conversions, comparison charts, unresolved task cards and copying. [Formatted answers](docs/sealbot.md#formatted-answers)
 
-**v0.35.0** lets the agent try another web query or source, retry a failed hosted search, and ask for a missing source before continuing with the user's reply. [Clarification example](Readme.md#let-the-agent-ask-for-clarification)
+**v0.35.0** lets the agent try another web query or source, retry a failed hosted search, and ask for a missing source before continuing with the user's reply. [Clarification example](docs/getting-started.md#let-the-agent-ask-for-clarification)
 
-**v0.34.0** introduces SealBot for Windows. The desktop chat can join data across attachments, connect to MCP servers and show a timed trace with token usage. Both interfaces reserve the final model turn for the answer. [SealBot desktop chat](Readme.md#sealbot-desktop-chat)
+**v0.34.0** introduces SealBot for Windows. The desktop chat can join data across attachments, connect to MCP servers and show a timed trace with token usage. Both interfaces reserve the final model turn for the answer. [SealBot desktop chat](docs/sealbot.md#sealbot-desktop-chat)
 
-**v0.33.0** lets the agent ask one clarification question and continue the same task with the user's reply. [Clarification example](Readme.md#let-the-agent-ask-for-clarification)
+**v0.33.0** lets the agent ask one clarification question and continue the same task with the user's reply. [Clarification example](docs/getting-started.md#let-the-agent-ask-for-clarification)
 
-**v0.32.0** adds optional MCP tools over stdio and Streamable HTTP, with two research servers and five example tools. [MCP configuration and examples](Readme.md#connect-mcp-tools)
+**v0.32.0** adds optional MCP tools over stdio and Streamable HTTP, with two research servers and five example tools. [MCP configuration and examples](docs/mcp.md#connect-mcp-tools)
 
-**v0.31.1** documents the agent’s tools by task, with examples of how they work together. [Agent tools](Readme.md#agent-tools)
+**v0.31.1** documents the agent’s tools by task, with examples of how they work together. [Agent tools](docs/agent-tools.md#agent-tools)
 
-**v0.31.0** lets both Wikidata tools resolve qualified names and ask for clarification when multiple candidates fit. [Live film lookup, baseline and offline ambiguity example](Readme.md#resolve-a-film-title-before-following-its-director)
+**v0.31.0** lets both Wikidata tools resolve qualified names and ask for clarification when multiple candidates fit. [Live film lookup, baseline and offline ambiguity example](docs/examples/entities.md#resolve-a-film-title-before-following-its-director)
 
-**v0.30.0** adds bounded, branching two-hop Wikidata reads with per-property citations and an optional comparison against the starting item. [Live family award trace and two-task comparison](Readme.md#follow-two-wikidata-relations-in-one-call)
+**v0.30.0** adds bounded, branching two-hop Wikidata reads with per-property citations and an optional comparison against the starting item. [Live family award trace and two-task comparison](docs/examples/entities.md#follow-two-wikidata-relations-in-one-call)
 
-**v0.29.0** adds Wikidata entity search and relation traversal, with item IDs, dated statements and property citations in the live inspector. [Entity lookup example and two-task comparison](Readme.md#follow-an-entity-through-wikidata)
+**v0.29.0** adds Wikidata entity search and relation traversal, with item IDs, dated statements and property citations in the live inspector. [Entity lookup example and two-task comparison](docs/examples/entities.md#follow-an-entity-through-wikidata)
 
-**v0.28.0** adds local literal search across opened TXT, Markdown and PDF documents. The inspector shows each matching quote with its filename and line or page. [Parcel example and two-task comparison](Readme.md#find-evidence-across-opened-documents)
+**v0.28.0** adds local literal search across opened TXT, Markdown and PDF documents. The inspector shows each matching quote with its filename and line or page. [Parcel example and two-task comparison](docs/examples/archives.md#find-evidence-across-opened-documents)
 
-**v0.27.0** adds local unit conversions in seven dimensions, with reference factors and the converted quantity in the trace. [Route example and unit catalog](Readme.md#compare-routes-in-miles-and-kilometres)
+**v0.27.0** adds local unit conversions in seven dimensions, with reference factors and the converted quantity in the trace. [Route example and unit catalog](docs/examples/calculations.md#compare-routes-in-miles-and-kilometres)
 
-**v0.26.0** adds named-zone conversions and elapsed-time calculations with local and UTC evidence. [Night shift example and live comparison](Readme.md#measure-a-night-shift-across-a-clock-change)
+**v0.26.0** adds named-zone conversions and elapsed-time calculations with local and UTC evidence. [Night shift example and live comparison](docs/examples/calculations.md#measure-a-night-shift-across-a-clock-change)
 
-**v0.25.0** adds local discovery of JSON record arrays and SQL queries across JSON, CSV and XLSX. [Live JSON and CSV join, console screenshot and comparison](Readme.md#query-json-records-and-join-them-to-a-csv)
+**v0.25.0** adds local discovery of JSON record arrays and SQL queries across JSON, CSV and XLSX. [Live JSON and CSV join, console screenshot and comparison](docs/examples/tables.md#query-json-records-and-join-them-to-a-csv)
 
-**v0.24.0** adds local read-only SQL over opened CSV and Excel ranges. The console records which tables the agent selected, the SQL it executed and the rows it received. [Example, screenshot and two-task comparison](Readme.md#query-two-worksheets-with-sql)
+**v0.24.0** adds local read-only SQL over opened CSV and Excel ranges. The console records which tables the agent selected, the SQL it executed and the rows it received. [Example, screenshot and two-task comparison](docs/examples/tables.md#query-two-worksheets-with-sql)
 
-**v0.23.0** adds date-bounded historical HTML reads with verified capture times and replay citations. [Live ticket comparison and console screenshot](Readme.md#compare-historical-ticket-prices)
+**v0.23.0** adds date-bounded historical HTML reads with verified capture times and replay citations. [Live ticket comparison and console screenshot](docs/examples/web.md#compare-historical-ticket-prices)
 
-**v0.22.0** verifies physical spreadsheet reads, grouped maxima and required text while a task is running. The inspector records sources, observed values and recoverable mismatches. [Checkpoint example and comparison](Readme.md#inspect-a-task-checkpoint)
+**v0.22.0** verifies physical spreadsheet reads, grouped maxima and required text while a task is running. The inspector records sources, observed values and recoverable mismatches. [Checkpoint example and comparison](docs/examples/tables.md#inspect-a-task-checkpoint)
 
-**v0.21.0** adds an optional per-task GAIA report with local scores, tool errors, model turns and reported usage. [CLI example and field reference](Readme.md#inspect-a-gaia-evaluation-report)
+**v0.21.0** adds an optional per-task GAIA report with local scores, tool errors, model turns and reported usage. [CLI example and field reference](docs/gaia.md#inspect-a-gaia-evaluation-report)
 
-**v0.20.0** adds worksheet bounds to listings and range errors. [Two-task comparison](Readme.md#read-the-last-cell-of-a-wide-table)
+**v0.20.0** adds worksheet bounds to listings and range errors. [Two-task comparison](docs/examples/tables.md#read-the-last-cell-of-a-wide-table)
 
-**v0.19.0** adds local joins across worksheets and documents, including grouped counts over the joined rows. [Delivery example and console trace](Readme.md#join-orders-to-carriers-and-count-late-deliveries)
+**v0.19.0** adds local joins across worksheets and documents, including grouped counts over the joined rows. [Delivery example and console trace](docs/examples/tables.md#join-orders-to-carriers-and-count-late-deliveries)
 
-**v0.18.0** preserves requested units and numeric formatting in GAIA predictions. [Paired evaluation](Readme.md#preserve-the-requested-answer-format)
+**v0.18.0** preserves requested units and numeric formatting in GAIA predictions. [Paired evaluation](docs/gaia.md#preserve-the-requested-answer-format)
 
-**v0.17.0** adds first-row column headers to `table_list` for local, downloaded and archived spreadsheets. [Spreadsheet tools and example output](Readme.md#commands-and-tools)
+**v0.17.0** adds first-row column headers to `table_list` for local, downloaded and archived spreadsheets. [Spreadsheet tools and example output](docs/cli-reference.md#commands-and-tools)
 
-**v0.16.0** adds ZIP member listing and selective opening. The run inspector identifies the paths used to answer each question. [Example and measured results](Readme.md#open-selected-files-from-a-zip)
+**v0.16.0** adds ZIP member listing and selective opening. The run inspector identifies the paths used to answer each question. [Example and measured results](docs/examples/archives.md#open-selected-files-from-a-zip)
 
-**v0.15.0** adds local comparisons across spreadsheet ranges, worksheets and opened documents. The inspector shows the join counts, ranked changes and source cells. [Example and measured results](Readme.md#compare-two-annual-tables-by-region)
+**v0.15.0** adds local comparisons across spreadsheet ranges, worksheets and opened documents. The inspector shows the join counts, ranked changes and source cells. [Example and measured results](docs/examples/tables.md#compare-two-annual-tables-by-region)
 
 **v0.14.2** validates document handles against the tools offered for each model turn. When a local spreadsheet and a downloaded workbook are both available, the model must identify which one to read. The OpenAI tool definitions and table queries share the same aggregate and filter names. The build also checks field naming and logger forwarding. [Tagged source](https://github.com/ntulenev/SimpleAgent/tree/v0.14.2)
 
