@@ -14,14 +14,16 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
-The [paired v2.77.0 round](autonomous-pilot.md#mixed-documents-follow-up-on-v2770) passed
-2/4 cases in Single, 2/4 in checked sequential and 3/4 in checked parallel. Strict passes
-rose from 5 to 7 of 12 while requests fell from 92 to 78. Single had incomplete token usage.
-**Keep Single as the default and defer v3.0.0.** Parallel missed a case that Single passed.
-Two completed answers failed the strict checks. The post-round subject check has offline coverage only.
+The [v2.81.0 comparison](autonomous-pilot.md#mixed-document-comparison-on-v2810)
+recorded 2/4 strict passes for Single, 4/4 for checked sequential and 3/4 for checked parallel.
+Across all modes strict passes rose from 7 to 9 of 12 as requests fell from 78 to 72.
+All nine completed answers passed. Two Single attempts failed with incomplete usage and
+one parallel task stopped for review before using the wrong person's credit.
 
+**Keep Single as the default and defer v3.0.0.** Sequential used 28 requests to Single's
+17. The four familiar cases and incomplete usage cannot establish a change of default.
 The [offline regression suite](autonomous-pilot.md#regression-coverage) exercises 20 cases
-across three modes. The five sets have two, three, two, two and two live rounds respectively.
+across three modes. The five sets have two, three, two, two and three live rounds respectively.
 The [supplier citation regression](autonomous-pilot.md#structured-records-follow-up-on-v2680)
 now has an offline replay covering unique fact references and ambiguous citations. The mixed
 suite uses different files, so it cannot establish a live fix for the supplier case.

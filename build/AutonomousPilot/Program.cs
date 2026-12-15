@@ -89,6 +89,7 @@ internal static class Program
         RunResult? run = null;
         WorkItem? job = null;
         string? failure = null;
+        EvidenceRejection? rejection = null;
         try
         {
             if (mode == SINGLE)
@@ -103,10 +104,11 @@ internal static class Program
         catch (Exception ex)
         {
             failure = ex.GetType().Name;
+            rejection = EvidenceRejection.From(ex);
             job = services.GetRequiredService<IWorkStore>().List().SingleOrDefault();
         }
         timer.Stop();
-        var row = Score(sample, mode, run, job, meter, timer.ElapsedMilliseconds, failure);
+        var row = Score(sample, mode, run, job, meter, timer.ElapsedMilliseconds, failure, rejection);
         report.WriteLine(row);
         Console.Error.WriteLine(row);
         if (failure != null && (meter.TransportError || meter.Calls == 0))
@@ -116,23 +118,24 @@ internal static class Program
     }
 
     private static string Score(Case sample, string mode, RunResult? run, WorkItem? job, Meter meter,
-        long elapsed, string? failure)
+        long elapsed, string? failure, EvidenceRejection? rejection)
     {
         bool completed = failure is null && (run is not null || job?.State == WorkState.Completed);
         string answer = completed ? run?.Answer ?? job!.Results[^1] : string.Empty;
-        bool missing = (run?.Turns ?? job?.Requests) != meter.Calls
-            || (job is null ? run?.Tokens is null : job.MissingUsage || job.Timeline.Any(r => r.Total is null));
+        long? tokens = run?.Tokens ?? job?.Tokens ?? rejection?.Tokens;
+        bool missing = (run?.Turns ?? job?.Requests ?? rejection?.Turns) != meter.Calls || tokens is null
+            || job is not null && (job.MissingUsage || job.Timeline.Any(r => r.Total is null));
         return JsonSerializer.Serialize(new
         {
             sample.Id, Mode = mode, Composition.MODEL, Composition.LIMIT, meter.Calls, meter.Overlap,
-            Milliseconds = elapsed, Tokens = run?.Tokens ?? job?.Tokens, MissingUsage = missing,
+            Milliseconds = elapsed, Tokens = tokens, MissingUsage = missing,
             Status = failure ?? job?.State.ToString() ?? "Completed", Answer = answer,
             Correct = completed && sample.Correct(answer), Located = completed && sample.Located(answer, run, job),
             RecoveredRows = job?.Evidence.Any(step => step.RecoveredRows) ?? false,
             CalculatorVerified = sample.CalculatorVerified(run, job),
             Rejected = job?.Rejections ?? 0, Repairs = job?.Repairs ?? 0, Graph = job?.Graph,
             PlanIssues = job?.Timeline.Where(r => r.PlanIssue != null).Select(r => new { r.Number, r.PlanIssue }),
-            Reason = job?.Error, Failure = job?.Failure
+            Reason = rejection?.Code ?? job?.Error, Failure = job?.Failure
         });
     }
 

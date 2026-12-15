@@ -2,9 +2,79 @@
 
 [Evaluation guide](evaluation.md#autonomous-release-assessment) · [Cases and keys](../build/AutonomousPilot/Case.cs)
 
-**Checked parallel passed three of four cases. Single and checked sequential each passed two.**
-Keep Single as the default. One paired round with incomplete usage is too little evidence
-for a default change or a major release.
+**Checked sequential passed all four cases. Checked parallel passed three and Single passed two.**
+Every completed answer passed all checks. Single stopped twice and parallel paused once for review.
+Keep Single as the default pending an independent [release assessment](evaluation.md#proposed-v300-release-criteria).
+
+## Mixed document comparison on v2.81.0
+
+On 15 December 2026 we repeated the [v2.77.0 round](#mixed-documents-follow-up-on-v2770)
+once with `gpt-5.4-mini`. We verified identical files, questions, scoring code, rotated mode
+order and limits. Each attempt had up to ten requests. We counted all 12 attempts without
+reruns. The round used **72 of 120 requests**, down from 78. Strict passes rose from 7 to 9.
+Completed answers failing a strict check fell from two to zero.
+
+| Mode | Strict passes | New passes | Lost passes | Requests | Median per attempt |
+| --- | ---: | --- | --- | ---: | ---: |
+| Single | 2 → 2 | dispatch | clinic | 21 → 17 | 7.13 → 8.73 s |
+| Checked sequential | 2 → 4 | refund, clinic | None | 29 → 28 | 11.74 → 11.68 s |
+| Checked parallel | 3 → 3 | None | None | 28 → 27 | 9.44 → 8.19 s |
+
+### What changed
+
+The candidate checks [subjects before calculation](autonomous-tasks.md#checking-the-subject-before-calculation),
+addresses [PDFs by handle](autonomous-tasks.md#pdf-attachment-handles) and checks both
+[calculator evidence](autonomous-tasks.md#requested-calculator-evidence) and the
+[result field](autonomous-tasks.md#checking-a-labelled-result). One round cannot isolate
+the effect of each change.
+
+- **Night permit.** Single searched both PDFs, found no phrases, then read the current
+  signed page of each file in one batch. The run failed after four requests. The trace
+  lacks the rejected answer and the specific reason. Both checked modes correctly
+  reported that Pier 6 and Pier 8 differ.
+- **Medical dispatch.** All three modes verified 74 + 63 = 137 with the calculator.
+  Single had skipped the requested calculation in the previous round.
+- **Credit refund.** Single and sequential used Maya's credit and payment to compute
+  864 − 329 = 535. The parallel plan omitted Maya from the west lookup. It selected
+  Ivo's 925 alongside Maya's payment. The subject check stopped the task before subtraction.
+- **Weekend clinic.** Both checked modes returned Lyra with the right rows. Single found
+  the correct Record value as a group label in `table_query` but never read the cell.
+  A group label cannot satisfy the exact-cell check, even if its text matches.
+
+### Results by mode and case
+
+| Mode | Completed | Answer and sources | With tools | Requests | Reported tokens | Total time | Rejections | Repairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Single | 2/4 | 2/4 | 2/4 | 17 | Incomplete | 34.735 s | 0 | 0 |
+| Checked sequential | 4/4 | 4/4 | 4/4 | 28 | 52,172 | 45.202 s | 0 | 0 |
+| Checked parallel | 3/4 | 3/4 | 3/4 | 27 | 45,902 | 31.543 s | 0 | 0 |
+
+| Case | Single | Checked sequential | Checked parallel |
+| --- | --- | --- | --- |
+| Night permit | InvalidDataException (4) | Pass (6) | Pass (6) |
+| Medical dispatch | Pass (5) | Pass (8) | Pass (8) |
+| Credit refund | Pass (4) | Pass (7) | NeedsReview (6) |
+| Weekend clinic | InvalidDataException (4) | Pass (7) | Pass (7) |
+
+Parentheses show model requests. A strict pass requires a completed answer, the correct
+result, both exact records in order from the corresponding files and any required calculator
+operation with the right operands. Rejections and repairs count checked task steps only.
+The two Single exceptions left token usage incomplete. Neither round supports a total cost
+comparison. Median times include failures and review stops. Parallel requests overlapped
+in three attempts. These four regression cases cannot establish a general advantage.
+
+### Offline follow-up in v2.82.0
+
+[Scripted tests](../tests/SimpleAgent.Tests/Evaluation/PilotRegressionTests.cs) replay
+the two empty PDF searches and both page reads. Correctly ordered lines pass. Reversed
+lines require a repair. The replay cannot identify the original rejected draft. A separate
+test verifies that a grouped spreadsheet value needs a direct cell read before quotation.
+
+The spreadsheet tool and repair instructions now direct the agent to `table_read`.
+For future Single failures at final evidence validation, the pilot records a reason code
+(`source_lines`, `result_field` or `calculation`) and available usage without saving the
+rejected draft. Usage remains incomplete when a response lacks tokens or the turn count
+differs from the request count. These changes have only been tested offline.
 
 ## Mixed documents follow-up on v2.77.0
 
@@ -61,11 +131,7 @@ These cases informed the implementation and now serve as regression inputs.
 In v2.78.0 the planner is instructed to repeat the requested subject in each relevant read.
 A [local check](autonomous-tasks.md#checking-the-subject-before-calculation) stops the
 observed credit mismatch before subtraction. Scripted replays cover both checked modes.
-The table reports v2.77.0 only. No paid follow-up measured this additional check.
-
-Next, give PDF reads explicit file handles, check requested calculator use in Single and
-validate the result field independently of its supporting records. Use a new held-out set
-for the [release decision](evaluation.md#proposed-v300-release-criteria).
+The [next round](#mixed-document-comparison-on-v2810) includes this check.
 
 ## Mixed documents on v2.73.0
 

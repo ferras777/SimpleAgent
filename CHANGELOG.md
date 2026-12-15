@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.82.0** reports the [paired document comparison](docs/autonomous-pilot.md#mixed-document-comparison-on-v2810), records Single evidence rejection codes and guides exact spreadsheet reads.
+
 **v2.81.0** validates labelled results separately from cited records in Single and checked tasks.
 
 **v2.80.0** checks requested calculator use against numeric answers and cited amounts.
