@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v1.5.0** moves research prompts, user messages, date guidance and recovery instructions into a per-request `AIContextProvider`. Tool results retain their original call IDs.
+
 **v1.4.0** adds function invocation middleware and the optional `SimpleAgent__MaxTokens` allowance to research and planning.
 
 **v1.3.0** uses typed Microsoft.Extensions.AI functions for arithmetic and unit conversion. Each function supplies both its input schema and its executable delegate.

@@ -65,6 +65,11 @@ uses the provider response ID as the framework conversation ID so only new resul
 executions in the returned messages. Keep these bindings local to the task. The OpenAI adapter still
 builds the provider's strict tool schemas and streams progress directly to the host.
 
+The [research context provider](../src/SimpleAgent.OpenAI/Context/ResearchContextProvider.cs)
+composes instructions and trusted developer messages for each provider request. This lets evidence,
+available tools and recovery state change inside a single Harness run. The explicit invocation context
+constructor is experimental in 1.28. Direct model tests use the same composition without a session.
+
 The CLI [planner](../src/SimpleAgent.Logic/Planning/PlanRunner.cs) uses a separate HarnessAgent
 with the built-in todo and mode providers. Its [chat client](../src/SimpleAgent.OpenAI/PlanningChatClient.cs)
 disables stored output. This keeps history under the control of the harness's context window strategy.

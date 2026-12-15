@@ -1,0 +1,57 @@
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
+using SimpleAgent.Models.Runs;
+using SimpleAgent.Models.Turns;
+using SimpleAgent.Presentation;
+
+namespace SimpleAgent.OpenAI;
+
+/// <summary>Builds instructions, relative-date guidance and recovery input for one permission snapshot.</summary>
+/// <param name="task">The task as seen by this model request.</param>
+/// <param name="continuation">The previous results or an authorized recovery.</param>
+/// <param name="canSearch">Whether hosted search is advertised on this request.</param>
+/// <param name="clock">The host clock used to resolve relative dates.</param>
+internal sealed class ResearchContextProvider(AgentTask task, ToolContinuation? continuation,
+    bool canSearch, TimeProvider clock) : AIContextProvider
+{
+    internal async ValueTask<AIContext> ResolveAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        // Direct IModelClient consumers have no ambient agent session.
+        // Creating a per-turn context explicitly is experimental in Agent Framework 1.28.
+#pragma warning disable MAAI001
+        return AIAgent.CurrentRunContext is { } run
+            ? await InvokingAsync(new InvokingContext(run.Agent, run.Session, new AIContext()), token)
+            : Compose();
+#pragma warning restore MAAI001
+    }
+
+    /// <inheritdoc/>
+    protected override ValueTask<AIContext> ProvideAIContextAsync(InvokingContext context,
+        CancellationToken cancellationToken) => ValueTask.FromResult(Compose());
+
+    private AIContext Compose()
+    {
+        var prompt = AgentInstructions.Compose(task, continuation, canSearch, clock);
+        var messages = new List<ChatMessage>();
+        if (continuation is null)
+        {
+            messages.Add(new ChatMessage(ChatRole.User, task.Question));
+        }
+
+        string? guidance = continuation switch
+        {
+            { IsSearchRetry: true } => AgentInstructions.SearchRetry,
+            { IsCheckpointRetry: true } => AgentInstructions.CheckpointRetry,
+            null => prompt.DateContext,
+            _ => null
+        };
+        if (guidance is not null)
+        {
+            messages.Add(new ChatMessage(new ChatRole(DEVELOPER), guidance));
+        }
+        return new AIContext { Instructions = prompt.Instructions, Messages = messages };
+    }
+
+    private const string DEVELOPER = "developer";
+}

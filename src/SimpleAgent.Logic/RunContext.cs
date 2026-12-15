@@ -92,7 +92,6 @@ internal sealed class RunContext : IAsyncDisposable
             History.Observe(check);
             _observer.CheckpointObserved(check, Remaining - 1);
         }
-
     }
 
     /// <inheritdoc/>
