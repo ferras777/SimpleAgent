@@ -9,7 +9,10 @@ namespace SimpleAgent.Evaluation;
 internal interface IEvaluationObserver : IRunObserver
 {
     /// <summary>Resets counters before a new evaluation task.</summary>
-    void BeginTask();
+    /// <param name="row">Reference values for this task, kept separate from the model input.</param>
+    void BeginTask(DatasetRow row);
+    bool? ArgumentsMatch { get; }
+    bool? SourcesMatch { get; }
     int StartedTurns { get; }
     int CompletedTurns { get; }
     long? Tokens { get; }

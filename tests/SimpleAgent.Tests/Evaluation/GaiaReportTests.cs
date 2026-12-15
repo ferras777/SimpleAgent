@@ -15,7 +15,7 @@ public sealed class GaiaReportTests
         string destination = Path.Combine(AppContext.BaseDirectory, "evaluation-results", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(destination);
         string store = Path.Combine(destination, "store");
-        string report = Path.Combine(destination, "metrics.jsonl");
+        string report = Path.Combine(destination, "record.jsonl");
         var command = Command.Parse(["eval", "gaia", "--dataset", Path.Combine(destination, "metadata.jsonl"),
             "--output", Path.Combine(destination, "answers.jsonl"), "--report", report, "--evaluation-store", store]);
         var scripted = new ScriptedHandler(

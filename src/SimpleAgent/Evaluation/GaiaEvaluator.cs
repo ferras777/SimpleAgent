@@ -7,7 +7,11 @@ namespace SimpleAgent.Evaluation;
 /// <param name="correct">The official scorer verdict, if available.</param>
 /// <param name="calls">Tool observations from this task only.</param>
 /// <param name="expectedTools">Optional reference set, with an empty set meaning no tools.</param>
-internal sealed class GaiaEvaluator(bool? correct, IReadOnlyList<ToolAttempt> calls, string[]? expectedTools)
+/// <param name="sequence">Reference attempt order, including hosted calls and retries.</param>
+/// <param name="arguments">Whether the local arguments matched their references.</param>
+/// <param name="sources">Whether the final citations included the requested URLs.</param>
+internal sealed class GaiaEvaluator(bool? correct, IReadOnlyList<ToolAttempt> calls, string[]? expectedTools,
+    string[]? sequence, bool? arguments, bool? sources)
     : IEvaluator
 {
     /// <inheritdoc/>
@@ -18,16 +22,39 @@ internal sealed class GaiaEvaluator(bool? correct, IReadOnlyList<ToolAttempt> ca
         cancellationToken.ThrowIfCancellationRequested();
         var names = calls.Select(call => call.Name).ToHashSet(StringComparer.Ordinal);
         double? success = calls.Count == 0 ? null : calls.Count(c => c.Status == "completed") / (double)calls.Count;
+        var pending = new HashSet<string>(StringComparer.Ordinal);
+        bool failed = false;
+        foreach (var call in calls)
+        {
+            if (call.Status == "completed")
+            {
+                pending.Remove(call.Name);
+            }
+            else
+            {
+                failed = true;
+                pending.Add(call.Name);
+            }
+        }
         return ValueTask.FromResult(new EvaluationResult(
             new BooleanMetric(ANSWER_PRESENT, !string.IsNullOrWhiteSpace(modelResponse.Text)),
             new BooleanMetric(ANSWER_CORRECT, correct),
             new BooleanMetric(TOOL_SELECTION, expectedTools is null ? null : names.SetEquals(expectedTools)),
+            new BooleanMetric(SEQUENCE, sequence is null ? null : calls.Select(c => c.Name).SequenceEqual(sequence)),
+            new BooleanMetric(ARGUMENTS, arguments),
+            new BooleanMetric(SOURCES, sources),
+            new BooleanMetric(RECOVERY, failed ? pending.Count == 0 : null),
             new NumericMetric(TOOL_SUCCESS, success)));
     }
 
     /// <inheritdoc/>
     public IReadOnlyCollection<string> EvaluationMetricNames =>
-        [ANSWER_PRESENT, ANSWER_CORRECT, TOOL_SELECTION, TOOL_SUCCESS];
+        [ANSWER_PRESENT, ANSWER_CORRECT, TOOL_SELECTION, TOOL_SUCCESS, SEQUENCE, ARGUMENTS, SOURCES, RECOVERY];
+
+    private const string SEQUENCE = "tool_sequence_exact";
+    private const string ARGUMENTS = "tool_arguments_exact";
+    private const string SOURCES = "expected_sources_present";
+    private const string RECOVERY = "tool_recovery";
 
     private const string ANSWER_PRESENT = "answer_present";
     private const string ANSWER_CORRECT = "answer_correct";

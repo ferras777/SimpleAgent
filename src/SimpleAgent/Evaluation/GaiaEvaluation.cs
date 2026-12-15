@@ -42,7 +42,7 @@ internal static class GaiaEvaluation
             var row = tasks[i];
             Console.WriteLine($"Task {i + 1}/{tasks.Length} · {RunTrace.Clean(row.Id)}");
             var invocation = command with { Question = row.Question, File = files[i] };
-            report?.BeginTask();
+            report?.BeginTask(row);
             var (answer, failure) = await RunTaskAsync(row.Id, invocation, session, report, token);
             var submission = new { task_id = row.Id, model_answer = answer };
             await writer.WriteLineAsync(JsonSerializer.Serialize(submission).AsMemory(), token);
@@ -56,7 +56,7 @@ internal static class GaiaEvaluation
 
             if (report is not null)
             {
-                await report.WriteResultAsync(row.Id, answer, failure, pair, score, token, row.ExpectedTools);
+                await report.WriteResultAsync(row.Id, answer, failure, pair, score, token, row);
             }
         }
 
