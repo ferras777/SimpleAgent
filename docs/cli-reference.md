@@ -19,6 +19,7 @@
 | `--out file.md` | Enables `write_report` for this live task and selects the output filename. |
 | `--record run.jsonl` | Saves the visible trace of a completed `ask` or `demo` run. |
 | `compare before.jsonl after.jsonl` | [Compare two recordings offline](developer-experience.md). |
+| `--skill DIR` | Apply one [local Agent Skill](skills.md) to `ask`, `plan` or `eval gaia`. |
 | `--auto` | [Choose a strategy locally](routing.md) in `ask` or per task in `eval gaia`. |
 | `--workflow` | [Check for evidence and allow one repair](workflows.md) in `ask` or `eval gaia`. |
 | `--team` | [Reserve one request for independent review](team-review.md) in `ask` or `eval gaia`. |

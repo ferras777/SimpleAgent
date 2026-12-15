@@ -289,7 +289,9 @@ With `plan --session NAME`, the host restores the agent's serialized session bef
 and replaces the local snapshot after success. The planner sets `StoredOutputEnabled = false` on each call.
 The harness therefore has the messages
 it needs to shorten the history. It exposes the todo tools and the current planning mode.
-Switching to execution, local files, skills and web search are disabled.
+Switching to execution, file browsing, automatic skill discovery and web search are disabled.
+With [`--skill`](skills.md), the host reads one explicitly selected instruction file through
+`AgentFileSkillsSource`. The planner and research worker can use it without additional tools.
 
 The experimental `MaxContextWindowTokens` and `MaxOutputTokens` settings give Harness a 32,768-token
 application window and a 4,096-token output allowance. Its default `ContextWindowCompactionStrategy`

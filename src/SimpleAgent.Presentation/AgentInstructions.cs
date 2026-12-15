@@ -29,7 +29,7 @@ public static class AgentInstructions
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(timeProvider);
         canSearchWeb = canSearchWeb && task.OffersBuiltInTool(ToolNames.WEB);
-        string instructions = TaskInstructions(task, continuation, canSearchWeb);
+        string instructions = TaskInstructions(task, continuation, canSearchWeb) + task.SkillInstructions;
         if (!task.IsChat)
         {
             return (instructions + (task.AnswerOnly ? EVALUATION_FORMAT : DISPLAY_FORMAT), null);

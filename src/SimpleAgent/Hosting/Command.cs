@@ -26,6 +26,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
     internal bool Auto { get; init; }
     internal bool Team { get; init; }
     internal bool Workflow { get; init; }
+    internal string? SkillDirectory { get; init; }
     internal bool Plan { get; init; }
     internal string? SessionName { get; init; }
 
@@ -70,7 +71,8 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
             var evaluation = GaiaOptions.Parse(arguments);
             return new Command(string.Empty, false, null, evaluation.Web, evaluation.Plain)
             {
-                Evaluation = evaluation, Auto = evaluation.Auto, Team = evaluation.Team, Workflow = evaluation.Workflow
+                Evaluation = evaluation, Auto = evaluation.Auto, Team = evaluation.Team,
+                Workflow = evaluation.Workflow, SkillDirectory = evaluation.SkillDirectory
             };
         }
 
@@ -83,12 +85,20 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
                 planName = name;
                 goal = remaining;
             }
+            string? planSkill = null;
+            if (planName is null && goal is ["--skill", var path, .. var rest]
+                && !path.StartsWith("--", StringComparison.Ordinal))
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(path);
+                planSkill = path;
+                goal = rest;
+            }
             string text = string.Join(' ', goal).Trim();
             if (text.Length == 0 || goal.Any(word => word.StartsWith("--", StringComparison.Ordinal)))
             {
                 throw new ArgumentException("Use plan \"goal\" without research options.");
             }
-            return new Command(text, false, null, false, true) { Plan = true, SessionName = planName };
+            return new Command(text, false, null, false, true) { Plan = true, SessionName = planName, SkillDirectory = planSkill };
         }
 
         if (args.Length == 0 || args[0] is not ("demo" or "ask"))
@@ -108,6 +118,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
         int? pauseAfter = null;
         string? memory = null;
         string? session = null;
+        string? skill = null;
         string? file = null;
         string? mcpConfigPath = null;
         string? report = null;
@@ -169,6 +180,11 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
                     && !args[i + 1].StartsWith("--", StringComparison.Ordinal):
                     report = args[++i];
                     break;
+                case "--skill" when !demo && skill is null && i + 1 < args.Length
+                    && !args[i + 1].StartsWith("--", StringComparison.Ordinal):
+                    skill = args[++i];
+                    ArgumentException.ThrowIfNullOrWhiteSpace(skill);
+                    break;
                 case "--file" when !demo && file is null && i + 1 < args.Length
                     && !args[i + 1].StartsWith("--", StringComparison.Ordinal):
                     file = args[++i];
@@ -191,6 +207,10 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
             throw new ArgumentException("Supply a question after 'ask'.");
         }
 
+        if (skill is not null && (checkpoint is not null || session is not null))
+        {
+            throw new ArgumentException("Use --skill without a named session, checkpoint or resume.");
+        }
         if (auto && (team || workflow || report is not null || checkpoint is not null || session is not null
             || memory is not null || mcpConfigPath is not null || clarify))
         {
@@ -219,7 +239,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
             Auto = auto, Team = team, Workflow = workflow, Resume = resume, Checkpoint = checkpoint, PauseAfter = pauseAfter,
             Report = report is null ? null : new OutputFile(report, ".md", resume), Recording = recording,
             McpConfigPath = mcpConfigPath, Clarify = clarify,
-            MemoryProfile = memory, SessionName = session
+            MemoryProfile = memory, SessionName = session, SkillDirectory = skill
         };
     }
 

@@ -14,6 +14,7 @@ internal sealed class GaiaOptions
             string flag = args.Current;
             switch (flag)
             {
+                case "--skill" when options.SkillDirectory is null: options.SkillDirectory = Value(args, flag); break;
                 case "--auto": options.Auto = true; break;
                 case "--team": options.Team = true; break;
                 case "--workflow": options.Workflow = true; break;
@@ -67,6 +68,7 @@ internal sealed class GaiaOptions
     internal string? EvaluationStore { get; private set; }
     internal string Output { get; private set; } = "gaia-answers.jsonl";
     internal bool Web { get; private set; } = true;
+    internal string? SkillDirectory { get; private set; }
     internal bool Auto { get; private set; }
     internal bool Team { get; private set; }
     internal bool Workflow { get; private set; }

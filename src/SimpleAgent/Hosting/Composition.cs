@@ -60,7 +60,14 @@ internal static class Composition
 
             return handler;
         });
-        builder.Services.PostConfigure<RunOptions>(settings => settings.UseWorkflow = command.Workflow);
+        builder.Services.PostConfigure<RunOptions>(settings =>
+        {
+            settings.UseWorkflow = command.Workflow;
+            if (command.SkillDirectory is { } directory)
+            {
+                settings.SelectSkill(directory);
+            }
+        });
         builder.Services.PostConfigure<SessionOptions>(settings => settings.SessionName = command.SessionName);
         if (command.Checkpoint is { } name)
         {

@@ -133,6 +133,7 @@ internal static class Program
         SimpleAgent  /  Run inspector
 
           eval gaia --dataset path [--output path]  Evaluate a local Parquet or JSONL split
+                    [--skill DIR]                   Apply one trusted local SKILL.md
                     [--auto]                        Choose a mode per task using local rules
                     [--team]                        Experimental independent review
                     [--workflow]                    Require evidence before grading each answer
@@ -144,11 +145,12 @@ internal static class Program
           memory PROFILE list|search "query"      Inspect local notes
           memory PROFILE forget ID                Delete one local note
           demo [--plain] [--record run.jsonl]       Replay a research task offline
-          plan [--session NAME] "goal"              Draft a plan, optionally saving local history and todos
+          plan [--session NAME | --skill DIR] "goal"  Draft a plan with history or a local skill
           compare before.jsonl after.jsonl          Compare two recordings offline
           replay recording.jsonl [--plain]          Play a recorded run offline
           ask "question" [--file path] [--no-web]   Run a research task
                          [--clarify]                Allow one question and per-call approvals on stdin
+                         [--skill DIR]              Apply one trusted local SKILL.md
                          [--auto]                   Choose a mode using local rules
                          [--team]                   Experimental independent review
                          [--workflow]               Verify evidence with one bounded repair pass

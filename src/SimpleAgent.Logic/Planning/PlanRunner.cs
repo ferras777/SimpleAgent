@@ -22,6 +22,7 @@ public sealed class PlanRunner : IPlanRunner
         ArgumentNullException.ThrowIfNull(options);
         _client = client;
         _store = store;
+        _skillDirectory = options.Value.SkillDirectory;
         _maxTurns = options.Value.MaxTurns;
         _maxTokens = options.Value.MaxTokens;
         _contextTokens = options.Value.PlanContextTokens;
@@ -37,6 +38,7 @@ public sealed class PlanRunner : IPlanRunner
         token.ThrowIfCancellationRequested();
         // Function invocation can request one extra answer after its iteration limit.
         // Count provider calls directly and reserve the last one for text only.
+        string? skill = null;
         int remaining = _maxTurns;
         var budget = new TokenBudget(_maxTokens);
         var bounded = _client.AsBuilder().Use(async (messages, options, next, cancellation) =>
@@ -46,6 +48,11 @@ public sealed class PlanRunner : IPlanRunner
             if (remaining <= 0)
             {
                 throw new TurnLimitExceededException(_maxTurns);
+            }
+            if (skill is not null)
+            {
+                options = options?.Clone() ?? new ChatOptions();
+                options.Instructions += skill;
             }
             if (--remaining == 0 && options is not null)
             {
@@ -91,6 +98,10 @@ public sealed class PlanRunner : IPlanRunner
         using var telemetry = agent.GetService<OpenTelemetryAgent>();
         using var pipeline = agent.GetService<IChatClient>();
         var session = _store is null ? await agent.CreateSessionAsync(token) : await _store.OpenAsync(agent, token);
+        if (_skillDirectory is not null)
+        {
+            skill = await SelectedSkill.LoadAsync(_skillDirectory, agent, session, token);
+        }
         var response = await agent.RunAsync(question, session, cancellationToken: token);
         var last = response.Messages.LastOrDefault();
         if (last is null || last.Role != ChatRole.Assistant
@@ -113,6 +124,7 @@ public sealed class PlanRunner : IPlanRunner
     private readonly int _contextTokens;
     private readonly IChatClient _client;
     private readonly IAgentSessionStore? _store;
+    private readonly string? _skillDirectory;
     private readonly int _maxTurns;
     private readonly long? _maxTokens;
 }

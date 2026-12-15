@@ -72,6 +72,19 @@ public sealed class AgentTask
         return ChatTask(question, snapshots, snapshots.FirstOrDefault(), previous);
     }
 
+    /// <summary>Copies the task with explicit guidance while retaining all existing tool permissions.</summary>
+    /// <param name="instructions">The selected skill instructions.</param>
+    public AgentTask WithSkill(string instructions)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(instructions);
+        var copy = (AgentTask)MemberwiseClone();
+        copy.SkillInstructions = instructions;
+        return copy;
+    }
+
+    /// <summary>Gets optional guidance for the research worker.</summary>
+    public string? SkillInstructions { get; private set; }
+
     /// <summary>Changes the active attachment for the next turn while preserving the conversation and tools.</summary>
     /// <param name="number">The one-based attachment number offered to the model.</param>
     public AgentTask SelectFile(int number)
@@ -80,6 +93,7 @@ public sealed class AgentTask
         ArgumentOutOfRangeException.ThrowIfGreaterThan(number, Files.Length);
         var selected = ChatTask(Question, Files, Files[number - 1], PreviousResponse);
         selected.Mode = Mode;
+        selected.SkillInstructions = SkillInstructions;
         return selected.WithExternalBindings(ExternalTools);
     }
 
