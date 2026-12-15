@@ -84,6 +84,31 @@ internal sealed class WorkStore : IWorkStore
         });
     }
 
+    /// <inheritdoc/>
+    public WorkItem Answer(WorkItem snapshot, string answer)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(answer);
+        if (answer.Length > WorkItem.MAX_GOAL_LENGTH)
+        {
+            throw new ArgumentException("Use up to 4000 characters.", nameof(answer));
+        }
+        using var lease = Acquire(snapshot.Name);
+        return Change(snapshot.Name, item =>
+        {
+            if (item.Question is not { } question || question != snapshot.Question || item.Updated != snapshot.Updated
+                || item.Requests != snapshot.Requests)
+            {
+                throw new InvalidOperationException("Refresh the task before answering a pending question.");
+            }
+            var reply = new WorkReply(item.Results.Length + 1, question, answer.Trim());
+            return item with
+            {
+                State = WorkState.Paused, Replies = item.Replies.Add(reply), PendingDraft = null, Error = null
+            };
+        });
+    }
+
     FileStream IWorkStore.Acquire(string name) => Acquire(name);
 
     private FileStream Acquire(string name)

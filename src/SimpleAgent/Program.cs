@@ -58,7 +58,7 @@ internal static class Program
                 if (command.Work is { } work)
                 {
                     var state = await work.ExecuteAsync(host.Services, lifetime.ApplicationStopping);
-                    if (work.Live && state is WorkState.Paused or WorkState.NeedsReview)
+                    if (work.Live && state is WorkState.Paused or WorkState.NeedsReview or WorkState.WaitingForInput)
                     {
                         return PAUSED;
                     }
@@ -157,6 +157,7 @@ internal static class Program
           task list | task show NAME              Inspect saved tasks without a model
           task pause|resume|retry|cancel NAME     Control a saved task
           task start NAME --validate GOAL        Require evidence and allow bounded repair
+          task answer NAME TEXT                  Save a clarification offline and pause
           task evidence NAME                     Inspect step sources and claims as JSON
           task stats NAME                        Print content-free JSON usage and timing data
           task replan NAME                       Regenerate the pending plan for review
