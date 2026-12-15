@@ -30,3 +30,7 @@ foreach ($line in Get-Content -LiteralPath $Report) {
 if ($baseline.Count) { throw "Missing scenarios: $($baseline.Keys -join ', ')" }
 python -I "$PSScriptRoot/evaluation.py" validate
 if ($LASTEXITCODE) { throw 'Invalid live suite.' }
+python -I "$PSScriptRoot/../examples/conflicting-evidence/build_fixtures.py" --check
+if ($LASTEXITCODE) { throw 'Invalid evidence pairs.' }
+python -I "$PSScriptRoot/test_team_pilot.py"
+if ($LASTEXITCODE) { throw 'Invalid paired evaluation.' }

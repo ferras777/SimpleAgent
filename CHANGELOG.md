@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.10.0** adds [eight paired evidence tasks](docs/conflicting-evidence.md), offline reference checks
+and a comparison report that identifies gains and regressions for each mode.
+
 **v2.9.0** adds [experimental specialist review](docs/team-review.md) for `ask` and `eval gaia`.
 Both modes solved all four pilot tasks. The single agent remains the default.
 

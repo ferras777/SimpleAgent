@@ -54,6 +54,9 @@ fixed order cannot establish a latency or cost advantage.
 strict accuracy improvement criterion. Version 2.9.0 keeps review opt-in. Before considering a major
 release, choose harder held-out tasks and repeat paired trials in varied order under a new budget.
 
+The [paired evidence benchmark](conflicting-evidence.md) provides eight additional tasks and a
+counterbalanced schedule for the next comparison. Its offline checks do not measure model accuracy.
+
 ## Reproduce the comparison
 
 Use the [evaluation setup](../Readme.md#evaluate-a-gaia-split) to prepare the official scorer and activate the Python environment.

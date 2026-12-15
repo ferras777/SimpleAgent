@@ -11,4 +11,5 @@ gaia-answers.jsonl
 table-answers.jsonl
 docx-answers.jsonl
 .venv/
+__pycache__/
 /examples/malta-duty-dec-2026/sealbot-weekend-shifts.mp4

@@ -6,6 +6,9 @@ Each push to main runs six scripted cases through the real harness. The tests in
 document outputs. The PowerShell check requires every case exactly once and validates expected attempts,
 recovery, citations, turns and synthetic token counts. A passing run says nothing about a live model's accuracy.
 
+For multi-step decisions with conflicting sources, use the separate
+[paired evidence benchmark](conflicting-evidence.md). It keeps the original 30-task set unchanged.
+
 ## Compare two revisions
 
 Complete the [GAIA setup](../Readme.md#evaluate-a-gaia-split) once. Run these commands from the repository
