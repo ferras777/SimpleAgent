@@ -96,8 +96,7 @@ internal static class WorkPlanner
         }
         int count = steps.GetArrayLength();
         var pending = count > 0 && steps[0].ValueKind == JsonValueKind.Object
-            ? steps.EnumerateArray().Select((step, index) =>
-                WorkPlanStep.Compile(step, item, item.Results.Length + index + 1, index + 1 == count)).ToImmutableArray()
+            ? WorkPlanStep.Compile(steps, item)
             : steps.Deserialize<ImmutableArray<string>>();
         WorkItem.ValidateSteps(pending);
         var plan = item.Steps.Take(item.Results.Length).Concat(pending).ToImmutableArray();
@@ -122,7 +121,8 @@ internal static class WorkPlanner
         "Set parallel false unless the context permits parallel work and the step can run alongside " +
         "the preceding independent lookup. The first pending step always has parallel false. " +
         "For checkedTask arithmetic use a calculate step between the reads and the final answer. " +
-        "For example, to multiply two rows use operation multiply, left F1.1 and right F2.1. " +
+        "Use exact fact IDs, without braces, filenames or expressions. Example for the first row of each read: " +
+        """{"kind":"calculate","operation":"multiply","left":"F1.1","right":"F2.1"} """ +
         "F2.1 is the first fact from step two. Refer only to earlier reads or calculations. " +
         "Each operand must be a plain decimal or a row ending in a pipe followed by a decimal. " +
         "Finish with exactly one answer step to produce the complete deliverable. " +

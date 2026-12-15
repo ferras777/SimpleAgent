@@ -9,6 +9,11 @@ namespace SimpleAgent.Hosting;
 /// <param name="Quote">Literal text found in that observation.</param>
 public sealed record WorkFact(string Id, string SourceId, string Quote)
 {
+    internal static string Reference(int step, int ordinal) => FormattableString.Invariant($"F{step}.{ordinal}");
+
+    internal static IEnumerable<string> References(int step) =>
+        Enumerable.Range(1, MAX_FACTS).Select(ordinal => Reference(step, ordinal));
+
     internal static ImmutableArray<WorkFact> Extract(string answer, WorkEvidence evidence, string document)
     {
         try
@@ -35,7 +40,7 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
                 {
                     return [];
                 }
-                string id = FormattableString.Invariant($"F{evidence.Step}.{facts.Count + 1}");
+                string id = Reference(evidence.Step, facts.Count + 1);
                 facts.Add(new WorkFact(id, matches[0].Id, quote));
             }
             return facts.ToImmutable();

@@ -72,7 +72,7 @@ internal sealed record WorkFormula(ArithmeticOperation Operation, string Left, s
         {
             Step = step, Structured = true, Fulfilled = true,
             Claims = [new WorkClaim(value, value, id)], Sources = [source],
-            Facts = [new WorkFact(FormattableString.Invariant($"F{step}.1"), id, value)]
+            Facts = [new WorkFact(WorkFact.Reference(step, 1), id, value)]
         }, string.Empty);
     }
 
