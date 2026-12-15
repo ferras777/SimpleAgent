@@ -22,7 +22,10 @@ internal static class ResearchTurn
             ResponseId = turn.Id.Value,
             ConversationId = turn.Id.Value,
             RawRepresentation = turn,
-            Usage = turn.Tokens is { } count ? new UsageDetails { TotalTokenCount = count } : null,
+            Usage = turn.Tokens is { } count ? new UsageDetails
+            {
+                TotalTokenCount = count, InputTokenCount = turn.InputTokens, OutputTokenCount = turn.OutputTokens
+            } : null,
             FinishReason = turn.Calls.IsEmpty ? ChatFinishReason.Stop : ChatFinishReason.ToolCalls
         };
     }
@@ -43,7 +46,11 @@ internal static class ResearchTurn
             .Select(ReadCall);
         string answer = structured && original is null ? EvaluationAnswerFormat.Decode(response.Text) : response.Text;
         return new ModelTurn(new ResponseId(id), calls, answer, original?.Sources ?? [],
-            checked((int?)response.Usage?.TotalTokenCount), original?.SearchStatuses ?? []);
+            checked((int?)response.Usage?.TotalTokenCount), original?.SearchStatuses ?? [])
+        {
+            InputTokens = response.Usage?.InputTokenCount,
+            OutputTokens = response.Usage?.OutputTokenCount
+        };
     }
 
     private static FunctionCall ReadCall(FunctionCallContent content)

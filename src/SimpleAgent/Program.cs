@@ -156,6 +156,7 @@ internal static class Program
           task start NAME [--web] [--file path] [--plan-only] "goal"   Run a saved research plan
           task list | task show NAME              Inspect saved tasks without a model
           task pause|resume|retry|cancel NAME     Control a saved task
+          task stats NAME                        Print content-free JSON usage and timing data
           task replan NAME                       Regenerate the pending plan for review
           task edit NAME "step" ["step" ...]      Replace only the pending steps
           task export NAME report.md              Save a completed answer to a new file

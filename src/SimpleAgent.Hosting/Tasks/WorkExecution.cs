@@ -36,30 +36,51 @@ internal sealed class WorkExecution : IRunObserver
         return Item;
     }
 
-    internal void BeginRequest()
+    internal void BeginRequest(bool planning = false)
     {
-        if (Item.Requests >= Item.Limits.MaxRequests || Item.Tokens >= Item.Limits.MaxTokens)
+        if (Item.MissingUsage || Item.Requests >= Item.Limits.MaxRequests || Item.Tokens >= Item.Limits.MaxTokens)
         {
             throw new InvalidOperationException("The saved request or token budget is exhausted.");
         }
-        Save(Item with { Requests = Item.Requests + 1 });
+        var request = new WorkRequest
+        {
+            Number = Item.Requests + 1, Step = Item.Results.Length + 1, Planning = planning
+        };
+        Save(Item with { Requests = request.Number, Timeline = Item.Timeline.Add(request) });
+        _started = Stopwatch.GetTimestamp();
+        WorkTelemetry.Started();
     }
 
-    internal void Record(long? tokens, int searches)
+    internal void Record(long? tokens, long? input, long? output, int searches, int errors)
     {
-        if (tokens is null or < 0)
+        var request = Item.Timeline[^1] with
         {
-            Save(Item with { Tokens = Item.Limits.MaxTokens });
+            Duration = Stopwatch.GetElapsedTime(_started), Input = input, Output = output, Total = tokens,
+            EstimatedUsd = Item.Limits.Estimate(input, output, tokens), Tools = searches, ToolErrors = errors
+        };
+        WorkTelemetry.Record(request);
+        bool missing = tokens is null or < 0;
+        Save(Update(request) with
+        {
+            MissingUsage = missing, Tokens = missing ? Item.Tokens : checked(Item.Tokens + tokens!.Value),
+            Tools = checked(Item.Tools + searches)
+        });
+        if (missing)
+        {
             throw new InvalidDataException("The provider omitted usage required for task budgeting.");
         }
-        Save(Item with { Tokens = checked(Item.Tokens + tokens.Value), Tools = checked(Item.Tools + searches) });
     }
+
+    private WorkItem Update(WorkRequest request) =>
+        Item with { Timeline = Item.Timeline.SetItem(Item.Timeline.Length - 1, request) };
 
     /// <inheritdoc/>
     public void ModelStarted(int turn) => BeginRequest();
 
     /// <inheritdoc/>
-    public void ModelFinished(ModelTurn response) => Record(response.Tokens, response.SearchStatuses.Length);
+    public void ModelFinished(ModelTurn response) =>
+        Record(response.Tokens, response.InputTokens, response.OutputTokens, response.SearchStatuses.Length,
+            response.SearchStatuses.Count(status => status is "failed" or "incomplete"));
 
     /// <inheritdoc/>
     public void ToolStarted(FunctionCall call)
@@ -68,13 +89,23 @@ internal sealed class WorkExecution : IRunObserver
         {
             throw new InvalidOperationException("The saved tool budget is exhausted.");
         }
-        Save(Item with { Tools = Item.Tools + 1 });
+        var last = Item.Timeline[^1];
+        Save(Update(last with { Tools = last.Tools + 1 }) with { Tools = Item.Tools + 1 });
     }
 
     /// <inheritdoc/>
-    public void ToolFinished(ToolExecution result) { }
+    public void ToolFinished(ToolExecution result)
+    {
+        if (result.Error is not null)
+        {
+            WorkTelemetry.ToolError();
+            var last = Item.Timeline[^1];
+            Save(Update(last with { ToolErrors = last.ToolErrors + 1 }));
+        }
+    }
 
     internal WorkItem Item { get; private set; }
+    private long _started;
     private readonly IWorkStore _store;
     private readonly TimeSpan _elapsed;
     private readonly Stopwatch _watch = Stopwatch.StartNew();

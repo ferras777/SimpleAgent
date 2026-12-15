@@ -83,6 +83,10 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
 
     private void Select(WorkItem? item)
     {
+        if (_item?.Name != item?.Name)
+        {
+            _showMetrics = false;
+        }
         _item = item;
         _name = item?.Name ?? string.Empty;
         _goal = item?.Goal ?? string.Empty;
@@ -227,7 +231,40 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     public string Status => _item is null ? "New task" : $"{_item.State} · {_item.Results.Length}/{_item.Steps.Length}";
     public double Progress => _item is { Steps.Length: > 0 } item ? (double)item.Results.Length / item.Steps.Length : 0;
     public string Usage => _item is null ? string.Empty
-        : $"{_item.Requests} requests · {_item.Tools} tool calls · {_item.Tokens:N0} tokens";
+        : $"{Count(_item.Requests, "request")} · {Count(_item.Tools, "tool")} · {_item.Tokens:N0} tokens · " +
+            $"{_item.Elapsed.TotalSeconds:N1}s · {Cost(_item.EstimatedUsd)}";
+    public bool ShowMetrics
+    {
+        get => _showMetrics;
+        set
+        {
+            if (_showMetrics != value)
+            {
+                _showMetrics = value;
+                Update();
+            }
+        }
+    }
+    public bool ShowResults => !ShowMetrics;
+    public string Budget => _item is null ? string.Empty
+        : $"Limits · {_item.Limits.MaxRequests} requests · {_item.Limits.MaxTools} tools · " +
+            $"{_item.Limits.MaxTokens:N0} tokens · {_item.Limits.MaxMinutes} min";
+    public string Coverage => _item is null || _item.Requests == _item.Timeline.Length ? string.Empty
+        : "Some older requests have no recorded measurements.";
+    public IEnumerable<object> Measurements => (_item?.Timeline ?? []).Select(entry => new
+    {
+        Sequence = $"#{entry.Number}",
+        Phase = entry.Planning ? "Plan" : $"Step {entry.Step}",
+        Time = entry.Duration is { } duration ? $"{duration.TotalSeconds:N2}s" : "Unfinished",
+        Tokens = entry.Total is { } count ? $"{count:N0} tokens" : "Unknown",
+        Breakdown = $"In {entry.Input?.ToString() ?? "?"} · Out {entry.Output?.ToString() ?? "?"}",
+        Tools = $"{Count(entry.Tools, "tool")} · {Count(entry.ToolErrors, "error")}",
+        Price = Cost(entry.EstimatedUsd)
+    });
+
+    private static string Count(int value, string label) => value == 1 ? $"1 {label}" : $"{value} {label}s";
+
+    private static string Cost(decimal? value) => value.HasValue ? $"~${value.Value:F5}" : "Cost unknown";
     public string Details => _item is null ? string.Empty : string.Join("\n\n",
         _item.Steps.Select((step, index) => index < _item.Results.Length
             ? $"✓  {index + 1}. {step}\n{_item.Results[index]}"
@@ -271,6 +308,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     private string _name = string.Empty;
     private string _goal = string.Empty;
     private string[] _files = [];
+    private bool _showMetrics;
     private WorkItem? _item;
     private Task? _running;
     private CancellationTokenSource? _stop;

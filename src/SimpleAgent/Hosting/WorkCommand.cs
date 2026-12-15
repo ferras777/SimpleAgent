@@ -38,7 +38,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         }
         return (action, values.Length) switch
         {
-            ("show" or "pause" or "cancel" or "resume" or "retry" or "replan", 0) or ("edit", > 0) or ("export", 1)
+            ("show" or "stats" or "pause" or "cancel" or "resume" or "retry" or "replan", 0) or ("edit", > 0) or ("export", 1)
                 => new(action, name, values),
             _ => throw new ArgumentException(USAGE)
         };
@@ -75,6 +75,11 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
             "cancel" => store.Cancel(Name),
             _ => store.Get(Name)
         };
+        if (Action == "stats")
+        {
+            Console.WriteLine(Statistics(item));
+            return item.State;
+        }
         if (Action == "export")
         {
             item.Export(Values.Single());
@@ -92,9 +97,30 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         return item.State;
     }
 
+    internal static string Statistics(WorkItem item) => System.Text.Json.JsonSerializer.Serialize(new
+    {
+        state = item.State.ToString(),
+        completed = item.Results.Length,
+        steps = item.Steps.Length,
+        requests = item.Requests,
+        elapsed_ms = item.Elapsed.TotalMilliseconds,
+        tokens = item.Tokens,
+        missing_usage = item.MissingUsage,
+        recorded_requests = item.Timeline.Length,
+        tools = item.Tools,
+        estimated_usd = item.EstimatedUsd,
+        timeline = item.Timeline.Select(request => new
+        {
+            number = request.Number, phase = request.Planning ? "planning" : "step", step = request.Step,
+            duration_ms = request.Duration?.TotalMilliseconds, input = request.Input, output = request.Output,
+            total = request.Total, tools = request.Tools, tool_errors = request.ToolErrors,
+            estimated_usd = request.EstimatedUsd
+        })
+    });
+
     private static void Print(WorkItem item) => Console.WriteLine(RunTrace.Clean(
-        $"{item.Name} Â· {item.State} Â· {item.Results.Length}/{item.Steps.Length} steps Â· " +
-        $"{item.Requests} requests Â· {item.Tools} tools Â· {item.Tokens} tokens Â· {item.Error}"));
+        $"{item.Name} · {item.State} · {item.Results.Length}/{item.Steps.Length} steps · " +
+        $"{item.Requests} requests · {item.Tools} tools · {item.Tokens} tokens · {item.Error}"));
 
     internal bool Live => Action is "start" or "resume" or "retry" or "replan";
     private string[] Files { get; init; } = [];

@@ -46,6 +46,7 @@ before each attempt. A changed input stops execution. Use a fresh name for a new
 | `pause NAME` | From another terminal, ask the executor to stop after the current step. |
 | `resume NAME` | Continue the next unfinished step with the original provider and model. |
 | `edit NAME "step" ...` | Replace the entire pending portion of a paused or failed plan. Keep at least one pending step. |
+| `stats NAME` | Print a JSON summary and per-request timeline without task content. |
 | `replan NAME` | Propose a revised set of pending steps based on the completed results. |
 | `retry NAME` | Retry a failed attempt with the remaining budget. |
 | `cancel NAME` | Permanently prevent further commits. A provider request already sent may still be billed. |
@@ -67,6 +68,32 @@ A failed or interrupted replan keeps the old steps until a new proposal succeeds
 The executor holds an exclusive lock per task. If a process stops unexpectedly, opening the task
 or refreshing the list checks whether its lock is free. An orphaned run becomes **Paused**.
 Recovery never sends a model request. Resume only when you are ready to repeat the incomplete step.
+
+## Usage and costs
+
+Select **Timeline** on a saved task to inspect each model request, including the planner.
+The task duration covers active execution. Each row measures only a model request. The tool
+counts include local dispatches and hosted searches observed on that turn.
+
+![Example task timeline in SealBot with illustrative token prices](sealbot-task-timeline.png)
+
+Use `task stats NAME` to inspect the same measurements offline. It omits goals, file paths,
+tool arguments and outputs, provider IDs and answers. The task database still contains the original
+records. Enable [OpenTelemetry](developer-experience.md) to follow execution in an external collector.
+
+```powershell
+$stats = dotnet run --project src/SimpleAgent -c Release --no-build -- task stats sales | ConvertFrom-Json
+$stats.timeline | Format-Table number, phase, step, duration_ms, input, output, tools, tool_errors
+```
+
+Estimates are off by default. To enable them, set both `SimpleAgent__Tasks__InputUsdPerMillion`
+and `SimpleAgent__Tasks__OutputUsdPerMillion` to your provider's USD rates before creating a task.
+The task saves these rates for later attempts. For example, with hypothetical rates of 1 and 2,
+a request using 1,000 input and 500 output tokens would cost an estimated $0.002.
+
+This calculation ignores discounts, cached pricing, tool fees and taxes. Incomplete requests,
+missing usage breakdowns, inconsistent counts and tasks with legacy history have an unknown total
+cost. The CLI reports `null` in that case. No model request is needed to view usage.
 
 ## Limits and data
 

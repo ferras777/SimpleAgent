@@ -18,6 +18,11 @@ public sealed class TasksTests : IDisposable
         Assert.True(panel.Creating);
         panel.Selected = Assert.Single(panel.Items);
         Assert.Equal(0.5, panel.Progress);
+        panel.ShowMetrics = true;
+        Assert.False(panel.ShowResults);
+        Assert.Contains("Cost unknown", panel.Usage);
+        Assert.Contains("Limits", panel.Budget);
+        panel.ShowMetrics = false;
         Assert.Contains("Receipt", panel.Details);
         await panel.Edit.ExecuteAsync();
         Assert.Equal("Summarize", panel.Pending);

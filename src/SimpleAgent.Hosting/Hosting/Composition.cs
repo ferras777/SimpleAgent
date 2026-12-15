@@ -159,7 +159,8 @@ public static class AgentHost
     public static void RegisterTasks(HostApplicationBuilder builder)
     {
         builder.Services.AddOptions<WorkOptions>().Bind(builder.Configuration.GetSection(TASK_SECTION))
-            .Validate(options => options.IsValid, "Use positive task limits and at most one day of active time.")
+            .Validate(options => options.IsValid, "Use positive task limits, up to 24 active hours and either " +
+                "both token prices between zero and one million USD per million tokens or neither.")
             .ValidateOnStart();
         builder.Services.AddSingleton<IWorkStore, WorkStore>();
     }
@@ -309,7 +310,7 @@ public static class AgentHost
     private const string SECTION = "SimpleAgent";
     private const string TASK_SECTION = SECTION + ":Tasks";
     private const string OTLP_ENDPOINT = "OTEL_EXPORTER_OTLP_ENDPOINT";
-    private const string OPERATIONS = "SimpleAgent.Operations";
+    internal const string OPERATIONS = "SimpleAgent.Operations";
     private const string API_KEY_VARIABLE = "OPENAI_API_KEY";
     private static readonly JsonSerializerOptions _mcpJson = new(JsonSerializerDefaults.Web)
     {
