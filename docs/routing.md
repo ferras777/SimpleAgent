@@ -37,5 +37,18 @@ A reviewer gets the current question, draft and selected evidence. It has no cha
 context if it differs from the worker's latest answer. An uncertain review can request
 [one evidence repair](team-review.md#evidence-repair) within the existing task budget.
 
+## Verbatim citations in Single
+
+When a prompt asks for an `exact line from orders.txt` or a `verbatim row from rates.txt`,
+Single checks for standalone lines in successful `read_file` observations from the named text
+attachments. It also recognizes requests such as `точную строку из orders.txt`. Multiple rows
+must appear in request order. The check ignores surrounding whitespace and recognizes common
+name and measure headers in tab or pipe records. Request a header explicitly if needed.
+
+A mismatch allows one read-only correction within the remaining turn and token limits.
+Unresolved citations stop the run. The check establishes that the lines were read. It cannot
+decide whether the conclusion follows from them. Checked autonomous tasks validate their
+own saved observations across steps.
+
 Inspect **Research mode** in Activity or the CLI trace. Evaluation JSONL records `research_mode`.
 The `research.run` span exposes `agent.mode`. The mode decision does not consume any model requests.

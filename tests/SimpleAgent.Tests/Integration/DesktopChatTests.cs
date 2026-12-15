@@ -184,6 +184,45 @@ public sealed class DesktopChatTests
         Assert.Contains("file2 = staff.csv", schema.GetProperty("description").GetString());
     }
 
+    [Theory]
+    [InlineData("Name | Slot\nStage | Name")]
+    [InlineData("Robin | evening\nmain | River")]
+    [InlineData("main | Robin\nRobin | evening")]
+    [InlineData("Robin | evening\nRobin | evening")]
+    [InlineData("Robin | evening\nmain | Rob")]
+    public async Task RepairsUnverifiedNamedLinesOnceAsync(string bad)
+    {
+        const string answer = "Robin\nRobin | evening\nmain | Robin";
+        var transport = new ScriptedHandler(
+            Complete("read", Call("a", "read_file", """{"document":"file1","expected_text":null}"""),
+                Call("b", "read_file", """{"document":"file2","expected_text":null}""")),
+            Complete("draft", Message("Robin\n" + bad)),
+            Complete("fixed", Message(answer)));
+        using var session = new Session(transport, maxTurns: 3);
+        var task = AgentTask.ForChat("Give the exact decisive line from west.txt and the verbatim row from east.txt.",
+            [Attachment.FromUtf8("west.txt", "Name | Slot\nRobin | evening"u8),
+                Attachment.FromUtf8("east.txt", "Stage | Name\nmain | Robin"u8)], null);
+        var result = await session.Runner.RunAsync(task, default);
+        Assert.Equal(answer, result.Answer);
+        Assert.Equal(3, result.Turns);
+        Assert.Equal("draft", transport.Requests[^1].GetProperty("previous_response_id").GetString());
+        Assert.Contains("complete matching data rows", transport.Requests[^1].GetProperty("input").ToString());
+    }
+
+    [Theory]
+    [InlineData(2, 2)]
+    [InlineData(5, 3)]
+    public async Task RefusesUnsupportedLinesWithinTheOriginalBudgetAsync(int limit, int calls)
+    {
+        var transport = new ScriptedHandler(Complete("read", Call("a", "read_file", "{}")),
+            Complete("draft", Message("absent")), Complete("bad", Message("still absent")));
+        using var session = new Session(transport, maxTurns: limit);
+        var task = AgentTask.ForChat("Покажи точную строку из data.txt.", [Attachment.FromUtf8("data.txt", "row"u8)],
+            null);
+        await Assert.ThrowsAsync<InvalidDataException>(() => session.Runner.RunAsync(task, default));
+        Assert.Equal(calls, transport.Requests.Count);
+    }
+
     [Fact]
     public async Task ReadsTwoNamedDocumentsInOneTurnWithIndependentOriginsAsync()
     {

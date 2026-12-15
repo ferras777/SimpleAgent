@@ -403,6 +403,10 @@ internal sealed class WorkEngine : IWorkEngine
         {
             task = task.RestrictTools(_ => false, 0);
         }
+        if (item.Validate)
+        {
+            task = task.WithHostValidation();
+        }
         var mode = !extract && item.UseWorkflow ? ResearchMode.Workflow : ResearchMode.Single;
         var result = await runner.RunAsync(task.WithMode(mode), token, work.External, consent);
         if (result.Answer.Length > MAX_RESULT)
