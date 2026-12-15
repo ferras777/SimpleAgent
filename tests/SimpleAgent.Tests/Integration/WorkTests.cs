@@ -793,6 +793,15 @@ public sealed class WorkTests : IDisposable
         Assert.Equal("plan_json", result.Timeline[0].PlanIssue?.Code);
         Assert.Equal("research_steps", format.GetProperty("name").GetString());
         Assert.True(format.GetProperty("strict").GetBoolean());
+        var variants = format.GetProperty("schema").GetProperty("properties").GetProperty("steps")
+            .GetProperty("items").GetProperty("anyOf");
+        Assert.Equal(4, variants.GetArrayLength());
+        Assert.All(variants.EnumerateArray(), schema =>
+        {
+            Assert.False(schema.GetProperty("additionalProperties").GetBoolean());
+            Assert.Equal(schema.GetProperty("properties").EnumerateObject().Select(p => p.Name),
+                schema.GetProperty("required").EnumerateArray().Select(p => p.GetString()));
+        });
         if (repair)
         {
             Assert.DoesNotContain("private-malformed", handler.Requests[1].ToString());
@@ -822,6 +831,24 @@ public sealed class WorkTests : IDisposable
         Assert.DoesNotContain("private", handler.Requests[1].ToString());
         Assert.DoesNotContain("private", WorkCommand.Statistics(job));
         await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("""{"kind":"research","instruction":"Read","parallel":true}""", "parallel_group")]
+    [InlineData("""{"kind":"read","file":"a","instruction":"Read","parallel":false}""", "file_binding")]
+    [InlineData("""{"kind":"answer","instruction":"Early"}""", "answer_position")]
+    [InlineData("""{"kind":"research","instruction":"[file:b] Read","parallel":false}""", "step_shape")]
+    [InlineData("""{"kind":"research","instruction":"Read","parallel":false,"extra":1}""", "step_shape")]
+    [InlineData("""{"kind":"calculate","operation":"divide","left":"F2.1","right":"F1.1"}""", "formula_reference")]
+    public void RejectsInvalidTypedSteps(string step, string expected)
+    {
+        var item = new WorkItem
+        {
+            Name = "typed", Goal = "Run", Model = "m", Provider = "local", Limits = new WorkOptions(), Validate = true
+        };
+        var json = """{"steps":[""" + step + """,{"kind":"answer","instruction":"Done"}]}""";
+        var error = Assert.Throws<InvalidDataException>(() => WorkPlanner.Parse(item, json));
+        Assert.Equal(new WorkPlanIssue(expected, 1), WorkPlanIssue.From(error));
     }
 
     [Fact]

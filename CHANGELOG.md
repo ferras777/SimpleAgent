@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.47.0** requests [typed research plans](docs/autonomous-tasks.md#typed-plans) through Structured Outputs.
+
 **v2.46.0** records [planning rule failures](docs/autonomous-tasks.md#plan-recovery) for each rejected response.
 
 **v2.45.1** reports the [live three-mode comparison on four new cases](docs/autonomous-pilot.md#fresh-cases-on-v2450).
