@@ -1039,8 +1039,8 @@ Treat the output directory as private. Keep it outside the repository or inside 
 
 CI checks the [offline baseline](build/evaluation-baseline.json) and uploads an `agent-evaluation`
 artifact containing only synthetic results. It compares tool selection, answer correctness, tool
-success, turn count and fixture tokens. The scripted arithmetic case checks the evaluation and tool
-pipeline. Measuring live model quality requires a separate run against a labeled dataset.
+success, turn count and fixture tokens. Six scripted scenarios exercise arithmetic, retry, conversion, a Word table, a citation and a direct answer.
+See the [evaluation guide](docs/evaluation.md) for the separate 30-task benchmark and version comparisons.
 
 Pass `--report` with a fresh JSONL filename to see how each task reached its answer. The submission and report have separate paths. This example evaluates the rack audit with the same eight-turn budget used in the range comparison.
 

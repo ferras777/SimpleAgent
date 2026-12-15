@@ -12,5 +12,9 @@ namespace SimpleAgent.Evaluation;
 /// <param name="File">The attachment basename in the split directory.</param>
 /// <param name="Expected">The validation label, when present.</param>
 /// <param name="ExpectedTools">Optional exact set of tool names for offline evaluation.</param>
+/// <param name="ExpectedSequence">Optional ordered attempts including retries.</param>
+/// <param name="ExpectedArguments">Optional ordered JSON objects for local calls only.</param>
+/// <param name="ExpectedSources">Optional URLs required in the final response.</param>
 internal sealed record DatasetRow(string Id, string Question, string? File, string? Expected,
-    string[]? ExpectedTools = null);
+    string[]? ExpectedTools = null, string[]? ExpectedSequence = null,
+    JsonElement[]? ExpectedArguments = null, string[]? ExpectedSources = null);

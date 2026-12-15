@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.1.0** adds six offline evaluation gates, a 30-task benchmark, ordered tool, argument, recovery
+and citation metrics, report comparison and an opt-in live workflow. See [evaluation](docs/evaluation.md).
+
 **v2.0.0** routes research and planning through the shared `IChatClient` pipeline. Research functions now use factory bindings and declaration-only model tools. The OpenAI client keeps a dedicated lossless event decoder.
 
 **Provider migration.** Custom research clients must implement `GetResponseAsync` and supply a

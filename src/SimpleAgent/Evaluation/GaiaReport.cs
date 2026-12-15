@@ -24,12 +24,17 @@ internal sealed class GaiaReport : IDisposable
             FileShare.Read), new UTF8Encoding(false)) { AutoFlush = true };
     }
 
-    internal void BeginTask() => _observer.BeginTask();
+    internal void BeginTask(DatasetRow row)
+    {
+        _observer.BeginTask(row);
+        _elapsed.Restart();
+    }
 
     internal async Task WriteResultAsync(string id, string answer, string? failure,
         ScoredAnswer? pair, Func<ScoredAnswer[], CancellationToken, Task<bool[]>> score,
-        CancellationToken token, string[]? expectedTools = null)
+        CancellationToken token, DatasetRow row)
     {
+        _elapsed.Stop();
         string status = failure is null ? "completed" : "failed";
         bool? correct = null;
         if (pair is not null)
@@ -50,7 +55,8 @@ internal sealed class GaiaReport : IDisposable
             }
         }
 
-        IEvaluator evaluator = new GaiaEvaluator(correct, _observer.Calls, expectedTools);
+        IEvaluator evaluator = new GaiaEvaluator(correct, _observer.Calls, row.ExpectedTools, row.ExpectedSequence,
+            _observer.ArgumentsMatch, _observer.SourcesMatch);
         var response = new ChatResponse(new ChatMessage(ChatRole.Assistant, answer));
         var result = await evaluator.EvaluateAsync([], response, cancellationToken: token);
         if (_store is not null)
@@ -77,6 +83,7 @@ internal sealed class GaiaReport : IDisposable
         int errors = calls.Count(tool => tool.Status is "failed" or "incomplete");
         var entry = new { task_id = id, model_answer = answer, status, correct, error, scoring_error = scoringError,
             started_turns = _observer.StartedTurns, model_turns = _observer.CompletedTurns,
+            elapsed_ms = _elapsed.ElapsedMilliseconds,
             response_tokens = _observer.Tokens, tool_errors = errors, tools = calls, metrics };
         _writer.WriteLine(JsonSerializer.Serialize(entry, _json));
         string verdict = correct switch { true => "correct", false => "incorrect", null => "unscored" };
@@ -97,6 +104,7 @@ internal sealed class GaiaReport : IDisposable
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
     };
+    private readonly System.Diagnostics.Stopwatch _elapsed = new();
     private readonly IEvaluationObserver _observer;
     private readonly IEvaluationResultStore? _store;
     private readonly string _execution = Guid.NewGuid().ToString("N");
