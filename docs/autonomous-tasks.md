@@ -277,6 +277,15 @@ question explicitly marked as a missing lookup on a bound intermediate step. A r
 question, a request for a human decision or a question with no such marker pauses for input.
 This recovery never answers on the user's behalf. It is disabled for web and MCP tasks.
 
+## Extracted facts
+
+A checked intermediate step bound to one file can return `{"facts":["Pine | sealed | 47"]}`.
+The host verifies each passage against a unique observed read of that input. It saves the
+verbatim lines as the step result and assigns stable identifiers such as `F1.1`, meaning
+the first fact from step one. Inspect these under `Facts` in `task evidence NAME`.
+An unknown, duplicate or ambiguous quote invalidates the extraction. A question or conflict
+still uses the regular step envelope. Previously saved plans and claim envelopes remain supported.
+
 ## Failure diagnostics
 
 After an exception, `task stats NAME` exposes `failure` with phase, step, last request when

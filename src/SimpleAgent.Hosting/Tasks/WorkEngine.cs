@@ -361,7 +361,9 @@ internal sealed class WorkEngine : IWorkEngine
             evidence = item.History()
         });
         string stage = index + 1 == item.Steps.Length ? SYNTHESIZE : LOOKUP;
-        string question = INSTRUCTIONS + stage + WorkEvidence.FORMAT + "\n" + context;
+        bool extract = item.Validate && bound is not null && index + 1 < item.Steps.Length;
+        string format = extract ? WorkFact.FORMAT : stage + WorkEvidence.FORMAT;
+        string question = INSTRUCTIONS + format + "\n" + context;
         var task = available.Count == 0 ? new AgentTask(question, item.Web, null)
             : AgentTask.ForChat(question, available, null);
         if (bound is null && selected is not null)
@@ -417,7 +419,7 @@ internal sealed class WorkEngine : IWorkEngine
         "Set needsLookup true only for a missing lookup that requires no user decision. " +
         "Never infer a missing user preference or permission. " +
         "Correct any rejected draft using fresh observations. " +
-        "Cite a claim from each requiredDocuments entry in this answer. Use prior source IDs when available. " +
+        "Use evidence from each requiredDocuments entry. Use prior source IDs when available. " +
         "Include sources and uncertainties. Keep intermediate results concise. " +
         "Only propose external changes explicitly requested in the goal through permitted MCP tools.\n";
     private readonly IServiceProvider _services;

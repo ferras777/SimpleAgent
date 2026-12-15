@@ -257,6 +257,37 @@ public sealed class WorkTests : IDisposable
         await host.StopAsync();
     }
 
+    [Theory]
+    [InlineData("Beech | confirmed | Quarry", true)]
+    [InlineData("Beech | proposed | Quarry", false)]
+    public async Task BuildsIntermediateResultsFromExactBoundPassagesAsync(string quote, bool exact)
+    {
+        string path = Path.Combine(_root.FullName, "west.txt");
+        const string row = "Beech | confirmed | Quarry";
+        await File.WriteAllTextAsync(path, row);
+        var handler = new ScriptedHandler(PLAN.Replace("Compute", "[file:west.txt] Read"),
+            Complete("read", Call("read", "read_file", "{}")),
+            Complete("extract", Message(JsonSerializer.Serialize(new { facts = new[] { quote } }))),
+            Finding("last", "S1.1", row, "Quarry"));
+        using var host = Build(handler, 4);
+        await host.StartAsync();
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .StartValidatedAsync("extract", "Quote west.txt", [path], false, false, null, default);
+        if (exact)
+        {
+            Assert.Equal(WorkState.Completed, job.State);
+            Assert.Equal(row, job.Results[0]);
+            Assert.Equal(new WorkFact("F1.1", "S1.1", row), Assert.Single(job.Evidence[0].Facts));
+            Assert.Contains("F1.1", handler.Requests[^1].ToString());
+        }
+        else
+        {
+            Assert.Equal(WorkState.NeedsReview, job.State);
+            Assert.Empty(job.Results);
+        }
+        await host.StopAsync();
+    }
+
     [Fact]
     public async Task RecordsTheSelectedFileForEachReadAsync()
     {
