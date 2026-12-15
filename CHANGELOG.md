@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.17.1** records [review rejection codes](docs/evaluation.md#review-rejections) in evaluation
+reports and documents the [v2.16.1 pilot](docs/conflicting-evidence.md#v2161-pilot).
+
 **v2.17.0** adds a [memory editor](docs/memory.md) to SealBot, CLI note editing and optional
 semantic recall with a local embedding model. Existing SQLite profiles carry over.
 

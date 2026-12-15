@@ -23,20 +23,26 @@ internal sealed class ReviewFormat(Func<string, string, bool>? validateWidgets =
         }
         catch (JsonException)
         {
-            return Invalid("Malformed decision.");
+            return Invalid(ReviewRejection.MalformedPayload, "Malformed decision.");
         }
         if (payload is null || string.IsNullOrWhiteSpace(payload.Reason)
             || payload.Evidence is null || payload.Evidence.Length > MAX_QUOTES)
         {
-            return Invalid("Missing reason or invalid evidence list.");
+            return Invalid(ReviewRejection.InvalidPayload, "Missing reason or invalid evidence list.");
         }
         foreach (var reference in payload.Evidence)
         {
-            if (reference is null || string.IsNullOrWhiteSpace(reference.Quote)
-                || !visible.TryGetValue(reference.Id, out string? output)
-                || !output.Contains(reference.Quote, StringComparison.Ordinal))
+            if (reference is null || string.IsNullOrWhiteSpace(reference.Quote))
             {
-                return Invalid("Unverified evidence reference.");
+                return Invalid(ReviewRejection.EmptyQuote, "Missing quoted passage.");
+            }
+            if (!visible.TryGetValue(reference.Id, out string? output))
+            {
+                return Invalid(ReviewRejection.UnknownEvidence, "Unknown evidence reference.");
+            }
+            if (!output.Contains(reference.Quote, StringComparison.Ordinal))
+            {
+                return Invalid(ReviewRejection.QuoteMismatch, "Passage not found in referenced evidence.");
             }
         }
         string? correction = payload.Correction?.Trim();
@@ -44,22 +50,26 @@ internal sealed class ReviewFormat(Func<string, string, bool>? validateWidgets =
         {
             APPROVE when correction is null => ReviewVerdict.Approve,
             UNCERTAIN when correction is null => ReviewVerdict.Uncertain,
-            CORRECT when !string.IsNullOrWhiteSpace(correction) && payload.Evidence.Length > 0
-                => ReviewVerdict.Correct,
+            CORRECT when !string.IsNullOrWhiteSpace(correction) => ReviewVerdict.Correct,
             _ => ReviewVerdict.Invalid
         };
         if (verdict == ReviewVerdict.Invalid)
         {
-            return Invalid("Inconsistent decision.");
+            return Invalid(ReviewRejection.InvalidVerdict, "Inconsistent decision.");
+        }
+        if (verdict == ReviewVerdict.Correct && payload.Evidence.Length == 0)
+        {
+            return Invalid(ReviewRejection.MissingEvidence, "Correction lacks a quote.");
         }
         if (correction is not null && task.IsChat && validateWidgets?.Invoke(task.Question, correction) == false)
         {
-            return Invalid("Invalid desktop widget.");
+            return Invalid(ReviewRejection.InvalidWidget, "Invalid desktop widget.");
         }
         return new ReviewDecision(verdict, correction, payload.Reason, [.. payload.Evidence]);
     }
 
-    private static ReviewDecision Invalid(string reason) => new(ReviewVerdict.Invalid, null, reason, []);
+    private static ReviewDecision Invalid(ReviewRejection rejection, string reason) =>
+        new(ReviewVerdict.Invalid, null, reason, []) { Rejection = rejection };
 
     private const int MAX_QUOTES = 8;
     private const string APPROVE = "approve";

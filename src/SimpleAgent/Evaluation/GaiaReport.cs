@@ -106,7 +106,12 @@ internal sealed class GaiaReport : IDisposable
                 draft_answer = run.DraftAnswer, draft_correct = draftCorrect,
                 worker_answer = run.ResearchAnswer, worker_correct = workerCorrect,
                 changed = run.Answer != run.DraftAnswer,
-                decisions = run.Reviews.Select(d => new { verdict = d.Verdict.ToString(), quotes = d.Evidence.Length })
+                decisions = run.Reviews.Select(d => new
+                {
+                    verdict = d.Verdict.ToString(),
+                    quotes = d.Evidence.Length,
+                    rejection = d.Rejection?.ToString()
+                })
             },
             started_turns = _observer.StartedTurns, model_turns = _observer.CompletedTurns,
             elapsed_ms = _elapsed.ElapsedMilliseconds,

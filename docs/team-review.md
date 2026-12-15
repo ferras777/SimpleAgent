@@ -57,6 +57,11 @@ Each visible tool output has a one-based ID in the execution list. For example, 
 - Duplicate keys, unexpected fields, invalid references and malformed decisions retain the draft.
   Unsupported schemas, incomplete transport responses and attempted reviewer tool calls still fail the run.
 
+For rejected decisions, [local reports](evaluation.md#review-rejections) distinguish invalid JSON,
+missing evidence, mismatched passages and other validation failures. The
+[v2.16.1 pilot](conflicting-evidence.md#v2161-pilot) shows why even a correction with six verified
+quotes can still be wrong.
+
 ## Evidence repair
 
 An `uncertain` decision can trigger [one more research pass](../src/SimpleAgent.Logic/Workflows/ReviewWorkflow.cs).

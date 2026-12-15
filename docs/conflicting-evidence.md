@@ -109,3 +109,36 @@ Single solved two full pairs and Team solved none. Team gained no correct answer
 two incomplete tasks is unknown, so a cost comparison would be misleading. The strict comparison
 script rejects this incomplete batch. These descriptive results do not isolate reviewer errors
 from differences in the worker's draft. Keep Single as the default and Team experimental.
+
+## v2.16.1 pilot
+
+[SimpleAgent v2.16.1](https://github.com/ntulenev/SimpleAgent/tree/v2.16.1) ran one round on all
+eight variants with `gpt-5.4-mini`, web access off, eight requests per attempt and a total ceiling
+of 128. The runner stopped at the first incomplete attempt. Only the seven unstarted attempts
+were then run in their scheduled order. No attempt was retried.
+
+| Task | Single | Team | Reviewer outcome | Requests started (Single / Team) |
+| --- | --- | --- | --- | --- |
+| settlement-a | Correct | Correct | Rejected | 6 / 4 |
+| settlement-b | Correct | Incorrect | Correction accepted | 3 / 4 |
+| downtime-a | Correct | Correct | Rejected | 4 / 8 |
+| downtime-b | Correct | Correct | Rejected | 5 / 4 |
+| dispatch-a | Incomplete | Incomplete | No decision | 6 / 5 |
+| dispatch-b | Incomplete | Correct | Rejected | 6 / 8 |
+| mandate-a | Incomplete | Correct | Rejected | 5 / 4 |
+| mandate-b | Incorrect | Correct | Rejected | 5 / 7 |
+| **Total** | **4/8** | **6/8** | **1 accepted, 6 rejected** | **40 / 44** |
+
+The totals count four `max_output_tokens` interruptions as misses. On the five tasks where
+both modes finished, each scored **4/5**. Each solved two complete pairs. Single solved
+settlement and downtime, while Team solved downtime and mandate. The strict comparison script
+rejects this incomplete batch. Missing usage for interrupted attempts prevents a cost comparison.
+
+All seven completed Team attempts had correct initial drafts. Local validation rejected six reviews
+and kept those drafts. The one accepted correction changed a correct answer to a wrong one on
+`settlement-b`. Six quotes matched the source text, but that check could not establish whether the
+conclusion followed. These reports predate [rejection codes](evaluation.md#review-rejections), so
+the six failures cannot be classified retrospectively.
+
+Keep Single as the default. This small, incomplete run provides no evidence of a benefit from
+the review step. A release decision needs completed comparisons on previously unseen tasks.
