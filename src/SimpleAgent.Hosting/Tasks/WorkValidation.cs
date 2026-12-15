@@ -59,6 +59,13 @@ internal static class WorkValidation
             {
                 return "Unmatched claim or quote";
             }
+            string scalar = claim.Claim.Trim();
+            if (_numbers.Match(scalar).Value == scalar
+                && (!ContainsNumber(claim.Quote, scalar) || !ContainsNumber(source.Excerpt, scalar)
+                    || !ContainsNumber(draft.Answer, scalar)))
+            {
+                return "Numeric claim differs from evidence";
+            }
             if (source.Tool == ToolNames.CALCULATOR && !ContainsNumber(claim.Claim, source.Excerpt))
             {
                 return "Calculation mismatch";

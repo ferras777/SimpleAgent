@@ -50,8 +50,9 @@ public sealed record WorkEvidence
             bool document = tool is ToolNames.READ_FILE or ToolNames.TABLE_READ or ToolNames.TABLE_QUERY
                 or ToolNames.TABLE_JOIN or ToolNames.TABLE_COMPARE or ToolNames.DATA_QUERY or ToolNames.JSON_LIST
                 or ToolNames.PDF_READ_PAGE or ToolNames.PDF_SEARCH or ToolNames.EVIDENCE_FIND or ToolNames.DOCX_FIND;
-            string origin = run.DocumentSource?.Url ?? (document && files.Length > 0
-                ? string.Join(", ", files) : tool);
+            string origin = run.Query is { } query
+                ? string.Join(", ", query.Sources.Select(source => source.Origin))
+                : run.DocumentSource?.Url ?? (document && files.Length > 0 ? string.Join(", ", files) : tool);
             entries.Add(new(NextId(), tool, Clip(origin), Clip(run.Output),
                 Clip(run.Calculation?.Equation ?? run.TableSummary ?? run.Call.Arguments), document && files.Length > 0));
         }

@@ -1,10 +1,13 @@
 # Measuring agent quality
 
-[README](../Readme.md) Â· [Offline limits](../build/evaluation-baseline.json) Â· [Manual workflow](../.github/workflows/live-evaluation.yml)
+[README](../Readme.md) · [Offline limits](../build/evaluation-baseline.json) · [Manual workflow](../.github/workflows/live-evaluation.yml)
 
 Each push to main runs six scripted cases through the real harness. The tests inspect actual numeric and
 document outputs. The PowerShell check requires every case exactly once and validates expected attempts,
 recovery, citations, turns and synthetic token counts. A passing run says nothing about a live model's accuracy.
+
+Eight [autonomous task checks](autonomous-tasks.md#offline-evaluation) run separately and produce
+`autonomous.jsonl`. They cover complete plans, review stops, saved decisions, corrections and replanning.
 
 For multi-step decisions with conflicting sources, use the separate
 [paired evidence benchmark](conflicting-evidence.md). It keeps the original 30-task set unchanged.
