@@ -10,11 +10,18 @@ public sealed class PlanRunner : IPlanRunner
     /// <summary>Connects a client with local history to the validated turn budget.</summary>
     /// <param name="client">The stateless planning provider.</param>
     /// <param name="options">The host's request limits.</param>
-    public PlanRunner(IChatClient client, IOptions<RunOptions> options)
+    public PlanRunner(IChatClient client, IOptions<RunOptions> options) : this(client, options, null) { }
+
+    /// <summary>Connects the planner to an optional session store.</summary>
+    /// <param name="client">The stateless planning provider.</param>
+    /// <param name="options">The host's request limits.</param>
+    /// <param name="store">The local checkpoint store when persistence is enabled.</param>
+    public PlanRunner(IChatClient client, IOptions<RunOptions> options, IAgentSessionStore? store)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(options);
         _client = client;
+        _store = store;
         _maxTurns = options.Value.MaxTurns;
         _maxTokens = options.Value.MaxTokens;
     }
@@ -82,7 +89,7 @@ public sealed class PlanRunner : IPlanRunner
         });
         using var telemetry = agent.GetService<OpenTelemetryAgent>();
         using var pipeline = agent.GetService<IChatClient>();
-        var session = await agent.CreateSessionAsync(token);
+        var session = _store is null ? await agent.CreateSessionAsync(token) : await _store.OpenAsync(agent, token);
         var response = await agent.RunAsync(question, session, cancellationToken: token);
         var last = response.Messages.LastOrDefault();
         if (last is null || last.Role != ChatRole.Assistant
@@ -90,14 +97,22 @@ public sealed class PlanRunner : IPlanRunner
         {
             throw new TurnLimitExceededException(_maxTurns);
         }
-        return !string.IsNullOrWhiteSpace(last.Text) ? last.Text
-            : throw new InvalidDataException("The model returned an empty plan.");
+        if (string.IsNullOrWhiteSpace(last.Text))
+        {
+            throw new InvalidDataException("The model returned an empty plan.");
+        }
+        if (_store is not null)
+        {
+            await _store.SaveAsync(agent, session, token);
+        }
+        return last.Text;
     }
 
     // Application limits for the harness's ContextWindowCompactionStrategy.
     private const int CONTEXT_TOKENS = 32_768;
     private const int OUTPUT_TOKENS = 4_096;
     private readonly IChatClient _client;
+    private readonly IAgentSessionStore? _store;
     private readonly int _maxTurns;
     private readonly long? _maxTokens;
 }

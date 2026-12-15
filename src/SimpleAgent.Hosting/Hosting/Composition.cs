@@ -48,6 +48,7 @@ public static class AgentHost
             .Validate(o => o.IsValid, "Use 1–64 ASCII letters, digits, hyphens or underscores for the session.")
             .ValidateOnStart();
         builder.Services.AddSingleton<IConversationStore, ConversationStore>();
+        builder.Services.AddTransient<IAgentSessionStore, PlanningSessionStore>();
         builder.Services.AddOptions<OpenAiOptions>()
             .Bind(section)
             .PostConfigure(o => o.ApiKey = demo ? "offline" : apiKey ?? string.Empty)

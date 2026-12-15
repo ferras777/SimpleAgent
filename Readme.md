@@ -46,9 +46,22 @@ disabled. Use HTTPS for a remote collector. The separate CLI recording option ca
 dotnet run --project src/SimpleAgent -- plan "Plan a weekend migration of a .NET service. Include rollback checks."
 ```
 
-`plan` uses OpenAI and a fresh Microsoft Harness session. The model can organize intermediate steps
+`plan` uses OpenAI and a fresh Microsoft Harness session by default. The model can organize intermediate steps
 with the built-in todo tools. It has no access to the web, local files or MCP. The CLI prints the final
-plan. The command accepts a goal only and uses the same `SimpleAgent__MaxTurns` limit as research.
+plan. The command uses the same `SimpleAgent__MaxTurns` limit as research.
+
+Use an explicit name to keep a local planner session across processes.
+
+```powershell
+dotnet run --project src/SimpleAgent -- plan --session release "Plan our service migration."
+dotnet run --project src/SimpleAgent -- plan --session release "Add rollback criteria to that plan."
+```
+
+**Local privacy.** Named plans store the serialized `AgentSession` with message history and provider state,
+including planning tools, as unencrypted JSON in the user profile. On Windows the example writes
+`%LOCALAPPDATA%\SimpleAgent\sessions\plan-v1-release.json`. Only successful answers replace the checkpoint.
+Use one writer per name. Delete the file to reset. Loading a session resends retained history to the model.
+Sessions have an 8 MiB disk limit. A planner session and a research session can have the same name independently.
 
 The planner sends the current history with each request and sets `store: false`. Harness can remove
 older tool results and draft text when the history grows. The runner retains the original goal.
@@ -1103,7 +1116,7 @@ Playback reads only the recording and renders the events in order. It works offl
 | `demo` | Runs the fixed offline example through the same HTTP response parser, tool dispatcher and terminal renderer as a live task. |
 | `ask "question"` | Starts a fresh live session. OpenAI chooses among the tools advertised for this run. |
 | `plan "goal"` | Uses native planning tools and a compactable in-memory conversation. |
-| `--session NAME` | Resumes the last successful response saved under this name for `ask`. |
+| `--session NAME` | Resumes a research response ID for `ask` or a local Harness session for `plan`. |
 | `--clarify` | Enables one clarification and per-call MCP approvals on stdin during `ask`. |
 | `--out file.md` | Enables `write_report` for this live task and selects the output filename. |
 | `--record run.jsonl` | Saves the visible trace of a completed live task. |
@@ -1203,7 +1216,7 @@ SealBot reads `SimpleAgent__SessionName` on startup. The CLI requires an explici
 Use 1–64 ASCII letters, digits, underscores or hyphens. Both hosts share the same per-user namespace.
 Use one writer per name. The last successful save wins. GAIA and demo runs stay isolated.
 
-The local checkpoint contains the provider response ID only. On Windows it lives in
+The research checkpoint contains the provider response ID only. On Windows it lives in
 `%LOCALAPPDATA%\SimpleAgent\sessions\v1-trip.txt` for the example above. Reattach files and reconnect MCP
 after a restart. Previous messages and tool results may still be visible to the provider.
 Delete the checkpoint or start a new conversation in SealBot to forget the pointer locally.

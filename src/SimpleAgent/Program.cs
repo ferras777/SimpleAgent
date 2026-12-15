@@ -120,7 +120,7 @@ internal static class Program
                     [--report metrics.jsonl]       Save per-task scores, tool calls, errors, turns and tokens
                     [--evaluation-store folder]    Also store Microsoft evaluation results for this report
           demo [--plain]                            Replay a research task offline
-          plan "goal"                               Draft a plan with local harness history and todo tools
+          plan [--session NAME] "goal"              Draft a plan, optionally saving local history and todos
           replay recording.jsonl [--plain]          Play a recorded run offline
           ask "question" [--file path] [--no-web]   Run a task with OpenAI
                          [--clarify]                Allow one question and per-call MCP approvals on stdin
