@@ -71,7 +71,8 @@ public sealed class ResponsesClient : IModelClient
     /// <inheritdoc/>
     public async Task<ModelTurn> SendAsync(AgentTask task, ToolContinuation? continuation, CancellationToken token)
     {
-        var (request, structured) = ResponsesRequestBuilder.Build(task, continuation, _options, _trace, _timeProvider);
+        var (request, structured) = await ResponsesRequestBuilder.BuildAsync(task, continuation, _options,
+            _trace, _timeProvider, token);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds));
         try

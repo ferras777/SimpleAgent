@@ -3,15 +3,16 @@ using System.Text.RegularExpressions;
 using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
-using SimpleAgent.Presentation;
+using Microsoft.Extensions.AI;
 
 namespace SimpleAgent.OpenAI;
 
 /// <summary>Maps task permissions, conversation state and results to a Responses payload.</summary>
 internal static class ResponsesRequestBuilder
 {
-    internal static (Dictionary<string, object> Payload, bool StructuredAnswer) Build(AgentTask task,
-        ToolContinuation? continuation, OpenAiOptions options, IResponseProgress trace, TimeProvider timeProvider)
+    internal static async Task<(Dictionary<string, object> Payload, bool StructuredAnswer)> BuildAsync(
+        AgentTask task, ToolContinuation? continuation, OpenAiOptions options, IResponseProgress trace,
+        TimeProvider timeProvider, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(task);
         bool directDocument = continuation is null && task.OffersBuiltInTool(ToolNames.OPEN_DOCUMENT)
@@ -23,12 +24,13 @@ internal static class ResponsesRequestBuilder
             && !(directDocument || linkedPage || readingDocument);
         var advertised = task.Tools.Where(name =>
             name != ToolNames.WEB || canSearchWeb || task.ExternalTools.ContainsKey(name));
-        var prompt = AgentInstructions.Compose(task, continuation, canSearchWeb, timeProvider);
+        var provider = new ResearchContextProvider(task, continuation, canSearchWeb, timeProvider);
+        var prompt = await provider.ResolveAsync(token);
         var payload = new Dictionary<string, object>
         {
             ["model"] = options.Model,
-            ["instructions"] = prompt.Instructions,
-            ["input"] = TurnInput(task, continuation, prompt.DateContext),
+            ["instructions"] = prompt.Instructions ?? throw new InvalidDataException("Missing task instructions."),
+            ["input"] = TurnInput(prompt.Messages ?? [], continuation),
             ["tools"] = ToolSchemaMapper.Definitions(task, advertised),
             ["max_output_tokens"] = MAX_OUTPUT_TOKENS,
             ["stream"] = true,
@@ -95,29 +97,13 @@ internal static class ResponsesRequestBuilder
         return (payload, structuredAnswer);
     }
 
-    private static object TurnInput(AgentTask task, ToolContinuation? continuation, string? dateContext)
+    private static object TurnInput(IEnumerable<ChatMessage> messages, ToolContinuation? continuation)
     {
-        if (continuation is null)
+        if (continuation is null || continuation.Outputs.IsEmpty)
         {
-            if (dateContext is not null)
-            {
-                return new[]
-                {
-                    new { role = "user", content = task.Question },
-                    new { role = "developer", content = dateContext }
-                };
-            }
-            return task.Question;
-        }
-
-        if (continuation.IsSearchRetry)
-        {
-            return new[] { new { role = "developer", content = AgentInstructions.SearchRetry } };
-        }
-
-        if (continuation.IsCheckpointRetry)
-        {
-            return new[] { new { role = "developer", content = AgentInstructions.CheckpointRetry } };
+            var input = messages.ToArray();
+            return input is [var first] && first.Role == ChatRole.User ? first.Text
+                : input.Select(message => new { role = message.Role.Value, content = message.Text });
         }
 
         return continuation.Outputs.Select(result =>
