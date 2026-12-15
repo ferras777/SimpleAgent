@@ -5,10 +5,12 @@ namespace SimpleAgent.Models.Tools;
 /// <summary>A decimal result and its equation, produced by the same arithmetic operation.</summary>
 public sealed class Calculation
 {
-    private Calculation(decimal value, string equation)
+    private Calculation(decimal value, string equation, decimal left, decimal right)
     {
         Value = value;
         Equation = equation;
+        Left = left;
+        Right = right;
     }
 
     /// <summary>Evaluates an operation on two decimal operands using invariant notation.</summary>
@@ -27,9 +29,13 @@ public sealed class Calculation
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         };
         string equation = string.Create(CultureInfo.InvariantCulture, $"{left} {symbol} {right} = {result}");
-        return new Calculation(result, equation);
+        return new Calculation(result, equation, left, right);
     }
 
+    /// <summary>Gets the first operand used by the calculator.</summary>
+    public decimal Left { get; }
+    /// <summary>Gets the second operand used by the calculator.</summary>
+    public decimal Right { get; }
     /// <summary>Gets the decimal value.</summary>
     public decimal Value { get; }
     /// <summary>Gets the invariant trace equation.</summary>

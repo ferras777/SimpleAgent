@@ -184,6 +184,54 @@ public sealed class DesktopChatTests
         Assert.Contains("file2 = staff.csv", schema.GetProperty("description").GetString());
     }
 
+    [Theory]
+    [InlineData("Use the calculator", "Result: 137", 137)]
+    [InlineData("Используй калькулятор", "Ответ: −8", -8)]
+    [InlineData("Call the calculator", "74 + 63 = 137", 137)]
+    [InlineData("Do not use the calculator", "Result: 137", null)]
+    [InlineData("For arithmetic use the calculator", "Result: yes\nW4 | night | Pier 5", null)]
+    [InlineData("For arithmetic use the calculator", "Result: Studio 54\nC2 | Studio 54", null)]
+    [InlineData("What is the answer?", "Result: 137", null)]
+    public void IdentifiesTheExplicitCalculationTarget(string question, string answer, int? expected)
+    {
+        Assert.Equal((decimal?)expected, CalculationRequest.RequiredValue(question, answer));
+    }
+
+    [Fact]
+    public async Task RepairsMissingCalculatorInsideTheOriginalBudgetAsync()
+    {
+        var transport = new ScriptedHandler(
+            Complete("guessed", Message("Result: 137")),
+            Complete("compute", Call("sum", "calculator", """{"operation":"add","left":74,"right":63}""")),
+            Complete("verified", Message("Result: 137")));
+        using var session = new Session(transport, maxTurns: 3);
+        var task = AgentTask.ForChat("Use the calculator to add 74 and 63.", [], null);
+        var run = await session.Runner.RunAsync(task, default);
+        Assert.Equal(3, run.Turns);
+        Assert.Equal(137m, Assert.Single(run.Executions).Calculation!.Value);
+        Assert.Contains("calculator", transport.Requests[1].GetProperty("input").ToString());
+    }
+
+    [Theory]
+    [InlineData("add", 1, 136)]
+    [InlineData("subtract", 74, 63)]
+    [InlineData("divide", 137, 0)]
+    public async Task RejectsUnrelatedFailedAndIncorrectCalculationsAsync(string operation, int left, int right)
+    {
+        var arguments = System.Text.Json.JsonSerializer.Serialize(new { operation, left, right });
+        var transport = new ScriptedHandler(
+            Complete("read", Call("w", "read_file", """{"document":"file1","expected_text":null}"""),
+                Call("e", "read_file", """{"document":"file2","expected_text":null}""")),
+            Complete("compute", Call("sum", "calculator", arguments)),
+            Complete("answer", Message("Result: 137\nWest | 74\nEast | 63")));
+        using var session = new Session(transport, maxTurns: 3);
+        var task = AgentTask.ForChat("Use the calculator. Give the exact row from w.txt and the exact row from e.txt.",
+            [Attachment.FromUtf8("w.txt", "West | 74"u8), Attachment.FromUtf8("e.txt", "East | 63"u8)], null);
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => session.Runner.RunAsync(task, default));
+        Assert.Contains("calculator", error.Message);
+        Assert.Equal(3, transport.Requests.Count);
+    }
+
     [Fact]
     public async Task BatchesPdfReadsWithoutSelectingAnActiveFileAsync()
     {

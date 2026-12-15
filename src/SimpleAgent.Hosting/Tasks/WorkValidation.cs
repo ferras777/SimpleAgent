@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Agents.AI.Workflows;
 using SimpleAgent.Models.Tools;
 
@@ -72,6 +73,14 @@ internal static class WorkValidation
         if (evidence.Step == item.Steps.Length && !WorkFormula.InputsCited(item, evidence.Claims))
         {
             return INPUT_MISMATCH;
+        }
+        if (evidence.Step == item.Steps.Length
+            && CalculationRequest.RequiredValue(item.Goal, draft.Answer) is { } expected
+            && !evidence.Claims.Any(claim => sources[claim.SourceId!] is { Tool: ToolNames.CALCULATOR } calculator
+                && decimal.TryParse(calculator.Excerpt, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+                && value == expected))
+        {
+            return "Use the calculator and cite its matching result.";
         }
         if (!WorkQuantities.Covered(draft.Answer, evidence.Claims))
         {

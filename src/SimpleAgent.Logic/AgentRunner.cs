@@ -116,16 +116,16 @@ public sealed class AgentRunner : IAgentRunner
             ? await ResearchWorkflow.ExecuteAsync(task, run, _maxTurns,
                 cancellation => RunHarnessAsync(run, clarification, cancellation), token)
             : await RunHarnessAsync(run, clarification, token);
-        if (mode == ResearchMode.Single && !RequestedLines.Supported(task, draft))
+        if (mode == ResearchMode.Single && EvidenceIssue(task, draft) is not null)
         {
             if (draft.Turns < workerTurns && run.CanReview)
             {
                 run.RepairEvidence();
                 draft = await RunHarnessAsync(run, clarification, token);
             }
-            if (!RequestedLines.Supported(task, draft))
+            if (EvidenceIssue(task, draft) is { } issue)
             {
-                throw new InvalidDataException("Requested lines could not be verified against the named files.");
+                throw new InvalidDataException(issue);
             }
         }
         var completed = review
@@ -134,6 +134,21 @@ public sealed class AgentRunner : IAgentRunner
             : draft;
         _logger.LogDebug("Run completed after {TurnCount} model turns", completed.Turns);
         return completed;
+    }
+
+    private static string? EvidenceIssue(AgentTask task, RunResult draft)
+    {
+        if (task.HostValidatesEvidence || task.ExtractFacts || task.AnswerOnly)
+        {
+            return null;
+        }
+        List<string> records = [];
+        if (!RequestedLines.Supported(task, draft, records))
+        {
+            return "Requested lines could not be verified against the named files.";
+        }
+        return RequestedCalculation.Supported(task.Question, draft, records) ? null
+            : "The requested calculator result could not be verified against the answer and cited amounts.";
     }
 
     private async Task<RunResult> RunHarnessAsync(RunContext run, IUserClarification? clarification,
