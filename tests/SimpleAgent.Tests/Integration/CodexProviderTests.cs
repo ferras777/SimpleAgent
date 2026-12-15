@@ -7,6 +7,7 @@ using SimpleAgent.Hosting;
 using SimpleAgent.Models.Documents;
 using SimpleAgent.Models.Runs;
 using SimpleAgent.OpenAI;
+using SimpleAgent.Presentation;
 using Xunit;
 
 namespace SimpleAgent.Tests;
@@ -17,6 +18,43 @@ public sealed class CodexProviderTests : IResponseProgress, IResearchMemory
     IReadOnlyList<string> IResearchMemory.Recall(string question) => ["Remembered project Florence"];
 
     void IResponseProgress.Detail(string name, string detail) { }
+
+    [Fact]
+    public void BackgroundStepsKeepToolsAndSkillsWithoutDesktopWidgets()
+    {
+        var file = Attachment.FromUtf8("shift.txt", "Berlin"u8);
+        var chat = AgentTask.ForChat("Calculate the shift", [file], null).WithSkill("Check time zones.");
+        var step = chat.ForBackgroundStep().SelectFile(1);
+        var full = AgentInstructions.InstructionsFor(chat, null, false);
+        var compact = AgentInstructions.InstructionsFor(step, null, false);
+        Assert.Contains("desktop widgets", full);
+        Assert.DoesNotContain("desktop widgets", compact);
+        Assert.Contains("Check time zones.", compact);
+        Assert.Contains("date_math", compact);
+        Assert.Equal(chat.Tools.ToArray(), step.Tools.ToArray());
+        Assert.True(compact.Length < full.Length / 2);
+    }
+
+    [Fact]
+    public async Task CodexPreservesUnicodeAndReportsFullUsageAsync()
+    {
+        using var output = new StringWriter();
+        var provider = new CodexProvider(() => Reply("ok", output));
+        const string text = "Смена в Берлине: \"ночь\"\n23 ÷ 5";
+        var response = await provider.GetResponseAsync([new ChatMessage(ChatRole.User, text)]);
+        Assert.Equal(7L, response.Usage?.TotalTokenCount);
+        var calls = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray();
+        JsonElement Args(string method) => calls.Single(c => c.GetProperty("method").GetString() == method)
+            .GetProperty("params");
+        var config = Args("thread/start").GetProperty("config");
+        Assert.False(config.GetProperty("skills").GetProperty("include_instructions").GetBoolean());
+        Assert.False(config.GetProperty("features").GetProperty("shell_tool").GetBoolean());
+        var prompt = Args("turn/start").GetProperty("input")[0].GetProperty("text").GetString()!;
+        Assert.Contains("Смена в Берлине", prompt);
+        var history = JsonSerializer.Deserialize<JsonElement>(prompt).GetProperty("history");
+        Assert.Equal(text, history[0].GetProperty("content").GetProperty("text").GetString());
+    }
 
     [Theory]
     [InlineData(0)]

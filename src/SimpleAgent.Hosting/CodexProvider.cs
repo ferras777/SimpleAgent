@@ -56,7 +56,7 @@ internal sealed class CodexProvider : IChatClient, ITranscriptionClient
         {
             functions = functions.Select(f => new { f.Name, f.Description, parameters = f.JsonSchema }),
             history
-        });
+        }, PromptJson.Options);
         var format = options?.ResponseFormat as ChatResponseFormatJson;
         object? schema = format?.Schema;
         string instructions = options?.Instructions + "\n" + PROTOCOL;

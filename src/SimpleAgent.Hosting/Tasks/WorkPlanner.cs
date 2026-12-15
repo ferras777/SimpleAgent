@@ -26,7 +26,7 @@ internal static class WorkPlanner
             rejected = item.PendingDraft,
             previousPlan = item.Steps.Skip(item.Results.Length),
             completed = item.History()
-        });
+        }, PromptJson.Options);
         string instructions = INSTRUCTIONS;
         while (true)
         {

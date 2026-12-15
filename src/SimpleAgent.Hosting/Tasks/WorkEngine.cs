@@ -408,7 +408,7 @@ internal sealed class WorkEngine : IWorkEngine
             task = task.WithHostValidation();
         }
         var mode = !extract && item.UseWorkflow ? ResearchMode.Workflow : ResearchMode.Single;
-        var result = await runner.RunAsync(task.WithMode(mode), token, work.External, consent);
+        var result = await runner.RunAsync(task.ForBackgroundStep().WithMode(mode), token, work.External, consent);
         if (result.Answer.Length > MAX_RESULT)
         {
             throw new InvalidDataException("The step result exceeded the saved answer limit.");
@@ -429,7 +429,7 @@ internal sealed class WorkEngine : IWorkEngine
             requireEvidence = item.Validate,
             requiredDocuments = item.Validate ? WorkDocuments.Required(item, index) : [],
             evidence = item.History()
-        });
+        }, PromptJson.Options);
         string stage = index + 1 == item.Steps.Length ? SYNTHESIZE : LOOKUP;
         bool template = item.Validate && index + 1 == item.Steps.Length && item.Evidence.Any(e => !e.Facts.IsEmpty);
         string format = stage + WorkEvidence.FORMAT;

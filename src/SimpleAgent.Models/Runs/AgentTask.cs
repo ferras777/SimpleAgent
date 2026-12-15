@@ -73,6 +73,17 @@ public sealed class AgentTask
     /// <summary>Gets whether the host will validate citations against prior steps.</summary>
     public bool HostValidatesEvidence { get; private set; }
 
+    /// <summary>Указывает, что формат результата задаётся фоновой задачей.</summary>
+    public bool IsBackgroundStep { get; private set; }
+
+    /// <summary>Сохраняет доступ к файлам и инструментам без оформления ответа для чата.</summary>
+    public AgentTask ForBackgroundStep()
+    {
+        var copy = (AgentTask)MemberwiseClone();
+        copy.IsBackgroundStep = true;
+        return copy;
+    }
+
     /// <summary>Creates a document-only lookup with a separate response contract.</summary>
     /// <param name="question">The extraction instruction for the selected document.</param>
     /// <param name="file">The only approved document for this lookup.</param>
@@ -157,6 +168,7 @@ public sealed class AgentTask
         var selected = ChatTask(Question, Files, Files[number - 1], PreviousResponse);
         selected.Mode = Mode;
         selected.HostValidatesEvidence = HostValidatesEvidence;
+        selected.IsBackgroundStep = IsBackgroundStep;
         selected.PreviousReviewedAnswer = PreviousReviewedAnswer;
         selected.SkillInstructions = SkillInstructions;
         selected.Passages = Passages;

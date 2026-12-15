@@ -161,7 +161,8 @@ internal sealed class CodexChat : IDisposable
                 ["config"] = new Dictionary<string, object>
                 {
                     ["web_search"] = web ? "live" : "disabled",
-                    ["features.shell_tool"] = false
+                    ["skills"] = new { include_instructions = false },
+                    ["features"] = new { shell_tool = false, apps = false, plugins = false, multi_agent = false }
                 }
             };
             if (previous is null)
