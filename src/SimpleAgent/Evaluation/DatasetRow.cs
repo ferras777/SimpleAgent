@@ -11,4 +11,6 @@ namespace SimpleAgent.Evaluation;
 /// <param name="Question">The public model input.</param>
 /// <param name="File">The attachment basename in the split directory.</param>
 /// <param name="Expected">The validation label, when present.</param>
-internal sealed record DatasetRow(string Id, string Question, string? File, string? Expected);
+/// <param name="ExpectedTools">Optional exact set of tool names for offline evaluation.</param>
+internal sealed record DatasetRow(string Id, string Question, string? File, string? Expected,
+    string[]? ExpectedTools = null);

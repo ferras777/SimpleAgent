@@ -19,9 +19,9 @@ public sealed class GaiaReportTests
             string submission = Path.Combine(dir.FullName, "answers.jsonl");
             string control = Path.Combine(dir.FullName, "control.jsonl");
             string report = Path.Combine(dir.FullName, "metrics.jsonl");
-            var rows = new DatasetRow[] { new("labeled", "Look up and count", null, "2"),
+            var rows = new DatasetRow[] { new("labeled", "Look up and count", null, "2", ["calculator", "web_search"]),
                 new("hidden", "Another task", null, "?"),
-                new("missing", "Read the file", "absent.csv", "private label") };
+                new("missing", "Read the file", "absent.csv", "private label", ["private tool"]) };
             string[] responses = [Complete("a", new { type = "web_search_call", status = "completed" },
                 Call("bad", "calculator", """{"operation":"bogus","left":1,"right":1}""")),
                 Complete("b", Call("ok", "calculator", """{"operation":"add","left":1,"right":1}""")),
@@ -43,10 +43,16 @@ public sealed class GaiaReportTests
             var lines = await File.ReadAllLinesAsync(report);
             Assert.Equal(3, lines.Length);
             Assert.DoesNotContain("private label", string.Join("", lines));
+            Assert.DoesNotContain("private tool", string.Join("", lines));
             using var first = JsonDocument.Parse(lines[0]);
             var row = first.RootElement;
             Assert.Equal("labeled", row.GetProperty("task_id").GetString());
             Assert.True(row.GetProperty("correct").GetBoolean());
+            var metrics = row.GetProperty("metrics");
+            Assert.True(metrics.GetProperty("answer_correct").GetBoolean());
+            Assert.True(metrics.GetProperty("answer_present").GetBoolean());
+            Assert.True(metrics.GetProperty("tool_selection_exact").GetBoolean());
+            Assert.Equal(2d / 3, metrics.GetProperty("tool_success_rate").GetDouble());
             Assert.Equal(3, row.GetProperty("model_turns").GetInt32());
             Assert.Equal(21, row.GetProperty("response_tokens").GetInt64());
             Assert.Equal(1, row.GetProperty("tool_errors").GetInt32());
@@ -58,10 +64,15 @@ public sealed class GaiaReportTests
             Assert.Equal(2, tools[2].GetProperty("turn").GetInt32());
             using var hidden = JsonDocument.Parse(lines[1]);
             Assert.Equal(JsonValueKind.Null, hidden.RootElement.GetProperty("correct").ValueKind);
+            foreach (string key in new[] { "tool_success_rate", "tool_selection_exact", "answer_correct" })
+            {
+                Assert.Equal(JsonValueKind.Null, hidden.RootElement.GetProperty("metrics").GetProperty(key).ValueKind);
+            }
             Assert.Equal(0, hidden.RootElement.GetProperty("tool_errors").GetInt32());
             using var missing = JsonDocument.Parse(lines[2]);
             Assert.Equal("failed", missing.RootElement.GetProperty("status").GetString());
             Assert.False(missing.RootElement.GetProperty("correct").GetBoolean());
+            Assert.False(missing.RootElement.GetProperty("metrics").GetProperty("tool_selection_exact").GetBoolean());
             Assert.Equal(0, missing.RootElement.GetProperty("response_tokens").GetInt64());
         }
         finally

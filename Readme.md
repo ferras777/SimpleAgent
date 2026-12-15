@@ -988,6 +988,14 @@ With reporting enabled, the official scorer grades each labeled prediction local
 | `response_tokens` | Sum of reported Responses API tokens. A task that fails before its first turn reports zero. Missing usage or an unfinished turn yields `null`. Transcription and hosted tool fees are outside this metric. |
 | `tool_errors`, `tools` | Count of failed or incomplete calls and their ordered details. A successful answer can include a recovered tool error. |
 | `model_answer`, `error` | The submitted prediction and any task-level failure message. An interrupted task has a null answer in the report and no submission row. |
+| `metrics` | Deterministic [Microsoft.Extensions.AI.Evaluation](https://learn.microsoft.com/en-us/dotnet/ai/evaluation/libraries) metrics for each scored or unscored result. Interrupted rows and scorer errors have no metrics. |
+
+Add an optional `"expected_tools": ["web_search", "calculator"]` array to a JSONL task or a list column to Parquet.
+`tool_selection_exact` compares the distinct attempted names with this set, ignoring order and retries.
+Use `[]` to expect no tools. Omitting the field leaves this metric null.
+`tool_success_rate` is the fraction of attempts that completed, or null without calls.
+`answer_present` checks for nonblank text and `answer_correct` uses the official verdict, or null for hidden labels.
+These checks use the existing trace. Labels stay out of prompts and predictions, with no extra model calls.
 
 In an offline transport test, the agent used hosted search, called the calculator with an invalid operation and retried successfully. Its report showed three completed model turns, 21 fixture tokens and one tool error. Enabling the report produced identical request payloads and an identical submission file. A separate CLI check with a missing attachment exercised the official scorer. Its summary distinguishes an input failure from a tool error:
 

@@ -56,7 +56,7 @@ internal static class GaiaEvaluation
 
             if (report is not null)
             {
-                await report.WriteResultAsync(row.Id, answer, failure, pair, score, token);
+                await report.WriteResultAsync(row.Id, answer, failure, pair, score, token, row.ExpectedTools);
             }
         }
 
