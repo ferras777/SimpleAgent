@@ -14,17 +14,27 @@ namespace SimpleAgent.Tests;
 public sealed class PilotRegressionTests : IDisposable
 {
     [Theory]
-    [InlineData("single", false, false)]
-    [InlineData("sequential", false, false)]
-    [InlineData("parallel", false, false)]
-    [InlineData("sequential", false, true)]
-    [InlineData("parallel", false, true)]
-    [InlineData("single", true, false)]
-    [InlineData("sequential", true, true)]
-    [InlineData("parallel", true, true)]
-    public async Task GradesBothActualFileReadsForEachPilotCaseAsync(string mode, bool fresh, bool facts)
+    [InlineData("single", "original", false)]
+    [InlineData("sequential", "original", false)]
+    [InlineData("parallel", "original", false)]
+    [InlineData("sequential", "original", true)]
+    [InlineData("parallel", "original", true)]
+    [InlineData("single", "fresh", false)]
+    [InlineData("sequential", "fresh", true)]
+    [InlineData("parallel", "fresh", true)]
+    [InlineData("single", "holdout", false)]
+    [InlineData("sequential", "holdout", true)]
+    [InlineData("parallel", "holdout", true)]
+    public async Task GradesBothActualFileReadsForEachPilotCaseAsync(string mode, string suite, bool facts)
     {
-        foreach (var sample in fresh ? PilotCase.Fresh : PilotCase.All)
+        var cases = suite switch
+        {
+            "original" => PilotCase.All,
+            "fresh" => PilotCase.Fresh,
+            "holdout" => PilotCase.Holdout,
+            _ => throw new ArgumentOutOfRangeException(nameof(suite))
+        };
+        foreach (var sample in cases)
         {
             string root = _directory.CreateSubdirectory(sample.Id).FullName;
             string[] paths = [Path.Combine(root, "west.txt"), Path.Combine(root, "east.txt")];
@@ -222,8 +232,8 @@ public sealed class PilotRegressionTests : IDisposable
 
     private static string? Operation(PilotCase sample) => sample.Id switch
     {
-        "stock" => "add",
-        "margin" => "subtract",
+        "stock" or "registry" => "add",
+        "margin" or "balance" => "subtract",
         "invoice" => "multiply",
         "allocation" => "divide",
         _ => null
@@ -254,6 +264,12 @@ public sealed class PilotRegressionTests : IDisposable
         {
             if (mode == "single")
             {
+                if (PilotCase.Holdout.Contains(sample))
+                {
+                    return Complete("pair",
+                        Call("a", "read_file", """{"document":"file1","expected_text":null}"""),
+                        Call("b", "read_file", """{"document":"file2","expected_text":null}"""));
+                }
                 return Complete("first", Call("a", "read_file", "{}"),
                     Call("switch", "select_attachment", """{"number":2}"""));
             }
@@ -306,6 +322,8 @@ public sealed class PilotRegressionTests : IDisposable
         }
         string? calculation = sample.Id switch
         {
+            "balance" => """{"operation":"subtract","left":830,"right":265}""",
+            "registry" => """{"operation":"add","left":76,"right":58}""",
             "stock" => """{"operation":"add","left":47,"right":68}""",
             "invoice" => """{"operation":"multiply","left":27,"right":14}""",
             "allocation" => """{"operation":"divide","left":315,"right":9}""",

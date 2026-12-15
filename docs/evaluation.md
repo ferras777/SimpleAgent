@@ -34,7 +34,7 @@ to select a better answer. Do not run external writes during a model comparison.
 A promotion decision needs complete, comparable runs. Check that the candidate preserves previously
 correct answers and improves correctness or latency without increased false acceptance. Also rehearse
 a stopped worker, a changed source, a lost approval and a time-zone change in a disposable profile.
-[Regression tests](autonomous-pilot.md#regression-coverage) exercise eight cases in all three modes.
+[Regression tests](autonomous-pilot.md#regression-coverage) exercise twelve cases in all three modes.
 The original set has two live rounds and the second set has three. Keep them for regression testing and
 reserve new inputs for a generalization check. An unattended OS restart rehearsal remains open.
 

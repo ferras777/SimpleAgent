@@ -5,8 +5,9 @@ from pathlib import Path
 
 CASES = ("venue", "stock", "transfer", "margin")
 FRESH = ("route", "invoice", "release", "allocation")
+HOLDOUT = ("studio", "balance", "access", "registry")
 MODES = ("single", "sequential", "parallel")
-ARITHMETIC = {"stock", "margin", "invoice", "allocation"}
+ARITHMETIC = {"stock", "margin", "invoice", "allocation", "balance", "registry"}
 LIMIT = 10
 MODEL = "gpt-5.4-mini"
 
@@ -108,6 +109,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("baseline", type=Path)
     cli.add_argument("candidate", type=Path)
-    cli.add_argument("--fresh", action="store_true", help="Compare the second set of four cases")
+    group = cli.add_mutually_exclusive_group()
+    group.add_argument("--holdout", action="store_true", help="Compare the third set of four cases")
+    group.add_argument("--fresh", action="store_true", help="Compare the second set of four cases")
     args = cli.parse_args()
-    print(json.dumps(compare(args.baseline, args.candidate, FRESH if args.fresh else CASES), indent=2))
+    cases = HOLDOUT if args.holdout else FRESH if args.fresh else CASES
+    print(json.dumps(compare(args.baseline, args.candidate, cases), indent=2))
