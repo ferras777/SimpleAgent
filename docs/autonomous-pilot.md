@@ -2,16 +2,67 @@
 
 [Evaluation guide](evaluation.md#autonomous-release-assessment) · [Cases and keys](../build/AutonomousPilot/Case.cs)
 
-**Keep the ordinary agent as the default. Defer v3.0.0.** The ordinary runner solved all four
-cases in both live rounds. After the fixes, the checked modes delivered three correct answers
-across eight attempts. They still failed to deliver either arithmetic result.
+**Keep the ordinary agent as the default. Defer v3.0.0.** On the second set of cases, the
+ordinary agent delivered three verified answers out of four. Checked sequential execution
+delivered two and checked parallel execution delivered one. Both checked modes stopped
+during planning on both arithmetic tasks.
+
+## Fresh cases on v2.45.0
+
+On 15 December 2026 we ran the [second set](#second-set-of-cases) once with
+`gpt-5.4-mini` through OpenAI Responses. Each attempt allowed up to ten requests, including planning
+and repairs. We used 60 of 120 requests across all 12 attempts and reran none.
+A pass requires the correct result and both exact rows from their respective files.
+
+| Case and expected result | Ordinary | Checked sequential | Checked parallel |
+| --- | --- | --- | --- |
+| Eligible carrier · Lark | Error (10) | Pass (7) | Pass (7) |
+| Net invoice · 27 × 14 = 378 | Pass (3) | Invalid plan (2) | Invalid plan (2) |
+| Release shipment · Yes | Pass (5) | Pass (7) | Review (7) |
+| Vouchers per team · 315 ÷ 9 = 35 | Pass (6) | Invalid plan (2) | Invalid plan (2) |
+
+Numbers in parentheses count provider requests. All six completed answers passed both
+checks. No attempt paused for user input.
+
+| Mode | Full passes | Requests | Reported tokens | Total time | Rejections | Repair attempts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ordinary | 3/4 | 24 | Incomplete | 45.417 s | 0 | 0 |
+| Checked sequential | 2/4 | 18 | 50,355 | 25.967 s | 4 | 4 |
+| Checked parallel | 1/4 | 18 | 49,664 | 18.988 s | 5 | 4 |
+
+The pilot recorded 148,104 tokens across 11 attempts. Usage for the ordinary carrier attempt
+is missing. Parallel requests overlapped on carrier selection and shipment release.
+Early stops reduce elapsed time. The totals cannot establish a speed advantage.
+The cases differ from the earlier rounds, so their scores cannot measure improvement
+between versions.
+
+### What the traces show
+
+- **Arithmetic.** All four checked attempts recorded `invalid_plan` on the second planning
+  request after one repair. None reached file extraction or the local calculator. The
+  diagnostic identifies the phase but does not identify which planning rule failed.
+  The ordinary agent returned both correct numbers. Its trace shows no calculator call
+  on either task despite the instruction to use one. The scorer only checks the answer
+  and sources, so both count as passes.
+- **Shipment release.** Both checked modes extracted the correct rows. The parallel draft
+  also contained the right decision, but it joined the two rows into one quotation for
+  that decision. No single source contained the combined quote. Validation withheld
+  the answer after a repair, so it counts as incomplete.
+- **Carrier selection.** The ordinary agent tried three phrases absent from the files as
+  exact markers, then read both files without markers. It ended with
+  `InvalidDataException` on request ten. The ordinary report has no structured failure
+  code to confirm the final cause. Both checked modes returned the correct carrier and rows.
+
+Prioritize a precise planning rejection code and separate fields for calculations and file
+reads. Track calculator use independently of answer quality. Preserve the two-source check
+when deriving a decision from separate rows.
 
 ## Follow-up on v2.39.0
 
 On 15 December 2026, we repeated the [original round](#one-live-round-on-v2330) once using
 the same files, questions, mode order, scoring code, `gpt-5.4-mini` model ID and ten-request
 allowance per attempt. These are regression cases that informed the fixes. A new held-out set
-is still needed to evaluate generalization.
+was needed to evaluate generalization.
 
 | Mode | Full passes on v2.33.0 | Full passes on v2.39.0 | Review stops | Errors | Requests | Reported tokens | Total time |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -48,8 +99,8 @@ Different completion rates and a single observation per case limit timing compar
   retried an unverified checkpoint and ended with `InvalidDataException`. The logs retained
   the exception type. They do not establish the exact failed condition.
 
-Next, separate verbatim extraction from synthesis and record which checkpoint failed without
-logging the contents of the user's documents. Keep the two-source requirement intact.
+Later releases added [verbatim extraction](autonomous-tasks.md#extracted-facts) and
+[task diagnostics](autonomous-tasks.md#failure-diagnostics) while retaining both source checks.
 
 ## One live round on v2.33.0
 
@@ -99,7 +150,7 @@ schedule across a simulated UTC offset change. A real unattended OS restart rema
 ## Regression coverage
 
 The [pilot regression tests](../tests/SimpleAgent.Tests/Evaluation/PilotRegressionTests.cs)
-reuse these four pairs of documents and scoring keys across all three modes. They exercise the
+cover both sets of four document pairs and scoring keys across all three modes. They exercise the
 actual file readers, attachment selection, calculator and step validation with scripted provider
 responses. They check that both source rows were retrieved from the corresponding files.
 Two additional runs replay the exact duplicated west row from the live pilot. Both checked
@@ -113,7 +164,7 @@ Run the regression tests locally without credentials.
 dotnet test tests/SimpleAgent.Tests -c Release --filter FullyQualifiedName~PilotRegressionTests
 ```
 
-These fixtures verify orchestration. The [live follow-up](#follow-up-on-v2390) measures model behavior.
+These fixtures verify orchestration. The [fresh live round](#fresh-cases-on-v2450) measures model behavior.
 
 ## Second set of cases
 

@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.45.1** reports the [live three-mode comparison on four new cases](docs/autonomous-pilot.md#fresh-cases-on-v2450).
+The ordinary agent remains the default.
+
 **v2.45.0** adds [four new two-document cases](docs/autonomous-pilot.md#second-set-of-cases) and end-to-end regression tests.
 
 **v2.44.0** renders [answers from saved facts](docs/autonomous-tasks.md#answers-from-saved-facts) with host-generated citations.
