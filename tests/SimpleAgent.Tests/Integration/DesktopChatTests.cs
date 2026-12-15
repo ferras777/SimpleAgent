@@ -229,6 +229,7 @@ public sealed class DesktopChatTests
             [Attachment.FromUtf8("w.txt", "West | 74"u8), Attachment.FromUtf8("e.txt", "East | 63"u8)], null);
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => session.Runner.RunAsync(task, default));
         Assert.Contains("calculator", error.Message);
+        Assert.Equal(new EvidenceRejection("calculation", 3, 21), EvidenceRejection.From(error));
         Assert.Equal(3, transport.Requests.Count);
     }
 

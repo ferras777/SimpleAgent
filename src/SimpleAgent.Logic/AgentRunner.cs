@@ -117,16 +117,20 @@ public sealed class AgentRunner : IAgentRunner
             ? await ResearchWorkflow.ExecuteAsync(task, run, _maxTurns,
                 cancellation => RunHarnessAsync(run, clarification, cancellation), token)
             : await RunHarnessAsync(run, clarification, token);
-        if (mode == ResearchMode.Single && EvidenceIssue(task, draft) is not null)
+        if (mode == ResearchMode.Single && EvidenceIssue(task, draft) is { } initialIssue)
         {
+            (string Code, string Message)? rejection = initialIssue;
             if (draft.Turns < workerTurns && run.CanReview)
             {
                 run.RepairEvidence();
                 draft = await RunHarnessAsync(run, clarification, token);
+                rejection = EvidenceIssue(task, draft);
             }
-            if (EvidenceIssue(task, draft) is { } issue)
+            if (rejection is { } issue)
             {
-                throw new InvalidDataException(issue);
+                var error = new InvalidDataException(issue.Message);
+                error.Data[typeof(EvidenceRejection)] = new EvidenceRejection(issue.Code, draft.Turns, draft.Tokens);
+                throw error;
             }
         }
         var completed = review
@@ -137,7 +141,7 @@ public sealed class AgentRunner : IAgentRunner
         return completed;
     }
 
-    private static string? EvidenceIssue(AgentTask task, RunResult draft)
+    private static (string Code, string Message)? EvidenceIssue(AgentTask task, RunResult draft)
     {
         if (task.HostValidatesEvidence || task.ExtractFacts || task.AnswerOnly)
         {
@@ -146,14 +150,15 @@ public sealed class AgentRunner : IAgentRunner
         List<string> records = [];
         if (!RequestedLines.Supported(task, draft, records))
         {
-            return "Requested lines could not be verified against the named files.";
+            return ("source_lines", "Requested lines could not be verified against the named files.");
         }
         if (!RequestedResult.Supported(task.Question, draft.Answer, records))
         {
-            return "The result field does not match the requested format or cited records.";
+            return ("result_field", "The result field does not match the requested format or cited records.");
         }
         return RequestedCalculation.Supported(task.Question, draft, records) ? null
-            : "The requested calculator result could not be verified against the answer and cited amounts.";
+            : ("calculation",
+                "The requested calculator result could not be verified against the answer and cited amounts.");
     }
 
     private async Task<RunResult> RunHarnessAsync(RunContext run, IUserClarification? clarification,

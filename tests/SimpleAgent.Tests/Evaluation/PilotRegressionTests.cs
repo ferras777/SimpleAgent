@@ -262,6 +262,106 @@ public sealed class PilotRegressionTests : IDisposable
         Assert.True(SimpleAgent.Models.Tools.RequestedResult.Supported("Explain your choice", answer, records));
     }
 
+    [Theory]
+    [InlineData(false, "Lyra", "source_lines")]
+    [InlineData(true, "Mira", "result_field")]
+    [InlineData(true, "Lyra", null)]
+    public async Task RequiresOriginalCellAfterGroupedClinicQueryAsync(bool read, string name, string? code)
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == "clinic");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+        const string query = """
+            {"document":"file2","sheet":"Ledger","range":null,"operation":"count","value_column":null,
+             "group_by":"Record","filters":[{"column":"Category","op":"eq","value":"weekend"},
+             {"column":"Status","op":"eq","value":"open"}]}
+            """;
+        string answer = $"Result: {name}\n{sample.WestLine}\n{sample.EastLine}";
+        int turn = 0;
+        var handler = new ScriptedHandler
+        {
+            Respond = _ => ++turn switch
+            {
+                1 => Complete("files",
+                    Call("west", "read_file", """{"document":"file1","expected_text":null}"""),
+                    Call("east", "table_list", """{"document":"file2"}""")),
+                2 => Complete("groups", Call("group", "table_query", query)),
+                3 => Complete("draft", Message(answer)),
+                4 when read => Complete("cell", Call("row", "table_read",
+                    """{"document":"file2","sheet":"Ledger","range":"E2:E5","bottom_right":false}""")),
+                4 or 5 => Complete("revised", Message(answer)),
+                _ => throw new InvalidOperationException()
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var runner = host.Services.GetRequiredService<IAgentRunner>();
+        var task = AgentTask.ForChat(sample.Goal, files, null);
+        if (code is null)
+        {
+            var run = await runner.RunAsync(task, default);
+            Assert.True(sample.Correct(run.Answer));
+            Assert.True(sample.Located(run.Answer, run, null));
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => runner.RunAsync(task, default));
+            Assert.Equal(new EvidenceRejection(code, turn, turn * 7), EvidenceRejection.From(error));
+        }
+        Assert.Equal(read ? 5 : 4, turn);
+        Assert.Contains(sample.EastLine, handler.Requests[2].GetProperty("input").ToString());
+        Assert.Contains("use table_read", handler.Requests[3].GetProperty("input").ToString());
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ChecksPermitAfterEmptySearchesAndBatchedPageReadsAsync(bool firstValid, bool finalValid)
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == "permit");
+        string[] paths = sample.WriteFiles(_directory.FullName);
+        var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+        string ordered = $"Result: no\n{sample.WestLine}\n{sample.EastLine}";
+        string reversed = $"Result: no\n{sample.EastLine}\n{sample.WestLine}";
+        int turn = 0;
+        var handler = new ScriptedHandler
+        {
+            Respond = _ => ++turn switch
+            {
+                1 => Complete("searched",
+                    Call("west", "pdf_search", """{"query":"authorized night pier","document":"file1"}"""),
+                    Call("east", "pdf_search", """{"query":"assigned night pier","document":"file2"}""")),
+                2 => Complete("read",
+                    Call("one", "pdf_read_page", """{"page":2,"offset":0,"document":"file1","expected_text":null}"""),
+                    Call("two", "pdf_read_page", """{"page":2,"offset":0,"document":"file2","expected_text":null}""")),
+                3 => Complete("draft", Message(firstValid ? ordered : reversed)),
+                4 => Complete("revised", Message(finalValid ? ordered : reversed)),
+                _ => throw new InvalidOperationException()
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var runner = host.Services.GetRequiredService<IAgentRunner>();
+        var task = AgentTask.ForChat(sample.Goal, files, null);
+        if (finalValid)
+        {
+            var run = await runner.RunAsync(task, default);
+            Assert.All(run.Executions.Take(2), search => Assert.Contains("Matched 0", search.Output));
+            Assert.True(sample.Correct(run.Answer));
+            Assert.True(sample.Located(run.Answer, run, null));
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => runner.RunAsync(task, default));
+            Assert.Contains("Requested lines", error.Message);
+            Assert.Equal(new EvidenceRejection("source_lines", 4, 28), EvidenceRejection.From(error));
+        }
+        Assert.Equal(firstValid ? 3 : 4, turn);
+        await host.StopAsync();
+    }
+
     [Fact]
     public async Task RejectsCorrectDecisionFromSupersededPagesAsync()
     {

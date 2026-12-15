@@ -25,7 +25,8 @@ internal static class TableFunctionsSchema
             ["sheet", "range", "bottom_right"], handles),
         ToolNames.TABLE_QUERY => ToolSchemaMapper.Function(name,
             "Aggregate a header-based rectangle. Null range selects the whole sheet. Use exact column headers. " +
-            "Filters combine with AND. Use null group_by for one total and null value_column for count.",
+            "Filters combine with AND. Use null group_by for one total and null value_column for count. " +
+            "For verbatim spreadsheet evidence, read the original cells with table_read.",
             new
             {
                 sheet = _text, range = _optionalText,
