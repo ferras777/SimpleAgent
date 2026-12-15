@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.68.0** verifies [requested source lines](docs/routing.md#verbatim-citations-in-single) in Single.
+
 **v2.67.0** isolates [checked file extraction](docs/autonomous-tasks.md#extracted-facts) from final synthesis.
 
 **v2.66.0** reports the [structured records benchmark](docs/autonomous-pilot.md#structured-records-on-v2650) on v2.65.0.

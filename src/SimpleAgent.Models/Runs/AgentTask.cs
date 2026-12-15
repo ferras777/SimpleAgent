@@ -62,6 +62,17 @@ public sealed class AgentTask
         return turn;
     }
 
+    /// <summary>Delegates citation checks to a host that validates saved observations across steps.</summary>
+    public AgentTask WithHostValidation()
+    {
+        var copy = (AgentTask)MemberwiseClone();
+        copy.HostValidatesEvidence = true;
+        return copy;
+    }
+
+    /// <summary>Gets whether the host will validate citations against prior steps.</summary>
+    public bool HostValidatesEvidence { get; private set; }
+
     /// <summary>Creates a document-only lookup with a separate response contract.</summary>
     /// <param name="question">The extraction instruction for the selected document.</param>
     /// <param name="file">The only approved document for this lookup.</param>
@@ -145,6 +156,7 @@ public sealed class AgentTask
         ArgumentOutOfRangeException.ThrowIfGreaterThan(number, Files.Length);
         var selected = ChatTask(Question, Files, Files[number - 1], PreviousResponse);
         selected.Mode = Mode;
+        selected.HostValidatesEvidence = HostValidatesEvidence;
         selected.PreviousReviewedAnswer = PreviousReviewedAnswer;
         selected.SkillInstructions = SkillInstructions;
         selected.Passages = Passages;
