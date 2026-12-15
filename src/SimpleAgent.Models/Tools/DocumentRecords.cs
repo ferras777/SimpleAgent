@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace SimpleAgent.Models.Tools;
@@ -23,9 +22,9 @@ public static class DocumentRecords
         return -1;
     }
 
-    /// <summary>Returns complete lines or cell values present in a successful read.</summary>
+    /// <summary>Returns complete PDF lines from an observed page excerpt.</summary>
     /// <param name="tool">Reader that produced the output.</param>
-    /// <param name="output">Observed passage or JSON table.</param>
+    /// <param name="output">Observed passage. Spreadsheet records are supplied by the table reader.</param>
     public static IEnumerable<string> Read(string tool, string output)
     {
         if (tool == ToolNames.PDF_READ_PAGE)
@@ -35,35 +34,12 @@ public static class DocumentRecords
             int end = lines[0].EndsWith(END, StringComparison.Ordinal) ? lines.Length : lines.Length - 1;
             return lines.Take(end).Skip(first).Where(line => line.Length > 0);
         }
-        if (tool != ToolNames.TABLE_READ)
-        {
-            return [];
-        }
-        try
-        {
-            using var json = JsonDocument.Parse(output);
-            var root = json.RootElement;
-            return root.ValueKind switch
-            {
-                JsonValueKind.Array => [.. root.EnumerateArray().Where(row => row.ValueKind == JsonValueKind.Array)
-                    .SelectMany(row => row.EnumerateArray()).Where(IsText).Select(cell => cell.GetString()!)],
-                JsonValueKind.Object => [.. root.EnumerateObject().Select(pair => pair.Value)
-                    .Where(IsText).Select(cell => cell.GetString()!)],
-                _ => []
-            };
-        }
-        catch (JsonException)
-        {
-            // A clipped observation cannot prove the bounds of its last cell.
-            return [];
-        }
+        return [];
     }
 
     /// <summary>Checks for an explicit restriction to the current signed PDF version.</summary>
     /// <param name="question">Original request, before decomposition into individual reads.</param>
     public static bool RequiresCurrentSignedPage(string question) => _current.IsMatch(question);
-
-    private static bool IsText(JsonElement value) => value.ValueKind == JsonValueKind.String;
 
     private const int CONTINUATION_START = 2;
     private const string FIRST_OFFSET = "offset=0 ";

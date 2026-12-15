@@ -48,9 +48,6 @@ public sealed class PdfTests
         Assert.Equal(["Second entry", "Third"], DocumentRecords.Read(ToolNames.PDF_READ_PAGE, pdf.ReadPage(1, 3)));
         Assert.Empty(DocumentRecords.Read(ToolNames.PDF_READ_PAGE,
             new PdfTextDocument([new string('x', 1201)]).ReadPage(1, 0)));
-        Assert.Equal(["A", "B"], DocumentRecords.Read(ToolNames.TABLE_READ, """[["A"],["B"]]"""));
-        Assert.Equal(["A", "B"], DocumentRecords.Read(ToolNames.TABLE_READ, """{"A1":"A","A2":"B"}"""));
-        Assert.Empty(DocumentRecords.Read(ToolNames.TABLE_READ, "[[\"partial"));
     }
 
     [Fact]

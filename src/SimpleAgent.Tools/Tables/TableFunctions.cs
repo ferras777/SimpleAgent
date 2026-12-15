@@ -69,12 +69,14 @@ internal static class TableFunctions
                 }
             }
 
-            return Result(call, cells, $"{sheet.Name} · {range} · {cells.Count} cell(s)", corner);
+            return Result(call, cells, $"{sheet.Name} · {range} · {cells.Count} cell(s)", corner)
+                .WithCells(cells.Values);
         }
 
         var values = Enumerable.Range(range.Top, rows).Select(row =>
             Enumerable.Range(range.Left, columns).Select(column => sheet.At(row, column)));
-        return Result(call, values, $"{sheet.Name} · {range} · {rows} rows × {columns} columns", corner);
+        return Result(call, values, $"{sheet.Name} · {range} · {rows} rows × {columns} columns", corner)
+            .WithCells(values.SelectMany(row => row));
     }
 
     internal static (int Matched, object? Data, string Aggregate, TaskCheckpoint? Checkpoint) Aggregate(
