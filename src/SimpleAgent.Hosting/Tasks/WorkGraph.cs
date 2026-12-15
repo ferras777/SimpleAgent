@@ -11,6 +11,10 @@ internal static class WorkGraph
 
     internal static void Validate(WorkItem item, ImmutableArray<string> steps)
     {
+        foreach (string step in steps.Skip(item.Results.Length))
+        {
+            WorkDocuments.Binding(item, step);
+        }
         if (item.Parallel && (Concurrent(steps[0]) || Concurrent(steps[^1])
             || steps.Any(step => Concurrent(step) && string.IsNullOrWhiteSpace(step[PREFIX.Length..]))))
         {
@@ -68,7 +72,7 @@ internal static class WorkGraph
     }
 
     private const int MIN_BRANCHES = 2;
-    private const string PREFIX = "+ ";
+    internal const string PREFIX = "+ ";
     private const string JOIN = "join";
     private const string FAILED = "failed";
 }
