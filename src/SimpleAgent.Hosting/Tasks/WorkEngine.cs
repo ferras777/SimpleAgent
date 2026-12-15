@@ -221,6 +221,24 @@ internal sealed class WorkEngine : IWorkEngine
                 await WorkGraph.GatherAsync(work, (child, ct) => StepAsync(child, files, ct), deadline.Token);
                 var buffered = work.Item.Buffered.FirstOrDefault(entry =>
                     entry.Evidence.Step == work.Item.Results.Length + 1);
+                var current = work.Item;
+                if (buffered is null && WorkFormula.Parse(current, current.Steps, current.Results.Length) is { } formula)
+                {
+                    if (current.Tools < current.Limits.MaxTools)
+                    {
+                        work.Save(current with { Tools = current.Tools + 1 });
+                        buffered = formula.Evaluate(current);
+                    }
+                    if (buffered is null)
+                    {
+                        work.Save(work.Item with
+                        {
+                            State = WorkState.NeedsReview,
+                            Error = "Check calculation inputs, decimal range and tool budget."
+                        });
+                        break;
+                    }
+                }
                 var result = buffered is null
                     ? await WorkTelemetry.MeasureAsync("step", () => StepAsync(work, files, deadline.Token))
                     : (buffered.Answer, buffered.Evidence);
