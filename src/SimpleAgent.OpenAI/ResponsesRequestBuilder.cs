@@ -30,7 +30,8 @@ internal static class ResponsesRequestBuilder
         var provider = new ResearchContextProvider(task, continuation, canSearchWeb, timeProvider, notes);
         var prompt = await provider.ResolveAsync(token);
         var settings = new ResearchSettings(task.ExternalTools.Keys.ToHashSet(StringComparer.Ordinal),
-            canSearchWeb && !task.IsFinalTurn && !directDocument ? MAX_HOSTED_CALLS_PER_TURN : null,
+            canSearchWeb && !task.IsFinalTurn && !directDocument
+                ? Math.Min(MAX_HOSTED_CALLS_PER_TURN, task.RemainingToolCalls ?? MAX_HOSTED_CALLS_PER_TURN) : null,
             options.Model == OpenAiOptions.DEFAULT_MODEL &&
             (task.CompletedTurns >= REASONING_THRESHOLD || task.PendingChecks > 0)
                 ? task.CanQueryAcrossFiles ? "medium" : "low" : null);

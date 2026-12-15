@@ -10,13 +10,15 @@ internal sealed class RunContext : IAsyncDisposable
 {
     internal RunContext(AgentTask task, IModelClient client, IRunObserver observer, ILocalTools tools,
         IExternalTools? externalTools, IUserClarification? clarification, int maxTurns, long? maxTokens = null,
-        int? maxExternalTools = null)
+        int? maxExternalTools = null, AgentPolicies? policies = null)
     {
         _task = task;
         _client = client;
         _observer = observer;
         _maxTurns = maxTurns;
         _maxExternalTools = maxExternalTools;
+        _policies = policies ?? new AgentPolicies();
+        _remainingCalls = _policies.MaxToolCalls;
         _budget = new TokenBudget(maxTokens);
         _dispatcher = new RunToolDispatcher(tools, externalTools, clarification);
         _allowance = new AttachmentAllowance(task.OffersBuiltInTool(ToolNames.OPEN_DOCUMENT));
@@ -27,8 +29,8 @@ internal sealed class RunContext : IAsyncDisposable
 
     internal RunHistory History { get; } = new();
 
-    internal bool RequiresApproval(FunctionCall call) =>
-        _task.ExternalTools.TryGetValue(call.Name, out var tool) && tool.RequiresApproval;
+    internal bool RequiresApproval(string name) =>
+        _policies.Permission(_task, name) == ToolPermission.RequireApproval;
 
     internal ToolExecution Reject(FunctionCall call)
     {
@@ -50,6 +52,7 @@ internal sealed class RunContext : IAsyncDisposable
         _observer.ModelStarted(History.Count + 1);
         var available = _task.WithUserClarification(_dispatcher.CanClarify && Remaining > 1);
         var turn = _allowance.PrepareTurn(available).WithTurnBudget(Remaining, History.Count, History.PendingChecks);
+        turn = turn.RestrictTools(name => _policies.Permission(available, name) != ToolPermission.Deny, _remainingCalls);
         if (_maxExternalTools is { } limit && !turn.IsFinalTurn && turn.ExternalTools.Count > limit)
         {
             turn = ExternalToolSelection.Select(turn, limit, History.Last);
@@ -58,6 +61,14 @@ internal sealed class RunContext : IAsyncDisposable
             () => _client.SendAsync(turn, History.Last, token));
         AgentTelemetry.RecordUsage(response.Tokens);
         _observer.ModelFinished(response);
+        if (_remainingCalls is { } remaining)
+        {
+            if (response.SearchStatuses.Length > remaining)
+            {
+                throw new InvalidDataException("The provider exceeded the hosted tool allowance.");
+            }
+            _remainingCalls = remaining - response.SearchStatuses.Length;
+        }
         _budget.Record(response.Tokens);
         if (!response.Calls.IsEmpty)
         {
@@ -74,6 +85,14 @@ internal sealed class RunContext : IAsyncDisposable
     internal async Task<ToolExecution> ExecuteAsync(AgentTask turn, FunctionCall call, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        if (_remainingCalls == 0)
+        {
+            return ToolExecution.Failed(call, "The task tool call limit is exhausted.");
+        }
+        if (_remainingCalls is not null)
+        {
+            _remainingCalls--;
+        }
         var execution = await AgentTelemetry.MeasureAsync(AgentTelemetry.TOOL,
             () => _dispatcher.ExecuteAsync(turn, call, _allowance, _webSession, token));
         if (execution.FileNumber is { } number)
@@ -115,6 +134,8 @@ internal sealed class RunContext : IAsyncDisposable
     private readonly RunToolDispatcher _dispatcher;
     private readonly AttachmentAllowance _allowance;
     private readonly IInteractiveWebSession? _webSession;
+    private readonly AgentPolicies _policies;
+    private int? _remainingCalls;
     private readonly int _maxTurns;
     private readonly int? _maxExternalTools;
     private AgentTask _task;

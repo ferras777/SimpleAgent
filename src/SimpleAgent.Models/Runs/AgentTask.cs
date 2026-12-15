@@ -109,6 +109,26 @@ public sealed class AgentTask
         return WithExternalBindings(ExternalTools.AddRange(external));
     }
 
+    /// <summary>Applies an additional filter to the current turn without granting new capabilities.</summary>
+    /// <param name="allowed">A predicate that retains an already available tool.</param>
+    /// <param name="remaining">The remaining dispatch allowance shared with hosted searches.</param>
+    public AgentTask RestrictTools(Func<string, bool> allowed, int? remaining)
+    {
+        ArgumentNullException.ThrowIfNull(allowed);
+        if (remaining < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(remaining));
+        }
+        var turn = (AgentTask)MemberwiseClone();
+        turn.RemainingToolCalls = remaining;
+        turn._tools = remaining == 0 ? [] : Tools.Where(allowed).ToImmutableArray();
+        turn.ExternalTools = ExternalTools.RemoveRange(ExternalTools.Keys.Except(turn._tools));
+        return turn;
+    }
+
+    /// <summary>Gets the remaining combined hosted and local tool allowance, when limited.</summary>
+    public int? RemainingToolCalls { get; private set; }
+
     /// <summary>Narrows the external permissions for a single request without changing the source task.</summary>
     /// <param name="names">The subset of currently available external tools to retain.</param>
     public AgentTask RestrictExternalTools(IEnumerable<string> names)

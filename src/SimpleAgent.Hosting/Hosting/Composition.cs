@@ -87,7 +87,8 @@ public static class AgentHost
             .Bind(section)
             .Validate(o => o.IsValid, $"SimpleAgent__MaxTurns must be between 1 and {RunOptions.MAX_TURNS}. " +
                 "SimpleAgent__MaxTokens and SimpleAgent__MaxExternalTools must be positive when supplied. " +
-                "SimpleAgent__PlanContextTokens must be at least 8192.")
+                "SimpleAgent__PlanContextTokens must be at least 8192. AgentPolicies requires valid permissions " +
+                "and a positive MaxToolCalls when supplied.")
             .ValidateOnStart();
 
         if (mcpPath is not null)

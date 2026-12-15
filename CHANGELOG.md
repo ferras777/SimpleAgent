@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.5.0** adds [shared tool policies](docs/policies.md) for CLI, SealBot and evaluation.
+Set per-category consent and one hosted and local tool call allowance.
+
 **v2.4.0** adds [local memory](docs/memory.md) for user-entered facts and episodes. Manage notes
 offline and opt into profile-specific recall for research in the CLI or SealBot.
 
