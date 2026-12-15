@@ -31,8 +31,12 @@ internal static class RequestedLines
             bool signed = current && files.Any(file => file.Name == name && file.Pdf is not null);
             var candidates = draft.Executions.Where(read => read.Error is null && read.DocumentName == name
                 && (!signed || read.CurrentSignedPage))
-                .SelectMany(read => read.Call.Name == ToolNames.READ_FILE
-                    ? DataLines(read.Output, allowHeader) : DocumentRecords.Read(read.Call.Name, read.Output))
+                .SelectMany(read => read.Call.Name switch
+                {
+                    ToolNames.READ_FILE => DataLines(read.Output, allowHeader),
+                    ToolNames.TABLE_READ => read.Cells,
+                    _ => DocumentRecords.Read(read.Call.Name, read.Output)
+                })
                 .ToHashSet(StringComparer.Ordinal);
             int found = Array.FindIndex(answer, next, candidates.Contains);
             if (found < 0)

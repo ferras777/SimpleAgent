@@ -156,7 +156,9 @@ internal static class WorkPlanner
         "Use 1 to 5 steps within remainingCapacity. Keep instructions short and omit editor markers. " +
         "Use read for a single file, with its exact filename. Use research for other intermediate work. " +
         "Each read receives only its own instruction. Specify all local filters and request all matching rows. " +
-        "Reserve cross-file decisions, calculations and final output formatting for later steps. " +
+        "Use page criteria only for PDFs and worksheet or cell criteria only for spreadsheets. " +
+        "Combine cross-file comparison, selection and formatting in the final answer step. " +
+        "Avoid a separate research step merely to compare the records. For calculations use calculate. " +
         "Set parallel false unless the context permits parallel work and the step can run alongside " +
         "the preceding independent lookup. The first pending step always has parallel false. " +
         "For checkedTask arithmetic use a calculate step between the reads and the final answer. " +

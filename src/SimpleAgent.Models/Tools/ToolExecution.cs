@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using SimpleAgent.Models.Documents;
 using SimpleAgent.Models.Entities;
@@ -194,6 +195,23 @@ public sealed class ToolExecution
 
         return new(call, output) { TableSummary = summary };
     }
+
+    /// <summary>Attaches the observed worksheet values before serialization changes their spelling.</summary>
+    /// <param name="cells">Individual cells in the exact range returned by the reader.</param>
+    public ToolExecution WithCells(IEnumerable<string> cells)
+    {
+        ArgumentNullException.ThrowIfNull(cells);
+        if (Call.Name != ToolNames.TABLE_READ || Error is not null)
+        {
+            throw new InvalidOperationException("Only successful table reads can carry cells.");
+        }
+        var copy = (ToolExecution)MemberwiseClone();
+        copy.Cells = [.. cells];
+        return copy;
+    }
+
+    /// <summary>Gets the values read from the selected worksheet range, in row order.</summary>
+    public ImmutableArray<string> Cells { get; private set; } = [];
 
     /// <summary>Records the observed source ranges and the ranked comparison sent to the model.</summary>
     /// <param name="call">The table comparison call.</param>

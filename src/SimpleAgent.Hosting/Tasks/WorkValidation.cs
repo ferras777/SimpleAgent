@@ -98,7 +98,8 @@ internal static class WorkValidation
                     var source = sources[claim.SourceId!];
                     if (source.Tool is ToolNames.PDF_READ_PAGE or ToolNames.TABLE_READ or ToolNames.PDF_SEARCH)
                     {
-                        var records = DocumentRecords.Read(source.Tool, source.Excerpt);
+                        var records = source.Tool == ToolNames.TABLE_READ
+                            ? source.Cells : DocumentRecords.Read(source.Tool, source.Excerpt);
                         if (source.Truncated && source.Tool == ToolNames.PDF_READ_PAGE)
                         {
                             records = records.SkipLast(1);

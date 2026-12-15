@@ -127,6 +127,37 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StopAsync();
     }
 
+    [Theory]
+    [InlineData("137", true)]
+    [InlineData("138", false)]
+    [InlineData("137 units", false)]
+    [InlineData("0137", false)]
+    public async Task RecoversOnlyTheRecordedDispatchTotalAsync(string number, bool valid)
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == "dispatch");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var handler = new ScriptedHandler
+        {
+            Respond = request => Reply(sample, "parallel", request, facts: true, literalTotal: number)
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = true };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.Equal(valid ? WorkState.Completed : WorkState.NeedsReview, job.State);
+        if (valid)
+        {
+            Assert.Equal(6, job.Requests);
+            Assert.Equal(0, job.Repairs);
+            Assert.True(job.Evidence[^1].RecoveredRows);
+            Assert.Equal(["S3.1", "S1.1", "S2.1"], job.Evidence[^1].Claims.Select(c => c.SourceId));
+            Assert.True(sample.Correct(job.Results[^1]));
+            Assert.True(sample.Located(job.Results[^1], null, job));
+        }
+        await host.StopAsync();
+    }
+
     [Fact]
     public async Task RejectsCorrectDecisionFromSupersededPagesAsync()
     {
@@ -433,7 +464,7 @@ public sealed class PilotRegressionTests : IDisposable
 
     private static string Reply(PilotCase sample, string mode, JsonElement request, bool duplicate = false,
         bool facts = false, bool literal = false, string? invoiceOperand = null, string? calculationSource = null,
-        (string West, string East)? supplier = null, int pdfPage = 2)
+        (string West, string East)? supplier = null, int pdfPage = 2, string? literalTotal = null)
     {
         if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
         {
@@ -503,6 +534,11 @@ public sealed class PilotRegressionTests : IDisposable
             return Submit($"Result: {total}\n{sample.WestLine}\n{sample.EastLine}",
                 [(sample.WestLine, "S1.1", sample.WestLine), (sample.EastLine, "S2.1", sample.EastLine),
                     (total, calculationSource ?? "S3.1", total)], true);
+        }
+        if (literalTotal is not null)
+        {
+            string template = $"Result: {literalTotal}\n{sample.WestLine}\n{sample.EastLine}";
+            return Complete("report", Message(JsonSerializer.Serialize(new { template, fulfilled = true })));
         }
         if (literal)
         {
