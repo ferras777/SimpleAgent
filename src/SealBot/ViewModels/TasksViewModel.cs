@@ -25,7 +25,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         Cancel = new ChatCommand(_ => Try(CancelTask), () => _item is { } item
             && item.State is not (WorkState.Completed or WorkState.Cancelled));
         Edit = new ChatCommand(_ => Try(EditPending), () => Idle
-            && _item?.State is WorkState.Paused or WorkState.Failed);
+            && _item?.State is WorkState.Paused or WorkState.Failed or WorkState.NeedsReview);
         Export = new ChatCommand(_ => Try(ExportAnswer), () => Idle && _item?.State == WorkState.Completed);
         Reload();
     }
@@ -93,6 +93,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         _files = item?.Files.Select(file => file.Path).ToArray() ?? [];
         Web = item?.Web ?? false;
         PlanOnly = true;
+        Validate = item?.Validate ?? false;
         Editing = false;
         Message = item?.Error == "Interrupted" ? "Interrupted. Resume to retry the unfinished step."
             : item?.Error ?? string.Empty;
@@ -123,6 +124,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         string[] files = _files;
         bool web = Web;
         bool planOnly = PlanOnly;
+        bool validate = Validate;
         var ui = SynchronizationContext.Current;
         using var stop = new CancellationTokenSource();
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -145,7 +147,8 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         try
         {
             var result = await _schedule(engine => selected is null
-                ? engine.StartAsync(name, goal, files, web, planOnly, Show, stop.Token)
+                ? validate ? engine.StartValidatedAsync(name, goal, files, web, planOnly, Show, stop.Token)
+                    : engine.StartAsync(name, goal, files, web, planOnly, Show, stop.Token)
                 : replan ? engine.ReplanAsync(name, Show, stop.Token)
                 : engine.ContinueAsync(name, selected.State == WorkState.Failed, Show, stop.Token), stop.Token);
             Select(result);
@@ -214,7 +217,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     public ChatCommand Cancel { get; }
     public ChatCommand Edit { get; }
     public ChatCommand Export { get; }
-    private bool CanContinue => Idle && !Editing && _item?.State is WorkState.Paused or WorkState.Failed;
+    private bool CanContinue => Idle && !Editing && _item?.State is WorkState.Paused or WorkState.Failed or WorkState.NeedsReview;
     public bool Idle => _running is null;
     public bool Creating => _item is null;
     public bool Inspecting => !Creating;
@@ -222,6 +225,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     public string EditLabel => Editing ? "Save steps" : "Edit plan";
     public string ResumeLabel => _item?.State == WorkState.Failed ? "Retry" : "Resume";
     public bool Web { get; set; }
+    public bool Validate { get; set; }
     public bool PlanOnly { get; set; } = true;
     public string Pending { get; set; } = string.Empty;
     public string Message { get; private set; } = string.Empty;
@@ -265,10 +269,13 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     private static string Count(int value, string label) => value == 1 ? $"1 {label}" : $"{value} {label}s";
 
     private static string Cost(decimal? value) => value.HasValue ? $"~${value.Value:F5}" : "Cost unknown";
-    public string Details => _item is null ? string.Empty : string.Join("\n\n",
+    public string Details => _item is null ? string.Empty : Review + string.Join("\n\n",
         _item.Steps.Select((step, index) => index < _item.Results.Length
             ? $"✓  {index + 1}. {step}\n{_item.Results[index]}"
             : $"{(_item.Active && index == _item.Results.Length ? "●" : "○")}  {index + 1}. {step}"));
+    private string Review => _item?.PendingDraft is { } draft
+        ? $"Draft · {draft.Reason}\n{draft.Answer}\n{string.Join("\n", draft.Evidence.Conflicts)}\n\n"
+        : string.Empty;
     public IReadOnlyList<WorkItem> Items { get; private set; } = [];
 
     public WorkItem? Selected

@@ -16,5 +16,7 @@ public enum WorkState
     /// <summary>The task was permanently stopped.</summary>
     Cancelled,
     /// <summary>Every step has a durable result.</summary>
-    Completed
+    Completed,
+    /// <summary>A rejected draft is awaiting an explicit decision.</summary>
+    NeedsReview
 }

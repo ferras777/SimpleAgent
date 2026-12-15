@@ -6,4 +6,6 @@ namespace SimpleAgent.Hosting;
 /// <param name="Origin">Document, citation or operation label.</param>
 /// <param name="Excerpt">Literal tool output or provider title.</param>
 /// <param name="Detail">Executed equation or bounded arguments for inspection.</param>
-public sealed record WorkSource(string Id, string Tool, string Origin, string Excerpt, string Detail);
+/// <param name="Document">Whether the operation read a selected document.</param>
+public sealed record WorkSource(string Id, string Tool, string Origin, string Excerpt, string Detail,
+    bool Document = false);

@@ -18,6 +18,7 @@ internal static class WorkPlanner
             files = item.Files.Select(file => Path.GetFileName(file.Path)),
             web = item.Web,
             remainingCapacity = WorkItem.MAX_STEPS - item.Results.Length,
+            rejected = item.PendingDraft,
             previousPlan = item.Steps.Skip(item.Results.Length),
             completed = item.History()
         });

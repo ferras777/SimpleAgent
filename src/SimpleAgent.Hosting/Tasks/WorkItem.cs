@@ -71,6 +71,17 @@ public sealed record WorkItem
     public ImmutableArray<WorkFile> Files { get; init; } = [];
     /// <summary>Gets whether planning must stop for review before executing a worker.</summary>
     public bool ReviewPlan { get; init; }
+    /// <summary>Gets whether each step requires matched evidence and a complete response.</summary>
+    public bool Validate { get; init; }
+    /// <summary>Gets the rejected draft of the pending step, separate from approved history.</summary>
+    public WorkDraft? PendingDraft { get; init; }
+    /// <summary>Gets the total number of validation failures across attempts.</summary>
+    public int Rejections { get; init; }
+    /// <summary>Gets the number of automatic corrections attempted across all steps.</summary>
+    public int Repairs { get; init; }
+    /// <summary>Gets the number of revised plans generated after the original plan.</summary>
+    public int Replans { get; init; }
+
     /// <summary>Gets the ordered plan.</summary>
     public ImmutableArray<string> Steps { get; init; } = [];
     /// <summary>Gets the committed step results.</summary>

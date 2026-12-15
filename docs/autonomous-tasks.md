@@ -136,3 +136,20 @@ or a specific previous source. Calculations require a complete result match. Cit
 do not qualify. A match establishes provenance, not logical entailment. Unmatched claims keep a null ID.
 The next step and replanner receive the recorded findings as untrusted context. Legacy steps remain
 readable without backfilled evidence. Plain text answers have `Structured=false`.
+
+## Checked tasks
+
+Select **Require quoted evidence** in SealBot or run `task start sales --validate --file orders.csv "Summarize orders"`.
+This is opt-in. The saved setting persists across attempts. It works independently of the per-run evidence workflow.
+
+A local Microsoft Agent Framework workflow checks each structured response before committing it.
+It requires the worker to report completion, identify at least one claim in the answer, link every
+reported claim to an observation and include the calculator output as a distinct number when citing it.
+The final step of a file task must reference document evidence. Checks cover reported claims only.
+The model still judges goal completion, and matched excerpts can be interpreted incorrectly.
+
+A missing or inconsistent result permits one fresh attempt on that step. A reported conflict can instead
+trigger one revised plan, which stops for review. Both use the original remaining budget. A rejected
+draft stays outside the committed results. Inspect it with `task show NAME`. Use `task edit`, `task replan`
+or `task resume` after reviewing the issue. An exhausted budget requires a new task. A live command that
+stops for review returns exit code 3. No rejected draft can be exported as a completed report.
