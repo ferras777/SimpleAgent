@@ -110,7 +110,7 @@ internal sealed class RunTrace : IRunTrace
         Detail("Received", $"{response.Id.Value} · {_stage.Elapsed.TotalMilliseconds:N0} ms");
         if (response.Review is { } review)
         {
-            Detail("Review", $"{review.Verdict} · {review.Evidence.Length} passages");
+            Detail("Review", ReviewSummary.Describe(review));
         }
     }
 
