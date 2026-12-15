@@ -1,0 +1,166 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using SimpleAgent.Models.Tools;
+
+namespace SimpleAgent.Hosting;
+
+/// <summary>A local decimal operation over two earlier fact references in a checked plan.</summary>
+/// <param name="Operation">Arithmetic implemented by the shared calculator.</param>
+/// <param name="Left">Identifier of the left operand.</param>
+/// <param name="Right">Identifier of the right operand.</param>
+internal sealed record WorkFormula(ArithmeticOperation Operation, string Left, string Right)
+{
+    internal static WorkFormula? Parse(WorkItem item, ImmutableArray<string> steps, int index)
+    {
+        string step = steps[index].Trim();
+        bool parallel = WorkGraph.Concurrent(step);
+        if (parallel)
+        {
+            step = step[WorkGraph.PREFIX.Length..].TrimStart();
+        }
+        if (!step.StartsWith(PREFIX, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+        var match = _formula.Match(step);
+        if (!match.Success)
+        {
+            throw WorkPlanIssue.Invalid("formula_syntax", "Invalid calculation syntax.", index + 1);
+        }
+        if (!item.Validate || parallel || index + 1 == steps.Length
+            || WorkGraph.Concurrent(steps[index + 1]))
+        {
+            throw WorkPlanIssue.Invalid("formula_position",
+                "A checked calculation needs prior inputs and a later synthesis step.", index + 1);
+        }
+        string Reference(string key)
+        {
+            int number = int.Parse(match.Groups[key + "Step"].Value, CultureInfo.InvariantCulture);
+            if (number > index)
+            {
+                throw WorkPlanIssue.Invalid("formula_reference",
+                    "Calculation inputs must refer to earlier steps.", index + 1);
+            }
+            return match.Groups[key].Value;
+        }
+        return new WorkFormula(Enum.Parse<ArithmeticOperation>(match.Groups["op"].Value, true),
+            Reference("left"), Reference("right"));
+    }
+
+    internal static bool InputsCited(WorkItem item, ImmutableArray<WorkClaim> claims)
+    {
+        var required = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in item.Evidence.Reverse())
+        {
+            if (entry.Facts.Length != 1 || entry.Step < 1 || entry.Step > item.Results.Length
+                || !entry.Sources.Any(source => source.Tool == ToolNames.CALCULATOR))
+            {
+                continue;
+            }
+            var result = entry.Facts[0];
+            if (!required.Contains(result.Id) && !claims.Any(claim => claim.SourceId == result.SourceId))
+            {
+                continue;
+            }
+            if (Parse(item, item.Steps, entry.Step - 1) is { } formula)
+            {
+                required.Remove(result.Id);
+                required.Add(formula.Left);
+                required.Add(formula.Right);
+            }
+        }
+        foreach (var fact in item.Evidence.SelectMany(entry => entry.Facts))
+        {
+            if (required.Contains(fact.Id) && claims.Any(claim => claim.SourceId == fact.SourceId
+                && claim.Quote == fact.Quote && claim.Claim.Contains(fact.Quote, StringComparison.Ordinal)))
+            {
+                required.Remove(fact.Id);
+            }
+        }
+        return required.Count == 0;
+    }
+
+    internal bool MatchesMeasures(WorkItem item)
+    {
+        foreach (var entry in item.Evidence)
+        {
+            foreach (var fact in entry.Facts.Where(fact => fact.Id == Left || fact.Id == Right))
+            {
+                var source = entry.Sources.FirstOrDefault(s => s.Id == fact.SourceId && s.Document);
+                if (source is null)
+                {
+                    continue;
+                }
+                var matches = source.Excerpt.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries)
+                    .Where(row => RequestedMeasure(row, item.Goal)).ToArray();
+                if (matches.Length > 0 && !matches.Contains(fact.Quote.Trim(), StringComparer.Ordinal))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static bool RequestedMeasure(string row, string goal)
+    {
+        var fields = row.Split(DELIMITER, StringSplitOptions.TrimEntries);
+        if (fields is not [_, var measure, var value] || !measure.Any(char.IsLetter) || !_number.IsMatch(value))
+        {
+            return false;
+        }
+        return Regex.IsMatch(goal, $@"(?<![\p{{L}}\p{{N}}_]){Regex.Escape(measure)}(?![\p{{L}}\p{{N}}_])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    internal WorkDraft? Evaluate(WorkItem item)
+    {
+        var facts = item.Evidence.SelectMany(entry => entry.Facts).ToDictionary(f => f.Id);
+        if (!Operand(facts, Left, out decimal left) || !Operand(facts, Right, out decimal right))
+        {
+            return null;
+        }
+        Calculation calculation;
+        try
+        {
+            calculation = Calculation.Evaluate(Operation, left, right);
+        }
+        catch (ArithmeticException)
+        {
+            return null;
+        }
+        string value = calculation.Value.ToString(CultureInfo.InvariantCulture);
+        int step = item.Results.Length + 1;
+        string id = FormattableString.Invariant($"S{step}.1");
+        var source = new WorkSource(id, ToolNames.CALCULATOR, $"{Left}, {Right}", value, calculation.Equation);
+        return new WorkDraft(value, new WorkEvidence
+        {
+            Step = step, Structured = true, Fulfilled = true,
+            Claims = [new WorkClaim(value, value, id)], Sources = [source],
+            Facts = [new WorkFact(WorkFact.Reference(step, 1), id, value)]
+        }, string.Empty);
+    }
+
+    private static bool Operand(Dictionary<string, WorkFact> facts, string key, out decimal value)
+    {
+        value = default;
+        if (!facts.TryGetValue(key, out var fact))
+        {
+            return false;
+        }
+        string quote = fact.Quote;
+        string field = quote[(quote.LastIndexOf(DELIMITER) + 1)..].Trim();
+        const NumberStyles format = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+        return field.Count(char.IsAsciiDigit) <= MAX_DIGITS && _number.IsMatch(field)
+            && decimal.TryParse(field, format, CultureInfo.InvariantCulture, out value);
+    }
+
+    private const int MAX_DIGITS = 28;
+    private const char DELIMITER = '|';
+    private const string PREFIX = "[calc:";
+    private static readonly Regex _number = new(@"\A[+-]?[0-9]+(?:\.[0-9]+)?\z", RegexOptions.NonBacktracking);
+    private static readonly Regex _formula = new(
+        @"\A\[calc:(?<op>add|subtract|multiply|divide) (?<left>F(?<leftStep>[1-8])\.[1-8]) " +
+        @"(?<right>F(?<rightStep>[1-8])\.[1-8])\]\z", RegexOptions.NonBacktracking);
+}

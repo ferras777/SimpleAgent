@@ -2,6 +2,115 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.70.0** reports the [structured case comparison](docs/autonomous-pilot.md#structured-records-follow-up-on-v2680) on v2.68.0.
+
+**v2.69.0** adds a [worker restart rehearsal](docs/autonomous-tasks.md#worker-restart-rehearsal) to offline verification.
+
+**v2.68.0** verifies [requested source lines](docs/routing.md#verbatim-citations-in-single) in Single.
+
+**v2.67.0** isolates [checked file extraction](docs/autonomous-tasks.md#extracted-facts) from final synthesis.
+
+**v2.66.0** reports the [structured records benchmark](docs/autonomous-pilot.md#structured-records-on-v2650) on v2.65.0.
+
+**v2.65.0** adds [four structured document cases](docs/autonomous-pilot.md#records-with-explicit-headers) to the pilot.
+
+**v2.64.0** matches [named columns](docs/autonomous-tasks.md#matching-names-across-files) across different document layouts.
+
+**v2.63.0** resolves [saved calculator citations](docs/autonomous-tasks.md#calculation-citations) by exact fact or unique result.
+
+**v2.62.0** reports the [paired comparison](docs/autonomous-pilot.md#paired-follow-up-on-v2610) of v2.58.0 and v2.61.0.
+
+**v2.61.0** checks [names across cited rows](docs/autonomous-tasks.md#matching-names-across-files) before accepting decisions.
+
+**v2.60.0** preserves [planner message boundaries](docs/autonomous-tasks.md#plan-recovery) and records block counts.
+
+**v2.59.0** reports the [independent live round](docs/autonomous-pilot.md#independent-cases-on-v2580) on v2.58.0.
+
+**v2.58.0** adds [four independent pilot cases](docs/autonomous-pilot.md#third-set-of-cases) and offline regression coverage.
+
+**v2.57.0** handles [JSON plan formatting](docs/autonomous-tasks.md#plan-recovery) locally and reports parser positions.
+
+**v2.56.0** checks [measure labels](docs/autonomous-tasks.md#measure-labels) before evaluating a formula.
+
+**v2.55.0** supports [explicit text attachment handles](docs/tool-reference.md) in batched reads.
+
+**v2.54.0** requires [formula citations](docs/autonomous-tasks.md#calculation-citations) to match the actual input rows.
+
+**v2.53.0** compares [tool compliance and citation recovery](docs/autonomous-pilot.md#calculator-verification) across saved rounds.
+
+**v2.52.0** recovers [citations for verbatim rows](docs/autonomous-tasks.md#recovering-literal-rows) without another model request.
+
+**v2.51.0** constrains [calculation operands](docs/autonomous-tasks.md#typed-plans) to fact IDs from earlier steps.
+
+**v2.50.1** shows [research modes](Readme.md#choose-a-research-mode) and [MCP and Skills demos](Readme.md#connect-mcp-and-add-skills) in the README.
+
+**v2.50.0** reports the [paired live comparison](docs/autonomous-pilot.md#paired-follow-up-on-v2490) and calculator checks.
+
+**v2.49.0** checks [calculator use](docs/autonomous-pilot.md#calculator-verification) separately from answer quality.
+
+**v2.48.0** links [one decision to separate source rows](docs/autonomous-tasks.md#decisions-from-multiple-sources).
+
+**v2.47.0** requests [typed research plans](docs/autonomous-tasks.md#typed-plans) through Structured Outputs.
+
+**v2.46.0** records [planning rule failures](docs/autonomous-tasks.md#plan-recovery) for each rejected response.
+
+**v2.45.1** reports the [live three-mode comparison on four new cases](docs/autonomous-pilot.md#fresh-cases-on-v2450).
+The ordinary agent remains the default.
+
+**v2.45.0** adds [four new two-document cases](docs/autonomous-pilot.md#second-set-of-cases) and end-to-end regression tests.
+
+**v2.44.0** renders [answers from saved facts](docs/autonomous-tasks.md#answers-from-saved-facts) with host-generated citations.
+
+**v2.43.0** evaluates [local arithmetic](docs/autonomous-tasks.md#local-arithmetic) over extracted facts.
+
+**v2.42.0** separates [fact extraction](docs/autonomous-tasks.md#extracted-facts) from answer writing.
+
+**v2.41.0** records [task failure diagnostics](docs/autonomous-tasks.md#failure-diagnostics) without copying task content.
+
+**v2.40.0** adds an [offline comparison of autonomous runs](docs/autonomous-pilot.md#compare-saved-rounds) and reports the v2.39.0 follow-up.
+
+**v2.39.0** replays the [three-mode pilot](docs/autonomous-pilot.md#regression-coverage) offline on every test run.
+
+**v2.38.0** separates [lookup completion](docs/autonomous-tasks.md#lookup-and-completion) from final delivery.
+
+**v2.37.0** adds [bounded recovery](docs/autonomous-tasks.md#plan-recovery) for malformed checked plans.
+
+**v2.36.0** checks [document coverage](docs/autonomous-tasks.md#document-coverage) for bound steps and final answers.
+
+**v2.35.0** binds individual plan steps to [selected documents](docs/autonomous-tasks.md#step-documents).
+
+**v2.34.0** adds a [bounded comparison of three execution modes](docs/autonomous-pilot.md),
+an offline budget check and a recovery test for scheduled tasks. The default agent stays unchanged.
+
+**v2.33.0** brings [Agent dashboard](docs/autonomous-tasks.md#agent-dashboard) to SealBot for schedules, approvals, resources and usage.
+
+**v2.32.0** adds a [persistent UTC queue and schedule worker](docs/autonomous-tasks.md#schedule-worker) with request budgets.
+
+**v2.31.0** runs [independent research steps](docs/autonomous-tasks.md#parallel-research) with a shared budget and individual checkpoints.
+
+**v2.30.0** adds [task MCP permissions](docs/autonomous-tasks.md#task-mcp-permissions) and single-use tool approvals.
+
+**v2.29.0** connects [task resources](docs/autonomous-tasks.md#task-resources) to planning and execution.
+
+**v2.28.0** checks [quantities in prose](docs/autonomous-tasks.md#quantitative-checks) and records the selected document for each read.
+
+**v2.27.0** adds [offline task evaluation](docs/autonomous-tasks.md#offline-evaluation) to the CI report
+and checks single-number claims against quoted values.
+
+**v2.26.0** adds the [SealBot research workspace](docs/autonomous-tasks.md#research-workspace)
+with report links to recorded sources, assumptions and unresolved issues.
+
+**v2.25.0** allows [task questions](docs/autonomous-tasks.md#answer-a-question) across restarts in the CLI and SealBot.
+
+**v2.24.0** adds [optional task validation](docs/autonomous-tasks.md#checked-tasks), bounded repair
+and a review stop for conflicting or unsupported drafts.
+
+**v2.23.0** keeps [structured findings](docs/autonomous-tasks.md#step-evidence), observed tool excerpts,
+calculator equations and source links across task steps and restarts.
+
+**v2.22.0** adds the [task timeline](docs/autonomous-tasks.md#usage-and-costs) in SealBot,
+content-free CLI statistics, optional token cost estimates and OpenTelemetry task measurements.
+
 **v2.21.0** keeps a task running when the SealBot task window closes, recovers interrupted
 plans on pause and adds [evidence-based replanning](docs/autonomous-tasks.md#replanning).
 

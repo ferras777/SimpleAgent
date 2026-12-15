@@ -431,6 +431,33 @@ public sealed class ToolExecution
         }
     }
 
+    /// <summary>Records the document selected by the dispatcher for this operation.</summary>
+    /// <param name="origin">Observed file name and optional page or range.</param>
+    public ToolExecution WithOrigin(string origin)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(origin);
+        var copy = (ToolExecution)MemberwiseClone();
+        copy.Origin = origin;
+        return copy;
+    }
+
+    /// <summary>Stores an exact attachment name separately from its human-readable location.</summary>
+    /// <param name="name">Name of the document actually read.</param>
+    /// <param name="location">Page or table description, empty for an entire file.</param>
+    public ToolExecution WithDocument(string name, string location)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        var copy = WithOrigin(location.Length == 0 ? name : $"{name} · {location}");
+        copy.DocumentName = name;
+        return copy;
+    }
+
+    /// <summary>Gets the exact input name, independent of punctuation in the page or sheet label.</summary>
+    public string? DocumentName { get; private set; }
+
+    /// <summary>Gets the resolved document label before a later attachment switch.</summary>
+    public string? Origin { get; private set; }
+
     /// <summary>Gets the originating call.</summary>
     public FunctionCall Call { get; }
     /// <summary>Gets the full text returned to the model.</summary>

@@ -63,7 +63,9 @@ internal sealed class RunHistory
     {
         if (_unresolved.Count != 0)
         {
-            throw new InvalidDataException("Unresolved task checkpoints: " + string.Join(", ", _unresolved));
+            var error = new InvalidDataException("Unresolved task checkpoints: " + string.Join(", ", _unresolved));
+            error.Data[typeof(TaskCheckpoint)] = _unresolved.Count;
+            throw error;
         }
 
         if (string.IsNullOrWhiteSpace(response.Answer))

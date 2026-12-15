@@ -53,6 +53,8 @@ public sealed record WorkItem
         }
     }
 
+    /// <summary>Gets the template that scheduled this independent run.</summary>
+    public string? ScheduledBy { get; init; }
     /// <summary>Gets the unique local task name.</summary>
     public required string Name { get; init; }
     /// <summary>Gets the original user goal.</summary>
@@ -69,22 +71,81 @@ public sealed record WorkItem
     public required WorkOptions Limits { get; init; }
     /// <summary>Gets the approved source files.</summary>
     public ImmutableArray<WorkFile> Files { get; init; } = [];
+    /// <summary>Gets the number of trailing attachments selected for knowledge retrieval.</summary>
+    public int KnowledgeCount { get; init; }
+    /// <summary>Gets the resolved instruction snapshot for this task only.</summary>
+    public string? Skill { get; init; }
+    /// <summary>Gets relevant notes explicitly copied into the task on creation.</summary>
+    public ImmutableArray<string> Notes { get; init; } = [];
+    /// <summary>Gets the fingerprint of explicitly enabled MCP settings, without their credentials.</summary>
+    public string? ConnectorId { get; init; }
+    /// <summary>Gets a single pending operation for an active executor.</summary>
+    public WorkApproval? Approval { get; init; }
     /// <summary>Gets whether planning must stop for review before executing a worker.</summary>
     public bool ReviewPlan { get; init; }
+    /// <summary>Gets whether each step requires matched evidence and a complete response.</summary>
+    public bool Validate { get; init; }
+    /// <summary>Gets the rejected draft of the pending step, separate from approved history.</summary>
+    public WorkDraft? PendingDraft { get; init; }
+    /// <summary>Gets explicit user decisions in chronological order.</summary>
+    public ImmutableArray<WorkReply> Replies { get; init; } = [];
+    /// <summary>Gets a single set of questions awaiting an answer.</summary>
+    [JsonIgnore]
+    public string? Question => State == WorkState.WaitingForInput && PendingDraft is { } draft
+        ? string.Join(Environment.NewLine, draft.Evidence.Questions) : null;
+
+    /// <summary>Gets the total number of validation failures across attempts.</summary>
+    public int Rejections { get; init; }
+    /// <summary>Gets the number of automatic corrections attempted across all steps.</summary>
+    public int Repairs { get; init; }
+    /// <summary>Gets the number of revised plans generated after the original plan.</summary>
+    public int Replans { get; init; }
+
+    /// <summary>Gets whether the plan can contain independent groups.</summary>
+    public bool Parallel { get; init; }
+    /// <summary>Gets independently finished steps awaiting ordered publication.</summary>
+    public ImmutableArray<WorkDraft> Buffered { get; init; } = [];
+
+    /// <summary>Gets the dependency stages of the current plan in order.</summary>
+    [JsonIgnore]
+    public string Graph => string.Concat(Steps.Select((step, index) =>
+        (index == 0 ? string.Empty : Parallel && WorkGraph.Concurrent(step) ? " + " : " → ")
+        + (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
     /// <summary>Gets the ordered plan.</summary>
     public ImmutableArray<string> Steps { get; init; } = [];
     /// <summary>Gets the committed step results.</summary>
     public ImmutableArray<string> Results { get; init; } = [];
+    /// <summary>Gets the measured evidence for steps created with structured task support.</summary>
+    public ImmutableArray<WorkEvidence> Evidence { get; init; } = [];
+
+    internal object History() => Steps.Zip(Results, (step, result) => new { step, result })
+        .Select((entry, index) => new
+        {
+            entry.step, entry.result, findings = Evidence.FirstOrDefault(evidence => evidence.Step == index + 1)
+        });
+
     /// <summary>Gets the current lifecycle state.</summary>
     public WorkState State { get; init; }
     /// <summary>Gets a short failure category when applicable.</summary>
     public string? Error { get; init; }
+    /// <summary>Gets the content-free failure location, cleared when a new attempt starts.</summary>
+    public WorkFailure? Failure { get; init; }
     /// <summary>Gets the number of started model calls.</summary>
     public int Requests { get; init; }
     /// <summary>Gets the number of reported tokens.</summary>
     public long Tokens { get; init; }
     /// <summary>Gets the number of tool attempts.</summary>
     public int Tools { get; init; }
+    /// <summary>Gets per-request measurements, excluding task content and local identifiers.</summary>
+    public ImmutableArray<WorkRequest> Timeline { get; init; } = [];
+    /// <summary>Gets whether a completed response lacked mandatory usage.</summary>
+    public bool MissingUsage { get; init; }
+    /// <summary>Gets the total token cost estimate only if every attempted request can be priced.</summary>
+    [JsonIgnore]
+    public decimal? EstimatedUsd => Timeline.Length == Requests && Requests > 0
+        && Timeline.All(entry => entry.EstimatedUsd.HasValue) ? Timeline.Sum(entry => entry.EstimatedUsd) : null;
+
     /// <summary>Gets the cumulative active duration.</summary>
     public TimeSpan Elapsed { get; init; }
     /// <summary>Gets the last update in UTC.</summary>

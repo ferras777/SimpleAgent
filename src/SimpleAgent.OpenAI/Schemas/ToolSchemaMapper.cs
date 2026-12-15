@@ -44,7 +44,7 @@ internal static class ToolSchemaMapper
         {
             ToolNames.SELECT_ATTACHMENT => Function(name,
                 $"Current file: {task.Attachment!.Name}. Select a file for readers that lack a document argument. " +
-                "For table tools use the file handles directly; table_list calls can be batched. " +
+                "For read_file and table tools use the listed handles directly when available. " +
                 string.Join(", ", task.Files.Select((file, index) => $"{index + 1}: {file.Name}")),
                 new { number = new { type = "integer" } }, ["number"]),
             ToolNames.ASK_USER => Function(name,
@@ -120,6 +120,8 @@ internal static class ToolSchemaMapper
                 "Read the complete UTF-8 text of a ZIP member. For JSON record analysis, start with json_list.",
                 new { }, [],
                 task.Documents!.HandlesFor(name, task.Attachment)),
+            ToolNames.READ_FILE when task.Files.Length > 1 && task.Documents is not null =>
+                AttachedText(task.Documents, task.Attachment!),
             ToolNames.READ_FILE when task.Attachment?.Json is not null => Function(name,
                 "Return the entire raw JSON for metadata outside record arrays or a literal text check. " +
                 "For a question about records, call json_list first and pass its array path to data_query.",
@@ -128,6 +130,16 @@ internal static class ToolSchemaMapper
                 task.Attachment!.Name, new Dictionary<string, object>(), []),
             _ => throw new InvalidOperationException($"Unknown tool definition: {name}.")
         };
+
+    private static AIFunctionDeclaration AttachedText(DocumentCatalog catalog, Attachment local)
+    {
+        var handles = catalog.HandlesFor(ToolNames.READ_FILE, local);
+        string files = string.Join(", ",
+            handles.Select(handle => $"{handle.Value} = {catalog.ResolveFile(handle).Name}"));
+        return Function(ToolNames.READ_FILE,
+            "Read one attached text file. For multiple files batch one call per distinct document. " +
+            "Select the handle directly. For JSON record analysis use json_list. " + files, new { }, [], handles);
+    }
 
     private static bool SupportsTextCheck(string name) =>
         name is ToolNames.READ_FILE or ToolNames.PDF_READ_PAGE or ToolNames.READ_WEB_PAGE;

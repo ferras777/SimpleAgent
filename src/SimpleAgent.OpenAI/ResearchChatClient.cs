@@ -31,7 +31,7 @@ internal sealed class ResearchChatClient : DelegatingChatClient
         var request = new RequestOptions { BufferResponse = false, CancellationToken = cancellationToken };
         using var response = (await _sdk.CreateResponseAsync(body, request)).GetRawResponse();
         var stream = response.ContentStream ?? throw new EndOfStreamException("Missing response stream.");
-        var parser = new ResponseParser(options.ResponseFormat is ChatResponseFormatJson);
+        var parser = new ResponseParser(ResponsesRequestBuilder.IsEvaluation(options));
         var reader = new ResponsesStreamReader(_trace, parser);
         var turn = await reader.ReadStreamAsync(stream, cancellationToken);
         return ResearchTurn.ToResponse(turn);

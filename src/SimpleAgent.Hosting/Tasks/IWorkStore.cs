@@ -23,6 +23,32 @@ public interface IWorkStore
     /// <param name="pending">All remaining steps, in their new order.</param>
     WorkItem Edit(string name, IEnumerable<string> pending);
 
+    /// <summary>Answers the displayed question offline and leaves the task paused.</summary>
+    /// <param name="snapshot">Displayed task including the pending question.</param>
+    /// <param name="answer">User decision to include on the next explicit resume.</param>
+    WorkItem Answer(WorkItem snapshot, string answer) =>
+        throw new NotSupportedException("This store does not support task questions.");
+
+    /// <summary>Records a one-use decision for the matching live MCP request.</summary>
+    /// <param name="name">Task holding the request.</param>
+    /// <param name="id">Identifier shown with the arguments.</param>
+    /// <param name="approve">Whether to permit this exact call.</param>
+    WorkItem Decide(string name, Guid id, bool approve) =>
+        throw new NotSupportedException("The store has no pending approvals.");
+
+    /// <summary>Schedules an isolated copy of a reviewed plan.</summary>
+    /// <param name="schedule">UTC trigger for the selected template.</param>
+    void Schedule(WorkSchedule schedule);
+
+    /// <summary>Returns upcoming schedule entries in due order.</summary>
+    IReadOnlyList<WorkSchedule> Schedules();
+
+    /// <summary>Removes future runs without interrupting an active instance.</summary>
+    /// <param name="name">Name of the scheduled template.</param>
+    void Unschedule(string name);
+
+    internal WorkItem? Take(DateTimeOffset now);
+    internal void Settle(WorkItem result);
     internal FileStream Acquire(string name);
     internal WorkItem Create(WorkItem item);
     internal WorkItem Change(string name, Func<WorkItem, WorkItem> change);

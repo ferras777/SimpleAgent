@@ -27,6 +27,10 @@ public sealed class DocumentCatalog
         {
             for (int index = 0; index < attachments.Count; index++)
             {
+                if (attachments[index].HasText)
+                {
+                    snapshot._attachedText.Add(DocumentHandle.ForAttachment(index + 1), attachments[index]);
+                }
                 if (!attachments[index].Sheets.IsEmpty)
                 {
                     snapshot._attachedTables.Add(DocumentHandle.ForAttachment(index + 1), attachments[index]);
@@ -160,7 +164,8 @@ public sealed class DocumentCatalog
         ArgumentNullException.ThrowIfNull(handle);
         if (handle.IsAttachment)
         {
-            return _attachedTables.GetValueOrDefault(handle) ?? throw new FormatException("Unknown attachment handle.");
+            return _attachedTables.GetValueOrDefault(handle) ?? _attachedText.GetValueOrDefault(handle)
+                ?? throw new FormatException("Unknown attachment handle.");
         }
         return handle.IsArchiveMember
             ? _members.GetValueOrDefault(handle) ?? throw new FormatException("Unknown ZIP member handle.")
@@ -199,6 +204,10 @@ public sealed class DocumentCatalog
         var members = _members.Where(pair => Matches(pair.Value) ||
             name == ToolNames.READ_FILE && pair.Value is { HasText: true } &&
             (pair.Value.Sheets.IsEmpty || pair.Value.Json is not null)).Select(p => p.Key);
+        if (name == ToolNames.READ_FILE && local?.HasText == true && HasAttachedText)
+        {
+            return [.. _attachedText.Keys];
+        }
         if (table && HasAttachedTables)
         {
             return [.. _attachedTables.Keys, .. web, .. members];
@@ -211,6 +220,7 @@ public sealed class DocumentCatalog
     public int Count => _files.Count;
     /// <summary>Gets the number of opened ZIP members.</summary>
     public int MemberCount => _members.Count;
+    internal bool HasAttachedText => _attachedText.Count > 0;
     internal bool HasAttachedTables => _attachedTables.Count > 0;
     /// <summary>The maximum number of distinct ZIP members retained by one task.</summary>
     public const int MAX_OPEN_MEMBERS = 6;
@@ -221,6 +231,7 @@ public sealed class DocumentCatalog
     private readonly Dictionary<DocumentHandle, WebDocument> _files;
     private readonly Dictionary<Uri, DocumentHandle> _handles;
     private readonly Dictionary<DocumentHandle, Attachment> _members;
+    private readonly Dictionary<DocumentHandle, Attachment> _attachedText = [];
     private readonly Dictionary<DocumentHandle, Attachment> _attachedTables = [];
     private readonly Dictionary<(ArchiveBundle?, string), DocumentHandle> _memberKeys;
 }

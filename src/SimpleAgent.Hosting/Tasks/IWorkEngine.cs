@@ -14,6 +14,28 @@ public interface IWorkEngine
     Task<WorkItem> StartAsync(string name, string goal, string[] files, bool web, bool planOnly,
         Action<WorkItem>? progress, CancellationToken token);
 
+    /// <summary>Starts a task requiring a source check before each step is committed.</summary>
+    /// <param name="name">Unique task name.</param>
+    /// <param name="goal">User instructions.</param>
+    /// <param name="files">Selected local inputs.</param>
+    /// <param name="web">Whether web reads are allowed by the user.</param>
+    /// <param name="planOnly">Stop for review after planning.</param>
+    /// <param name="progress">Receives committed snapshots.</param>
+    /// <param name="token">Cancels execution.</param>
+    Task<WorkItem> StartValidatedAsync(string name, string goal, string[] files, bool web, bool planOnly,
+        Action<WorkItem>? progress, CancellationToken token) =>
+        throw new NotSupportedException("This engine does not support task validation.");
+
+    /// <summary>Starts a task with explicit resources and permissions.</summary>
+    /// <param name="name">Local name.</param>
+    /// <param name="goal">Research goal.</param>
+    /// <param name="setup">Selections for this task only.</param>
+    /// <param name="progress">Receives committed snapshots.</param>
+    /// <param name="token">Cancels execution.</param>
+    Task<WorkItem> CreateAsync(string name, string goal, WorkSetup setup,
+        Action<WorkItem>? progress, CancellationToken token) =>
+        throw new NotSupportedException("Task resources are unavailable.");
+
     /// <summary>Regenerates only pending steps and pauses for human review.</summary>
     /// <param name="name">Name of a paused or failed task.</param>
     /// <param name="progress">Receives committed snapshots.</param>

@@ -35,6 +35,16 @@ jobs:
         run: ./src/SimpleAgent/bin/Release/net10.0/playwright.ps1 install chromium --only-shell
       - name: Run architecture and offline tests with coverage
         run: dotnet test SimpleAgent.slnx -c Release --no-build --settings tests/coverage.runsettings --results-directory obj/coverage
+      - name: Verify the three-mode pilot with a local transport
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/autonomous-check
+      - name: Check new pilot cases with a local transport
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/autonomous-fresh --fresh
+      - name: Check the independent pilot suite with a local transport
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/autonomous-third --holdout
+      - name: Check the structured pilot with a local transport
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/structured --structured
+      - name: Rehearse a worker process interruption and recovery
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check-restart obj/restart
       - name: Check offline agent metrics
         run: ./build/verify-evaluation.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

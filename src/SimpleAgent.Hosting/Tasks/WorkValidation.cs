@@ -1,0 +1,128 @@
+using Microsoft.Agents.AI.Workflows;
+using SimpleAgent.Models.Tools;
+
+namespace SimpleAgent.Hosting;
+
+/// <summary>Routes drafts through a local workflow using content-free labels.</summary>
+internal static class WorkValidation
+{
+    internal static async Task<string> RouteAsync(WorkItem item, WorkDraft draft, CancellationToken token)
+    {
+        Func<string, string> check = _ => Check(item, draft);
+        Func<string, string> decide = reason => reason switch
+        {
+            ACCEPT => ACCEPT,
+            INPUT_MISMATCH => REVIEW,
+            _ when item.PendingDraft is not null || !HasBudget(item) || item.State == WorkState.Pausing => REVIEW,
+            CONFLICT => REPLAN,
+            _ => REPAIR
+        };
+        var verify = check.BindAsExecutor("validate");
+        var route = decide.BindAsExecutor("route");
+        var graph = new WorkflowBuilder(verify).AddEdge(verify, route).WithOutputFrom(route).Build();
+        await using var completed = await InProcessExecution.RunAsync(graph, "start", cancellationToken: token);
+        token.ThrowIfCancellationRequested();
+        return completed.OutgoingEvents.OfType<WorkflowOutputEvent>().SingleOrDefault()?.Data as string
+            ?? throw new InvalidDataException("Task checks did not produce a decision.");
+    }
+
+    internal static bool HasBudget(WorkItem item) => !item.MissingUsage && item.Requests < item.Limits.MaxRequests
+        && item.Tokens < item.Limits.MaxTokens && item.Elapsed < TimeSpan.FromMinutes(item.Limits.MaxMinutes);
+
+    internal static string Check(WorkItem item, WorkDraft draft)
+    {
+        var evidence = draft.Evidence;
+        if (!evidence.Structured)
+        {
+            return "Missing structured findings";
+        }
+        if (!evidence.Conflicts.IsEmpty)
+        {
+            return CONFLICT;
+        }
+        if (!evidence.Questions.IsEmpty)
+        {
+            return evidence.NeedsLookup ? "Read the assigned file for the current step" : "Unanswered question";
+        }
+        if (!evidence.Fulfilled)
+        {
+            return evidence.Step < item.Steps.Length ? "Finish just the current step" : "Goal incomplete";
+        }
+        if (evidence.Claims.IsEmpty)
+        {
+            return "Missing claims";
+        }
+        var sources = item.Evidence.Append(evidence).SelectMany(step => step.Sources).ToDictionary(s => s.Id);
+        foreach (var claim in evidence.Claims)
+        {
+            if (claim.SourceId is null || !sources.TryGetValue(claim.SourceId, out var source)
+                || !draft.Answer.Contains(claim.Claim, StringComparison.Ordinal))
+            {
+                return "Unmatched claim or quote";
+            }
+            if (!WorkQuantities.Supported(claim, source))
+            {
+                return "Numeric claim differs from evidence";
+            }
+            if (source.Tool == ToolNames.CALCULATOR && !ContainsNumber(claim.Claim, source.Excerpt))
+            {
+                return "Calculation mismatch";
+            }
+        }
+        if (evidence.Step == item.Steps.Length && !WorkFormula.InputsCited(item, evidence.Claims))
+        {
+            return INPUT_MISMATCH;
+        }
+        if (!WorkQuantities.Covered(draft.Answer, evidence.Claims))
+        {
+            return "Unreported numerical statement";
+        }
+        var required = WorkDocuments.Required(item, item.Results.Length);
+        foreach (string name in required)
+        {
+            if (!evidence.Claims.Any(claim => sources[claim.SourceId!].Covers(name)))
+            {
+                return $"Missing evidence from {name}";
+            }
+        }
+        if (evidence.Step == item.Steps.Length && !WorkEntities.Supported(item.Goal, draft, required, sources))
+        {
+            return ENTITY_MISMATCH;
+        }
+        if (evidence.Step == item.Steps.Length && item.Evidence.LastOrDefault() is { } previous
+            && previous.Facts.Any(fact => previous.Sources.Any(source => source.Tool == ToolNames.CALCULATOR
+                && source.Id == fact.SourceId) && !evidence.Claims.Any(claim => claim.SourceId == fact.SourceId)))
+        {
+            return "Missing calculated result";
+        }
+        if (item.Results.Length + 1 == item.Steps.Length && !item.Files.IsEmpty
+            && !evidence.Claims.Any(claim => sources[claim.SourceId!].Document))
+        {
+            return "Missing document evidence";
+        }
+        return ACCEPT;
+    }
+
+    private static bool ContainsNumber(string text, string expected)
+    {
+        foreach (System.Text.RegularExpressions.Match number in _numbers.Matches(text))
+        {
+            if (number.Value == expected)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    internal const string ENTITY_MISMATCH =
+        "Cite complete rows with the same requested name in each name column or matching unlabelled field";
+    internal const string INPUT_MISMATCH = "Cite the exact calculation inputs or review the formula";
+    private const string NUMBER = @"[-+]?\d+(?:[.,]\d+)?";
+    private const string CONFLICT = "Conflicting sources";
+    internal const string ACCEPT = "accept";
+    internal const string REPAIR = "repair";
+    internal const string REPLAN = "replan";
+    internal const string REVIEW = "review";
+    private static readonly System.Text.RegularExpressions.Regex _numbers = new(NUMBER);
+}

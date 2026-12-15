@@ -172,6 +172,21 @@ public sealed class CodexProviderTests : IResponseProgress, IResearchMemory
     }
 
     [Fact]
+    public async Task DocumentLookupKeepsStructuredAnswerAlongsideToolsAsync()
+    {
+        using var output = new StringWriter();
+        var facts = new { facts = new[] { "December" }, question = "", conflict = "", needsLookup = false };
+        var decision = JsonSerializer.Serialize(new { action = "__final_answer__", arguments = "{}", answer = facts });
+        var provider = new CodexProvider(() => Reply(decision, output));
+        var client = new ResponsesClient(provider, Options.Create(new OpenAiOptions { UseCodex = true }),
+            this, TimeProvider.System);
+        var file = Attachment.FromUtf8("notes.txt", "Launch in December"u8);
+        var turn = await client.SendAsync(AgentTask.ForExtraction("When?", file), null, default);
+        Assert.Contains("needsLookup", output.ToString());
+        Assert.Equal(JsonSerializer.Serialize(facts), turn.Answer);
+    }
+
+    [Fact]
     public async Task ImagesAndReviewSchemasReachCodexWithoutEnablingSearchAsync()
     {
         using var output = new StringWriter();

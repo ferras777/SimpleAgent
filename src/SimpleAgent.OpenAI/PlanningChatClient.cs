@@ -59,6 +59,43 @@ public sealed class PlanningChatClient : DelegatingChatClient
         }
     }
 
+    /// <summary>Reads one assistant plan, retaining message boundaries and explicit response phases.</summary>
+    /// <param name="response">The completed non-streaming response.</param>
+    public static (string? Text, int Messages, int Blocks) ReadPlan(ChatResponse response)
+    {
+#pragma warning disable OPENAI001
+        if (response.RawRepresentation is ResponseResult result)
+        {
+            var messages = result.OutputItems.OfType<MessageResponseItem>().ToArray();
+            int blocks = messages.Sum(message => message.Content.Count);
+            if (messages.Length == 0 || messages.Any(message => message.Role != MessageRole.Assistant
+                || message.Status is MessageStatus.Incomplete or MessageStatus.InProgress
+                || message.Content.Any(part => part.Kind != ResponseContentPartKind.OutputText)))
+            {
+                return (null, messages.Length, blocks);
+            }
+            var last = messages[^1];
+            if (Phase(last) is not (null or FINAL) || messages.Length > 1 && (Phase(last) != FINAL
+                || messages.SkipLast(1).Any(message => Phase(message) != COMMENTARY)))
+            {
+                return (null, messages.Length, blocks);
+            }
+            return (string.Concat(last.Content.Select(part => part.Text)), messages.Length, blocks);
+        }
+#pragma warning restore OPENAI001
+        var replies = response.Messages;
+        var text = replies.SelectMany(message => message.Contents).OfType<TextContent>().ToArray();
+        return replies.Count == 1 && replies[0].Role == ChatRole.Assistant
+            ? (string.Concat(text.Select(part => part.Text)), replies.Count, text.Length)
+            : (null, replies.Count, text.Length);
+    }
+
+    // This SDK exposes the optional phase only through the raw JSON patch.
+#pragma warning disable OPENAI001, SCME0001
+    private static string? Phase(MessageResponseItem message) =>
+        message.Patch.TryGetValue("$.phase"u8, out string? phase) ? phase : null;
+#pragma warning restore OPENAI001, SCME0001
+
     /// <inheritdoc/>
     public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
         ChatOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -70,6 +107,8 @@ public sealed class PlanningChatClient : DelegatingChatClient
         // The host owns the shared provider.
     }
 
+    private const string FINAL = "final_answer";
+    private const string COMMENTARY = "commentary";
     private const string STRICT_SCHEMA = "strict";
     private readonly bool _responses;
     private readonly TimeSpan _timeout;

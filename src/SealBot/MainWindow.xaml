@@ -127,7 +127,7 @@
                                          ToolTip="Inspect timed requests, tool calls and results"/>
                         </StackPanel>
                     </Border>
-                    <Button Command="{Binding ManageTasks}" ToolTip="Research tasks" Padding="8,8"
+                    <Button Command="{Binding ManageTasks}" ToolTip="Agent dashboard · Tasks, automations and approvals" Padding="8,8"
                             AutomationProperties.Name="Research tasks" FontFamily="Segoe MDL2 Assets" Content="&#xE9D5;">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">

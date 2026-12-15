@@ -15,6 +15,18 @@ Attach files, ask a follow-up question and switch between **Answer**, **Activity
 To use the agent with your Codex allowance, [sign in with ChatGPT](docs/sealbot.md#chatgpt-via-codex)
 in SealBot or run `dotnet run --project src/SimpleAgent -- chatgpt "Count orders" --file examples/data-query/orders.csv`.
 
+## Choose a research mode
+
+Select **Single**, **Auto**, **Workflow** or **Team** beside **Attach**. [See routing rules and CLI flags](docs/routing.md).
+
+[![Single uses one agent. Auto routes locally. Workflow checks evidence. Team adds independent review.](docs/research-modes.svg)](docs/routing.md)
+
+## Connect MCP and add Skills
+
+| [MCP · Connect a tool server](docs/mcp.md#connect-mcp-tools) | [Skills · Activate a skill in Library](docs/library.md#try-it-with-the-repository) |
+| --- | --- |
+| [![Connect the local research server and inspect its three tools.](docs/sealbot-mcp.gif)](docs/sealbot-mcp.gif) | [![Preview the evidence-audit skill and activate the Audit library.](docs/sealbot-skills.gif)](docs/sealbot-skills.gif) |
+
 ## Watch the agent work
 
 The **SimpleAgent CLI** shows each model turn, tool call and source. Record a run to replay it offline, compare two runs or evaluate a set of questions against reference answers.
@@ -29,7 +41,7 @@ Both demos run local tools with prerecorded or scripted model responses.
 
 | Topic | Guides |
 | --- | --- |
-| Run a task | [Research modes](docs/routing.md) · [Planning and sessions](docs/running-tasks.md) · [Autonomous tasks](docs/autonomous-tasks.md) · [Checkpoints](docs/durable-execution.md) · [Memory](docs/memory.md) · [Evidence workflows](docs/workflows.md) |
+| Run a task | [Research modes](docs/routing.md) · [Planning and sessions](docs/running-tasks.md) · [Autonomous tasks](docs/autonomous-tasks.md) · [Dashboard](docs/autonomous-tasks.md#agent-dashboard) · [Checkpoints](docs/durable-execution.md) · [Memory](docs/memory.md) · [Evidence workflows](docs/workflows.md) |
 | Explore tools | [SealBot Library](docs/library.md) · [Agent Skills](docs/skills.md) · [Examples](docs/agent-tools.md) · [Tool reference](docs/tool-reference.md) · [MCP servers](docs/mcp.md) · [Permissions](docs/policies.md) |
 | Configure the agent | [Providers](docs/providers.md) · [Settings and limits](docs/cli-reference.md#configuration-and-limits) · [Context budgets](docs/context.md) |
 | Inspect and evaluate | [Aspire and replay](docs/developer-experience.md) · [GAIA setup](docs/gaia.md) · [Benchmarks](docs/evaluation.md) · [Experimental team review](docs/team-review.md) · [Conflicting evidence](docs/conflicting-evidence.md) |

@@ -14,11 +14,12 @@ a planning request. Leave the review checkbox selected to inspect the plan befor
 
 ![A paused task in SealBot with two example results and one pending step](sealbot-tasks.png)
 
-Use **Edit plan** to change the remaining steps, one per line. **Save steps** keeps completed results.
-**Resume** advances the task. **Pause** stops after the current step. **Retry** restarts a failed step.
+Open **Plan** and use **Edit plan** to change the remaining steps, one per line. **Save steps** keeps completed results.
+**Resume** advances the task. **Pause** stops after the current step or active group. **Retry** restarts a failed step.
 **Cancel task** requires confirmation and is permanent. **Export Markdown** writes the final answer
 to a new file you select. Close the task window to continue chatting while the task runs. The checklist button is highlighted
 during execution. Open it again to follow progress. SealBot runs one background task at a time.
+The [dashboard](#agent-dashboard) also shows tasks from the independent [schedule worker](#schedule-worker).
 Exiting the app requests a pause and waits for the worker. No separate Windows service is installed.
 The CLI and desktop use the same local database. Use **Refresh** to see changes from another process.
 
@@ -46,6 +47,9 @@ before each attempt. A changed input stops execution. Use a fresh name for a new
 | `pause NAME` | From another terminal, ask the executor to stop after the current step. |
 | `resume NAME` | Continue the next unfinished step with the original provider and model. |
 | `edit NAME "step" ...` | Replace the entire pending portion of a paused or failed plan. Keep at least one pending step. |
+| `answer NAME "reply"` | [Answer a blocking question](#answer-a-question) offline. Resume separately. |
+| `evidence NAME` | Inspect [sources and claims](#step-evidence) in JSON. This output may contain private data. |
+| `stats NAME` | Print a JSON summary and per-request timeline without task content. |
 | `replan NAME` | Propose a revised set of pending steps based on the completed results. |
 | `retry NAME` | Retry a failed attempt with the remaining budget. |
 | `cancel NAME` | Permanently prevent further commits. A provider request already sent may still be billed. |
@@ -61,12 +65,38 @@ within one `ask` invocation.
 If a lookup uncovered a missing assumption, pause and choose **Replan** in SealBot or run
 `task replan sales` in the CLI. This makes one structured planning request using the saved goal,
 previous plan, filenames and completed evidence. The new proposal replaces only the unfinished
-steps. Review it before resuming. Use **Edit plan** instead to supply changes without a model call.
+steps. Review it before resuming. Open **Plan** and use **Edit plan** instead to supply changes without a model call.
 A failed or interrupted replan keeps the old steps until a new proposal succeeds or you edit them.
 
 The executor holds an exclusive lock per task. If a process stops unexpectedly, opening the task
 or refreshing the list checks whether its lock is free. An orphaned run becomes **Paused**.
 Recovery never sends a model request. Resume only when you are ready to repeat the incomplete step.
+
+## Usage and costs
+
+Open **Timeline** on a saved task to inspect each model request, including the planner.
+The task duration covers active execution. Each row measures only a model request. The tool
+counts include local dispatches and hosted searches observed on that turn.
+
+![Example task timeline in SealBot with illustrative token prices](sealbot-task-timeline.png)
+
+Use `task stats NAME` to inspect the same measurements offline. It omits goals, file paths,
+tool arguments and outputs, provider IDs and answers. The task database still contains the original
+records. Enable [OpenTelemetry](developer-experience.md) to follow execution in an external collector.
+
+```powershell
+$stats = dotnet run --project src/SimpleAgent -c Release --no-build -- task stats sales | ConvertFrom-Json
+$stats.timeline | Format-Table number, phase, step, duration_ms, input, output, tools, tool_errors
+```
+
+Estimates are off by default. To enable them, set both `SimpleAgent__Tasks__InputUsdPerMillion`
+and `SimpleAgent__Tasks__OutputUsdPerMillion` to your provider's USD rates before creating a task.
+The task saves these rates for later attempts. For example, with hypothetical rates of 1 and 2,
+a request using 1,000 input and 500 output tokens would cost an estimated $0.002.
+
+This calculation ignores discounts, cached pricing, tool fees and taxes. Incomplete requests,
+missing usage breakdowns, inconsistent counts and tasks with legacy history have an unknown total
+cost. The CLI reports `null` in that case. No model request is needed to view usage.
 
 ## Limits and data
 
@@ -83,8 +113,465 @@ per step. The plan holds up to eight steps. Reported token limits are checked be
 A response can cross the limit. Missing usage stops the run. Unreported charges and time since
 the last checkpoint after a crash cannot be reconstructed. These limits cannot guarantee a price.
 
-Only the user selects files and enables web access. The planner has no tools. The worker has no
-MCP connections, report writer, chat history, memory profile or interactive approvals. Exporting is
+Only the user selects files and enables web access. The planner has no tools. By default the worker has no
+MCP connections, report writer, chat history or implicit chat memory. Exporting is
 a separate user action. A provider may receive the goal, filenames, document evidence and prior
 results. The unencrypted database under `%LOCALAPPDATA%\SimpleAgent\tasks\tasks-v1.sqlite` contains
 goals, paths, digests, plans and responses. Treat it as sensitive and trusted local data.
+
+## Step evidence
+
+Use `task evidence NAME` offline to read the JSON records for completed steps. The engine saves
+up to twelve successful observations or citations per step, with at most 1,024 characters per field.
+Each source has a task-local ID such as `S1.1`. The detail contains the executed equation or arguments.
+Treat this output and the SQLite file as sensitive. They may include original document text.
+Only selected filenames are added by the host. Multi-document operations may list the input set.
+
+The worker provides a Markdown answer, claims, assumptions, conflicts and open questions together.
+For example, a calculator result of 6 can accompany this entry in the saved claims array.
+
+```json
+{"Claim":"Total 6","Quote":"6","SourceId":"S1.1"}
+```
+
+The host resolves a claim only if the quote matches one successful observation for the named tool
+or a specific previous source. Calculations require a complete result match. Citation titles alone
+do not qualify. A match establishes provenance, not logical entailment. Unmatched claims keep a null ID.
+The next step and replanner receive the recorded findings as untrusted context. Legacy steps remain
+readable without backfilled evidence. Plain text answers have `Structured=false`.
+
+## Checked tasks
+
+Select **Require quoted evidence** in SealBot or run `task start sales --validate --file orders.csv "Summarize orders"`.
+This is opt-in. The saved setting persists across attempts. It works independently of the per-run evidence workflow.
+
+A local Microsoft Agent Framework workflow checks each structured response before committing it.
+It requires the worker to report completion, identify at least one claim in the answer, link every
+reported claim to an observation and include the calculator output as a distinct number when citing it.
+When a claim consists of a single number, that number must occur as a distinct token in the excerpt,
+the quote and the answer. The final step of a file task must reference document evidence. Checks cover reported claims only.
+The model still judges goal completion, and matched excerpts can be interpreted incorrectly.
+
+A missing or inconsistent result permits one fresh attempt on that step. A reported conflict can instead
+trigger one revised plan, which stops for review. Both use the original remaining budget. A rejected
+draft stays outside the committed results. Inspect it with `task show NAME`. Use `task edit`, `task replan`
+or `task resume` after reviewing the issue. An exhausted budget requires a new task. A live command that
+stops for review returns exit code 3. No rejected draft can be exported as a completed report.
+
+## Answer a question
+
+If the worker reports a blocking question, a task enters `WaitingForInput` in either mode.
+The current draft is held back. The normal live exit code for a pause is 3. In SealBot, type a
+decision and choose **Save answer**. In the CLI, inspect the question and save a reply offline.
+
+```powershell
+dotnet run --project src/SimpleAgent -- task show sales
+dotnet run --project src/SimpleAgent -- task answer sales "Use the audited report for revenue. Compare both sources."
+dotnet run --project src/SimpleAgent -- task resume sales
+```
+
+Saving a reply leaves the task paused. Resume starts the unfinished step again, sharing saved
+decisions with the model. The same file permissions and remaining budget apply. Replanning also sees
+your decisions. Questions can contain untrusted text. Keep secrets out of replies, the local database
+and shell history. Cancel the task if you do not want to answer.
+
+## Research workspace
+
+Open a saved task from the checklist beside **Trace**. The six sections share the same saved state.
+
+| Section | Contents |
+| --- | --- |
+| Overview | Next action, source and claim counts, remaining work and configured limits |
+| Plan | Completed results, pending instructions and any draft held for review |
+| Evidence | Saved excerpts with tool arguments, document names, citations and calculator equations |
+| Findings | Reported claims, conflicts, assumptions and your answers |
+| Timeline | Per-request timing, tool calls, errors, token use and optional price estimates |
+| Report | Completed answer with links for its reported claims |
+
+![Inspecting claims in the SealBot research workspace](sealbot-task-findings.png)
+
+Select **View S1.1** beside a claim to inspect the corresponding saved observation.
+**All sources** returns to the full list. Links stay inside SealBot and never open untrusted files
+or URLs. Markdown export still writes just the completed answer. Screenshots use illustrative data.
+
+![Source excerpts saved for a research task](sealbot-task-evidence.png)
+
+## Offline evaluation
+
+Run the deterministic task suite without credentials or network inference.
+
+```powershell
+dotnet test tests/SimpleAgent.Tests -c Release --filter FullyQualifiedName~AutonomousEvaluationTests
+Get-Content tests/SimpleAgent.Tests/bin/Release/net10.0/evaluation-results/autonomous.jsonl |
+    ForEach-Object { $_ | ConvertFrom-Json } |
+    Format-Table task_id, status, answer_correct, citation_coverage, repairs, replans, requests, tokens
+```
+
+| Case | Expected outcome |
+| --- | --- |
+| `sum` | Reuse the prior calculation in the final answer. |
+| `correct` | Reject 119 for 12 + 7, repair once, then return 19. |
+| `unsupported` | Reject a fabricated source and stop after an unsuccessful repair. |
+| `budget` | Stop for review without another request. |
+| `decision` | Wait for input and resume with the saved quantities. |
+| `conflict` | Replan after conflicting results and wait for explicit resume. |
+| `misread` | Reject 71 even though the excerpt correctly says 17. |
+| `document` | Read the file and reference the observed count of 17. |
+
+The [test scenarios](../tests/SimpleAgent.Tests/Evaluation/AutonomousEvaluationTests.cs) use
+scripted HTTP responses with real local tools, the harness, workflow, SQLite store and task budgets.
+The ordinary test job runs them and publishes `autonomous.jsonl` in the `agent-evaluation` artifact.
+The suite checks exact final answers, expected review stops, source coverage, error correction,
+replanning, clarification and request limits. Coverage measures linked claims among those explicitly
+reported in committed steps. It is undefined when no claims were committed. Each simulated request
+reports seven tokens. These results test orchestration and regression behavior, not live model quality.
+
+## Quantitative checks
+
+Checked tasks compare numbers in reported sentences with exact excerpts and reject numerical spans
+missing from the claim list. The checker recognizes decimal commas and points, signs, percentages and
+common English and Russian unit abbreviations. Use the same unit spelling as the source. Calculator
+receipts establish the number only. Keep units in the source evidence. Avoid numbered Markdown lists
+in checked answers. File reads preserve the selected filename, PDF page reads include the page header
+and worksheet operations retain observed sheet and range information when available.
+
+These are conservative checks. They do not prove interpretation, identify every unit or establish
+coverage of qualitative statements. The worker's completion assertion is still a self-assessment.
+
+## Task resources
+
+Use **Choose library** when creating a SealBot task. Review the skill manifest and choose the
+documents for this task. Enter a memory profile only when those notes should be shared.
+The CLI accepts the same inputs separately.
+
+```powershell
+dotnet run --project src/SimpleAgent -- task start dispatch --plan-only --knowledge policy.txt --skill ./dispatch-review --profile audit "Check dispatch records"
+```
+
+Repeat `--knowledge` for searchable documents. Knowledge and ordinary attachments share the eight-file
+limit. Planning receives relevant passages and each step uses local retrieval. The task copies resolved
+skill instructions and matching notes from the named profile at creation, using local keyword recall.
+They remain in the unencrypted task store after profile changes and may be sent to the model on resume.
+The chat library and memory defaults are never inherited. Keep the approved source files unchanged.
+
+## Task MCP permissions
+
+Set `SimpleAgent__Tasks__McpConfig` to a trusted [MCP configuration](mcp.md) with an explicit
+nonempty `tools` list on every server. Choose **Connect configured task MCP servers** or pass `--mcp`.
+This can start the configured programs at task startup. The saved fingerprint must match on resume.
+The host's external-tool policy still applies. Never include a destructive or general-purpose executor
+in the allowlist. Destructive hints and common deletion names are also filtered. Server metadata must be trusted.
+
+Only tools explicitly advertised as read-only can run without a decision. Set `requireApproval` on
+the server to review those too. Inspect the server name, operation and JSON arguments in SealBot
+before **Allow once** or **Deny**. CLI users can inspect `task show NAME` and use
+`task approve NAME ID` or `task deny NAME ID` from another terminal. Approval expires with the live
+executor and consumes task time. A crash after sending a request can leave its effects unknown.
+Check the remote system before approving a similar action again. Arguments may be stored locally.
+
+## Lookup and completion
+
+An intermediate lookup can finish while the overall goal remains open. The final step still
+requires a complete answer. A checked, local-only task can use its one step repair for a
+question explicitly marked as a missing lookup on a bound intermediate step. A repeated
+question, a request for a human decision or a question with no such marker pauses for input.
+This recovery never answers on the user's behalf. It is disabled for web and MCP tasks.
+
+## Extracted facts
+
+A checked intermediate read bound to a file runs in a separate session. Its input contains
+the local instruction, filename, user decisions and any repair reason. The planner must include
+all local filters in that instruction. Earlier results, the rejected draft body and the final
+answer format stay outside the lookup. The file reader has no calculator, web or external tools.
+The final step receives the goal and committed evidence.
+
+The Responses adapter requests a strict `document_facts` object. A successful response contains
+`facts`, empty `question` and `conflict` strings and `needsLookup: false`. A blocked read returns
+no facts and supplies a question or conflict. Local providers use the same instructions and host
+validation. Older one-field responses such as `{"facts":["Pine | sealed | 47"]}` remain readable.
+
+The host verifies each passage against a unique observed read of that input. It saves the
+verbatim lines as the step result and assigns stable identifiers such as `F1.1`, meaning
+the first fact from step one. Inspect these under `Facts` in `task evidence NAME`.
+An unknown, duplicate or ambiguous quote invalidates the extraction. Previously saved plans
+and claim envelopes remain supported.
+
+## Local arithmetic
+
+A checked plan can run a standalone calculation after its operands have been committed.
+For example, use the following plan for a pair of rows ending in `| 47` and `| 68`.
+
+```text
+[file:west.txt] Extract the sealed row.
+[file:east.txt] Extract the sealed row.
+[calc:add F1.1 F2.1]
+Report the total and quote both rows.
+```
+
+Use `add`, `subtract`, `multiply` or `divide` with two earlier facts. Each input must be
+a signed decimal with a point or an integer, alone or in the last pipe-delimited field,
+with up to 28 digits. The shared decimal calculator records the equation, references and
+result. The result is itself a fact (`F3.1` above). Inspect the operation and operand order
+when reviewing a plan. The host cannot infer whether a selected row or operation is appropriate.
+
+Each calculation consumes one task tool slot and no model request. The final synthesis
+still needs its own request. Missing facts, ambiguous formats, overflow, zero divisors
+and exhausted tool budgets stop for review. Edit the remaining plan to recover.
+
+### Measure labels
+
+Before a local calculation, the host checks the document excerpt behind each operand.
+For rows shaped like `Plum | delivered units | 27`, an exact mention of `delivered units`
+in the goal restricts that input to a matching full row. Selecting `returned units` instead
+pauses the task before consuming a calculator slot. Edit the pending formula to use the
+correct fact ID. Labels are matched as whole phrases without regard to case.
+
+This check cannot interpret synonyms or negation, or decide between several requested
+measures. When no label in the excerpt matches, the existing number and citation checks
+still apply. Inspect the selected rows when reviewing a calculation.
+
+### Calculation citations
+
+When reporting a local formula result, include the exact saved input rows in the answer
+and cite them individually. For chained calculations, trace the operands back to the original
+document facts. Two facts from a single read share a source ID, so the host also matches
+their exact quotes. A mismatch stops the task for review without spending a model request
+to rewrite the conclusion. Check the equation and selected rows before resuming.
+This check establishes consistency. A consistently quoted but irrelevant row can still
+produce an incorrect answer.
+
+A final claim can use the saved calculator source ID (`S3.1`) or its fact ID (`F3.1`).
+If no calculator ran in the final step, `calculator` also resolves to a single saved
+calculation with the exact quoted value. The host checks both the saved fact and the
+calculator observation. Two calculations with the same result require an explicit ID.
+An unknown ID or a partial value cannot fall back to a numeric guess. The same input
+citation checks apply to every form.
+
+## Answers from saved facts
+
+A checked final step can return a template with references to saved facts.
+
+```json
+{"template":"Total: {F3.1}\n{F1.1}\n{F2.1}","fulfilled":true}
+```
+
+The host inserts the exact passages and builds citations in one pass. The model can choose
+the wording around each insertion without copying rows into a separate claim list.
+Unknown references, malformed placeholders and digits in the surrounding text invalidate
+the template. The host still checks every required file and the result of a calculation
+immediately before synthesis. A template cannot establish the truth of surrounding prose.
+Tasks needing other formats or user decisions can use the regular claims envelope.
+
+## Decisions from multiple sources
+
+For a nonnumeric conclusion followed by exact supporting rows, the final step can return
+
+```json
+{"decision":"Result: yes","support":["F1.1","F2.1"],"fulfilled":true}
+```
+
+The host appends the two saved rows in order. Each observation supports the decision separately.
+The validator rejects repeated sources, missing files, invented IDs and numeric decisions.
+Use the calculation template for numbers. Source matching cannot prove that the conclusion
+follows logically from the observations.
+
+### Matching names across files
+
+For a checked question asking which entity meets the criteria and requesting its name, the host
+checks the first answer line against the cited rows. For example, `Palm | available | Heath` and
+`Bud | certified | Heath` support Heath. Pairing the first row with `Vine | certified | Lake`
+fails, even if both quotations came from the correct files. One repair is possible within the
+existing budget. An unresolved mismatch goes to review.
+
+The check recognizes common English and Russian question and name words. Give the name alone
+or use a result or answer prefix. With at least two required files, the host handles two layouts.
+
+- For pipe or tab-separated records, put a header on the first line. Use a single `Name` or
+  `Supplier name` column, or a Russian label such as `Название компании`. The column may move
+  between files. Cite full data rows. Once a name header appears, every cited file needs one
+  unambiguous name column and each cited row must have the same width as its header.
+- Without those headers, three-field pipe records still require the same first or last field
+  across files.
+
+The comparison ignores case and trims outer whitespace. It checks identity only. It cannot
+resolve aliases, parse quoted delimiters or decide whether a status meets the requested
+conditions. Free-form questions retain the existing citation checks.
+
+### Recovering literal rows
+
+If a fulfilled template contains a nonnumeric decision followed by two or more copied
+rows, the host can restore their citations without another model call. Every row must
+match exactly one saved fact and each fact must come from a different document observation.
+The same source coverage and calculation checks still apply. The host rejects ambiguous
+matches, altered rows and repeated observations. A template with braces still goes through
+the placeholder parser. Inspect `RecoveredRows` on the final evidence to spot local recovery.
+
+## Failure diagnostics
+
+After an exception, `task stats NAME` exposes `failure` with phase, step, last request when
+available, error category and unresolved checkpoint count. A failed parallel lookup identifies
+its own branch. SealBot shows the phase and category. Retrying clears this diagnostic.
+The diagnostic omits filenames, checkpoint text, exception messages and document contents.
+The task database and private pilot reports still contain task content.
+
+## Typed plans
+
+The planning client requests Structured Outputs with four step types. A `read` selects one
+approved file, `research` handles other intermediate work, `calculate` combines two saved
+facts and `answer` ends the plan. For example, a parallel checked task can return
+
+```json
+{
+  "steps": [
+    {"kind":"read","file":"west.txt","instruction":"Extract delivered units","parallel":false},
+    {"kind":"read","file":"east.txt","instruction":"Extract the unit price","parallel":true},
+    {"kind":"calculate","operation":"multiply","left":"F1.1","right":"F2.1"},
+    {"kind":"answer","instruction":"Report the total and quote both input rows"}
+  ]
+}
+```
+
+The schema limits each operand to fact IDs from `F1.1` through `F6.8`. In an eight-step plan,
+step six is the latest possible input because the calculation and final answer follow it.
+During validation a read can supply up to eight facts, a calculation supplies one, and
+a research step supplies none. Replanning uses only the actual facts of completed steps.
+A missing row still stops execution for review. `formula_left` or `formula_right` identifies
+an invalid ID and `formula_reference` identifies an unavailable fact.
+
+The host checks field names, allowed files, concurrency and references, then converts the
+steps to the same editable plan used by SealBot, CLI and saved jobs. Existing string plans
+remain readable. A structurally valid plan can still choose the wrong operation or inputs.
+
+## Plan recovery
+
+The planner requests a single final message with a strict JSON object. The adapter joins text
+blocks within that message in order, preserving splits inside a JSON string. With the Responses
+provider it can skip preceding messages explicitly marked `commentary` when the last message
+is marked `final_answer`. Multiple unmarked messages or competing final answers yield
+`plan_messages` and never execute directly. The same one-repair budget applies to ambiguous
+multi-message replies. For ambiguous output or JSON errors the timeline records message and
+content block counts without saving the text.
+
+The host checks the full plan, including the step
+count, file bindings and dependency markers. A leading byte order mark, a single plain or
+JSON Markdown fence and trailing commas can be handled locally. The parser never searches
+through surrounding prose for an executable plan. It rejects comments, concatenated objects
+and truncated output. For `plan_json` failures the timeline can include the zero-based line
+and UTF-8 byte offset within that line after trimming and removing the outer fence.
+A checked task can spend one additional planning request on malformed JSON-shaped plans within
+its existing task budget. The planner receives the original input and format instructions.
+The correction includes a rule code without the rejected text. Inspect `timeline[].plan_issue`
+in `task stats NAME` for the failed rule and one-based step when available. For example,
+`formula_syntax` indicates malformed editor syntax, `formula_operation` flags an unsupported
+typed calculation and `formula_reference` indicates an unavailable input. File binding, plan shape, step limits and parallel group errors have separate codes.
+Both rejected responses count as rejections even if only one repair is allowed.
+A second invalid response stops the run.
+Provider exceptions, tool calls and plain text refusals do not trigger this correction.
+
+## Step documents
+
+Use the approved filename to bind a lookup in the plan editor or `task edit`. The planner can
+also generate these bindings. A bound step exposes only that attachment to file tools. The goal,
+previous findings and any separately selected knowledge remain available. Bindings survive edits
+to other steps, restarts and scheduled copies. The host rejects unknown filenames.
+
+```text
+[file:west.txt] Find the confirmed venue.
++ [file:east.txt] Find the confirmed venue.
+Compare the two records and quote both lines.
+```
+
+An unbound step naming exactly one approved file starts on it and can switch files.
+A step naming several files can use all of them. Use `+ ` only in a parallel plan.
+
+### Document coverage
+
+With validation on, a bound step must cite its assigned input. The final answer must cite
+each bound file and each exact filename mentioned in the goal. Mention only required files
+in the goal. Background attachments can stay unmentioned. Each claim must match an observed
+quote. Reading a second file without citing it, or repeating a quote from the first file,
+cannot satisfy both requirements. A missing citation triggers the normal bounded repair path.
+The check establishes source coverage, not the meaning of the quote or the correctness of a join.
+
+## Parallel research
+
+Use `--parallel --plan-only` or select **Run independent steps together** and review the plan.
+In the plan editor, a leading `+ ` groups a step with the preceding one. For example, enter these lines.
+
+```text
+Read the January sales table.
++ Read the supplier memo.
++ Look up returns in the ledger.
+Compare the three results and write a report.
+```
+
+SealBot displays `1 + 2 + 3 → 4`. The first and final steps cannot start with a plus sign.
+Microsoft Agent Framework Workflows coordinates each group and the join. A group runs in batches
+of up to `SimpleAgent__Tasks__MaxParallelism` workers (default 3, range 1–8). Each gets a share
+of the remaining tool budget. Requests share a synchronized counter. In-flight replies can cross
+the reported token budget. Completed branches are checkpointed independently, then processed in plan
+order. Editing, replanning or answering a blocking question may invalidate pending work.
+MCP-enabled tasks stay sequential. Ordinary tasks remain sequential unless explicitly enabled.
+
+## Schedule worker
+
+The CLI hosts a separate .NET BackgroundService that can run with SealBot closed. Create a paused
+plan with `--plan-only`, inspect every step and then explicitly schedule it. Starting the worker can
+make paid calls. These example commands assume the published CLI is on PATH.
+
+```powershell
+SimpleAgent task show sales
+SimpleAgent task schedule sales 2027-01-04T08:00Z weekly 5
+SimpleAgent task schedules
+SimpleAgent task worker
+```
+
+Use a UTC minute, `once`, `daily` or `weekly`, and priority 0–9 (highest first). Scheduling an
+existing name replaces its future trigger. The worker polls every 15 seconds and logs notifications to
+its console. Stop with Ctrl+C. To run after reboot, configure your OS scheduler to start the published
+executable with arguments `task worker` as the same user with the same environment. No system service
+or startup entry is installed automatically. A missed series produces one catch-up run. The next
+occurrence keeps the UTC cadence. Local wall time can change with daylight saving.
+
+The schedule freezes the pending plan, approved inputs, profile excerpts, skill and permissions.
+Each run creates a separate task with fresh counters. An interrupted run stays available for manual
+review and resume. A pending question or approval still needs the user. Use `task unschedule sales`
+to stop future runs. Editing or cancelling the template or a copy does not remove a trigger.
+
+Before dispatch, SQLite reserves the entire per-run request limit against the worker's UTC day and
+month of dispatch. Unused requests return at settlement. A crash retains the reservation. The
+settings are `SimpleAgent__Tasks__DailyRequests` (100) and `SimpleAgent__Tasks__MonthlyRequests`
+(1000). They exclude manual starts and resumes, and do not limit provider fees in dollars.
+
+### Worker restart rehearsal
+
+Run this offline check with a fresh directory. It uses a local model fixture and its own
+SQLite database. The test leaves the database in the selected directory for inspection.
+
+```powershell
+dotnet run --project build/AutonomousPilot -c Release -- --check-restart obj/restart-check
+```
+
+A child process dispatches a one-time schedule and exits during its second model request.
+A fresh host must find one interrupted run, keep the first result and the original reservation,
+and leave the consumed trigger inactive. The test explicitly resumes the interrupted copy.
+It verifies that only one more request runs and that the template remains paused. The interrupted
+request remains in the timeline with unknown token usage. This exercises process recovery.
+Automatic startup after an operating system reboot depends on the deployment scheduler.
+
+## Agent dashboard
+
+Open the checklist next to **Trace** to reach **Tasks**. Select a reviewed, unexecuted plan and
+switch to **Automations**. Enter the first UTC run, frequency and priority. Confirming authorizes
+future model calls by the [separate worker](#schedule-worker). SealBot does not install or start it.
+
+![Planning repeat runs in SealBot with illustrative data](sealbot-automations.png)
+
+**Approvals** lists live requests from the desktop and the worker. Use **Refresh** to see changes
+from another process. **Knowledge** and **Skills** show saved library selections. **Connectors**
+opens chat connection settings. The task MCP allowlist is configured separately. **Usage** combines
+manual and scheduled tasks. Open a row for per-request timing. **Back to chat** leaves active runs alone.
+
+![Reviewing a simulated external tool call](sealbot-approvals.png)
+
+![Example request counts and partial cost estimates](sealbot-usage.png)

@@ -63,6 +63,12 @@ internal sealed class CodexProvider : IChatClient, ITranscriptionClient
         if (choose)
         {
             instructions += "\n" + CHOOSE;
+            object answer = new { type = "string" };
+            if (schema is not null)
+            {
+                instructions += "\nFor a final answer, put the requested structured object in answer.";
+                answer = new { anyOf = new object[] { schema, new { type = "string", @enum = new[] { "" } } } };
+            }
             schema = new
             {
                 type = "object",
@@ -70,7 +76,7 @@ internal sealed class CodexProvider : IChatClient, ITranscriptionClient
                 {
                     action = new { type = "string", @enum = names },
                     arguments = new { type = "string" },
-                    answer = new { type = "string" }
+                    answer
                 },
                 required = new[] { "action", "arguments", "answer" },
                 additionalProperties = false
@@ -115,7 +121,9 @@ internal sealed class CodexProvider : IChatClient, ITranscriptionClient
         }
         if (name == ANSWER)
         {
-            return new ChatMessage(ChatRole.Assistant, root.GetProperty("answer").GetString());
+            var answer = root.GetProperty("answer");
+            return new ChatMessage(ChatRole.Assistant,
+                answer.ValueKind == JsonValueKind.String ? answer.GetString() : answer.GetRawText());
         }
         var arguments = JsonSerializer.Deserialize<Dictionary<string, object?>>(
             root.GetProperty("arguments").GetString() ?? "{}") ?? throw new InvalidDataException("Invalid arguments.");

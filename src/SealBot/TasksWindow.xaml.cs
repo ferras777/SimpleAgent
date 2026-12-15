@@ -6,9 +6,38 @@ namespace SealBot;
 /// <summary>Supplies native input selection, export and confirmation dialogs for task management.</summary>
 internal partial class TasksWindow : Window
 {
+    private void BackToChat(object sender, RoutedEventArgs args) => Close();
+
+    private void OpenLibrary(object sender, RoutedEventArgs args)
+    {
+        if (Owner is MainWindow { DataContext: ConversationViewModel conversation })
+        {
+            Close();
+            conversation.ManageLibrary.Execute(null);
+        }
+    }
+
+    private void OpenConnections(object sender, RoutedEventArgs args)
+    {
+        if (Owner is MainWindow { DataContext: ConversationViewModel conversation })
+        {
+            Close();
+            if (!conversation.ConnectionsOpen)
+            {
+                conversation.ToggleConnections.Execute(null);
+            }
+        }
+    }
+
     internal TasksWindow(TasksViewModel model)
     {
         InitializeComponent();
+        model.Board.Page = "Tasks";
+        model.PickLibrary = (active, apply) =>
+        {
+            var editor = new LibraryViewModel(LibraryCatalog.Local(), active, apply);
+            new LibraryWindow(editor) { Owner = this }.ShowDialog();
+        };
         model.PickFiles = () =>
         {
             var picker = new OpenFileDialog
@@ -28,6 +57,7 @@ internal partial class TasksWindow : Window
         DataContext = model;
         Closed += (_, _) =>
         {
+            model.PickLibrary = null;
             model.PickFiles = null;
             model.PickOutput = null;
             model.Confirm = null;

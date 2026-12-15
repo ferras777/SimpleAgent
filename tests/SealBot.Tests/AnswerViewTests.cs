@@ -104,7 +104,11 @@ public sealed class AnswerViewTests
         {
             try
             {
-                check();
+                // Separate STA threads still share the WPF assembly resource package.
+                lock (_desktopResources)
+                {
+                    check();
+                }
                 completion.SetResult();
             }
             catch (Exception ex)
@@ -116,4 +120,6 @@ public sealed class AnswerViewTests
         thread.Start();
         return completion.Task;
     }
+
+    private static readonly Lock _desktopResources = new();
 }

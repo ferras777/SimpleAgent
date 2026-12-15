@@ -182,7 +182,11 @@ public sealed class McpToolSession : IMcpSession
             var hints = tool.ProtocolTool.Annotations;
             bool approve = config.RequireApproval || hints?.ReadOnlyHint != true || hints.DestructiveHint == true;
             _definitions.Add(new ExternalToolDefinition(alias, tool.Description ?? $"Run {tool.Name} on {name}.",
-                tool.ProtocolTool.InputSchema.GetRawText()) { RequiresApproval = approve });
+                tool.ProtocolTool.InputSchema.GetRawText())
+            {
+                RequiresApproval = approve, Origin = $"{name}/{tool.Name}",
+                Destructive = hints?.DestructiveHint == true || _destructive.IsMatch(tool.Name)
+            });
             _tools.Add(alias, new ConnectedTool(client, tool.Name));
         }
 
@@ -238,6 +242,8 @@ public sealed class McpToolSession : IMcpSession
     private const int MAX_FUNCTION_NAME_LENGTH = 64;
     private const int OPERATION_TIMEOUT_SECONDS = 30;
     private static readonly TimeSpan _operationTimeout = TimeSpan.FromSeconds(OPERATION_TIMEOUT_SECONDS);
+    private static readonly Regex _destructive = new("delete|erase|purge|destroy|remove|truncate|drop|wipe",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly Regex _invalidFunctionName = new("[^A-Za-z0-9_-]",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private readonly List<McpClient> _clients = [];

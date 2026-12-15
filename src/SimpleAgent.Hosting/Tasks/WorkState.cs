@@ -16,5 +16,9 @@ public enum WorkState
     /// <summary>The task was permanently stopped.</summary>
     Cancelled,
     /// <summary>Every step has a durable result.</summary>
-    Completed
+    Completed,
+    /// <summary>A rejected draft is awaiting an explicit decision.</summary>
+    NeedsReview,
+    /// <summary>The current step requires user input before another model call.</summary>
+    WaitingForInput
 }

@@ -52,6 +52,16 @@ public static class AgentHost
         RegisterMemory(builder);
         RegisterTasks(builder);
         builder.Services.AddTransient<IWorkEngine, WorkEngine>();
+        var taskConfig = builder.Configuration.GetSection(TASK_SECTION)[TASK_MCP_CONFIG];
+        builder.Services.AddOptions<WorkConnections>().Configure(options =>
+        {
+            if (!string.IsNullOrWhiteSpace(taskConfig))
+            {
+                options.Settings = new McpOptions { Servers = TaskServers(taskConfig, builder.Configuration) };
+            }
+        }).Validate(options => options.Settings is null || options.Settings.Servers is { Count: > 0 } servers
+            && servers.All(s => !string.IsNullOrWhiteSpace(s.Key) && s.Value is { IsValid: true, Tools.Length: > 0 }),
+            "Every task MCP server requires an explicit tools allowlist.").ValidateOnStart();
         builder.Services.AddOptions<SessionOptions>().Bind(section)
             .Validate(o => o.IsValid, "Use 1â€“64 ASCII letters, digits, hyphens or underscores for the session.")
             .ValidateOnStart();
@@ -174,7 +184,8 @@ public static class AgentHost
     public static void RegisterTasks(HostApplicationBuilder builder)
     {
         builder.Services.AddOptions<WorkOptions>().Bind(builder.Configuration.GetSection(TASK_SECTION))
-            .Validate(options => options.IsValid, "Use positive task limits and at most one day of active time.")
+            .Validate(options => options.IsValid, "Use positive task limits, up to 24 active hours and either " +
+                "both token prices between zero and one million USD per million tokens or neither.")
             .ValidateOnStart();
         builder.Services.AddSingleton<IWorkStore, WorkStore>();
     }
@@ -281,6 +292,14 @@ public static class AgentHost
         return builder;
     }
 
+    private static Dictionary<string, McpServerOptions?>? TaskServers(string path, IConfiguration configuration) =>
+        ReadMcpOptions(path).Servers?.ToDictionary(entry => entry.Key, entry =>
+            entry.Value is { } server ? server with
+            {
+                Env = ExpandMcpVariables(server.Env, configuration),
+                Headers = ExpandMcpVariables(server.Headers, configuration)
+            } : null);
+
     private static void RegisterMcp(HostApplicationBuilder builder, string configPath)
     {
         var mcp = ReadMcpOptions(configPath);
@@ -327,11 +346,12 @@ public static class AgentHost
                     ?? throw new ArgumentException($"Set environment variable '{name}' referenced by the MCP config.");
             }) : null);
 
+    private const string TASK_MCP_CONFIG = "McpConfig";
     private const string EMBEDDING_CLIENT = "memory-embeddings";
     private const string SECTION = "SimpleAgent";
     private const string TASK_SECTION = SECTION + ":Tasks";
     private const string OTLP_ENDPOINT = "OTEL_EXPORTER_OTLP_ENDPOINT";
-    private const string OPERATIONS = "SimpleAgent.Operations";
+    internal const string OPERATIONS = "SimpleAgent.Operations";
     private const string API_KEY_VARIABLE = "OPENAI_API_KEY";
     private static readonly JsonSerializerOptions _mcpJson = new(JsonSerializerDefaults.Web)
     {

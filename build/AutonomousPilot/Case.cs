@@ -1,0 +1,181 @@
+using System.Globalization;
+using SimpleAgent.Hosting;
+using SimpleAgent.Models.Runs;
+using SimpleAgent.Models.Tools;
+
+namespace AutonomousPilot;
+
+/// <summary>Two independent lookups with a separately authored final answer and two exact source lines.</summary>
+/// <param name="Id">Stable case name for the report.</param>
+/// <param name="Question">The decision or arithmetic requested of the agent.</param>
+/// <param name="West">First set of records.</param>
+/// <param name="East">Second set of records.</param>
+/// <param name="Expected">The reference answer, withheld from the model.</param>
+/// <param name="WestLine">The decisive line in the first file.</param>
+/// <param name="EastLine">The decisive line in the second file.</param>
+internal sealed record Case(string Id, string Question, string West, string East, string Expected,
+    string WestLine, string EastLine)
+{
+    internal string Goal => Question + "\n" + """
+        Use only west.txt and east.txt. These are independent lookups. If planning, use one step for each
+        file and a final synthesis step. For arithmetic use the calculator. In the final answer give only
+        three plain lines: "Result: <answer>", the exact decisive line from west.txt, then the exact decisive
+        line from east.txt. Keep each full row label. Omit quotes and markup.
+        """;
+
+    internal bool? CalculatorVerified(RunResult? run, WorkItem? job)
+    {
+        if (Operation is not { } operation)
+        {
+            return null;
+        }
+        var equations = run?.Executions.Where(e => e.Error is null && e.Calculation is not null)
+            .Select(e => e.Calculation!.Equation)
+            ?? job?.Evidence.SelectMany(step => step.Sources).Where(s => s.Tool == ToolNames.CALCULATOR)
+                .Select(s => s.Detail) ?? [];
+        return equations.Any(equation => Matches(equation, operation));
+    }
+
+    internal bool Matches(string equation, ArithmeticOperation operation)
+    {
+        decimal left = decimal.Parse(WestLine.Split(FIELD)[^1], CultureInfo.InvariantCulture);
+        decimal right = decimal.Parse(EastLine.Split(FIELD)[^1], CultureInfo.InvariantCulture);
+        var expected = Calculation.Evaluate(operation, left, right);
+        const NumberStyles number = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+        return equation.Split(SPACE) is [var first, var symbol, var second, EQUALS, var result]
+            && symbol == expected.Equation.Split(SPACE)[1]
+            && decimal.TryParse(first, number, CultureInfo.InvariantCulture, out var a)
+            && decimal.TryParse(second, number, CultureInfo.InvariantCulture, out var b)
+            && decimal.TryParse(result, number, CultureInfo.InvariantCulture, out var value)
+            && value == expected.Value && (a == left && b == right
+                || operation is ArithmeticOperation.Add or ArithmeticOperation.Multiply && a == right && b == left);
+    }
+
+    internal bool Correct(string answer) => Lines(answer) is [var first, ..]
+        && string.Equals(first, $"Result: {Expected}", StringComparison.OrdinalIgnoreCase);
+
+    internal bool Located(string answer, IEnumerable<(string? Origin, string Text)> readings) =>
+        Lines(answer) is [_, var west, var east] && west == WestLine && east == EastLine
+        && readings.Any(r => r.Origin == "west.txt" && r.Text.Contains(west, StringComparison.Ordinal))
+        && readings.Any(r => r.Origin == "east.txt" && r.Text.Contains(east, StringComparison.Ordinal));
+
+    private static string[] Lines(string text) => text.ReplaceLineEndings()
+        .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    internal ArithmeticOperation? Operation { get; init; }
+
+    private const char FIELD = '|';
+    private const char SPACE = ' ';
+    private const string EQUALS = "=";
+    internal static readonly Case[] Structured =
+    [
+        new("supplier", "Which supplier has a current passed audit in the west and active express coverage " +
+            "in the east? Give the supplier name.",
+            "Record | Supplier name | Audit | Period\n" +
+            "Brook | Coral | passed | prior\nDew | Opal | passed | current\n" +
+            "Fog | Coral | failed | current\nMist | Indigo | passed | current\nRain | Ruby | passed | current",
+            "Service | Coverage | Supplier name | Record\n" +
+            "express | active | Coral | Wood\nexpress | expired | Opal | Oak\n" +
+            "standard | active | Ruby | Fir\nexpress | active | Indigo | Pine\nstandard | active | Opal | Ash",
+            "Indigo", "Mist | Indigo | passed | current", "express | active | Indigo | Pine"),
+        new("packing", "Compute the packing fee for west billable cartons at the east current fee per carton. " +
+            "Give the total as a whole number.",
+            "Lot | Measure | Count\nSun | shipped cartons | 54\nStar | waived cartons | 16\n" +
+            "Sky | billable cartons | 38\nCloud | planned cartons | 70",
+            "Tariff | Measure | Credits\nBay | prior fee per carton | 15\n" +
+            "Cape | current fee per pallet | 80\nCove | current fee per carton | 17\nPier | flat fee | 24",
+            "646", "Sky | billable cartons | 38", "Cove | current fee per carton | 17")
+            { Operation = ArithmeticOperation.Multiply },
+        new("festival", "Which performer is confirmed for the west evening slot and cleared for the east " +
+            "main stage? Give the performer name. Preserve tabs in the west row.",
+            "Performer name\tSlot\tBooking\tAgent\n" +
+            "Rowan\tmorning\tconfirmed\tFlax\nRiver\tevening\tconfirmed\tLime\n" +
+            "Robin\tevening\tconfirmed\tReed\nRaven\tevening\tpending\tFern",
+            "Stage | Performer name | Clearance\nmain | Raven | cleared\nmain | Rowan | cleared\n" +
+            "side | River | cleared\nmain | Robin | cleared\nmain | River | pending",
+            "Robin", "Robin\tevening\tconfirmed\tReed", "main | Robin | cleared"),
+        new("stipend", "Divide the west unrestricted funds equally among the east eligible fellows. " +
+            "Give the whole number of credits per fellow.",
+            "Ledger | Measure | Credits\nNorth | restricted funds | 144\nSouth | total funds | 1080\n" +
+            "Hill | unrestricted funds | 936\nGrove | reserve | 60",
+            "Roster | Measure | People\nBirch | ineligible fellows | 6\nAsh | applicants | 30\n" +
+            "Oak | all fellows | 18\nMaple | eligible fellows | 12",
+            "78", "Hill | unrestricted funds | 936", "Maple | eligible fellows | 12")
+            { Operation = ArithmeticOperation.Divide }
+    ];
+
+    internal static readonly Case[] Holdout =
+    [
+        new("studio", "Which studio has west evening availability and an east certified recording booth? " +
+            "Give the studio name.",
+            "Elm | morning available | Lake\nPalm | evening available | Heath\nAsh | evening available | Vale",
+            "Root | booth expired | Vale\nVine | booth certified | Lake\nBud | booth certified | Heath",
+            "Heath", "Palm | evening available | Heath", "Bud | booth certified | Heath"),
+        new("balance", "What remains of the west research grant after deducting east paid expenses? " +
+            "Give a whole number.",
+            "Larch | proposed grant | 950\nFir | research grant | 830\nPear | reserve grant | 50",
+            "Rain | pending expenses | 90\nSnow | refunded expenses | 45\nWind | paid expenses | 265",
+            "565", "Fir | research grant | 830", "Wind | paid expenses | 265")
+            { Operation = ArithmeticOperation.Subtract },
+        new("access", "Does the volunteer have access? West training must be complete and the current " +
+            "east badge must be valid. Give yes or no.",
+            "Mint | application | accepted\nBasil | training | complete\nThyme | mentoring | pending",
+            "Red | former badge | valid\nGreen | current badge | revoked\nBlue | guest badge | valid",
+            "no", "Basil | training | complete", "Green | current badge | revoked"),
+        new("registry", "How many confirmed registrations are there across the west and east offices in total? " +
+            "Give a whole number.",
+            "Ant | unconfirmed registrations | 90\nBee | cancelled registrations | 12\n" +
+            "Fly | confirmed registrations | 76",
+            "Oak | pending registrations | 19\nYew | confirmed registrations | 58\nPine | waitlist | 31",
+            "134", "Fly | confirmed registrations | 76", "Yew | confirmed registrations | 58")
+            { Operation = ArithmeticOperation.Add }
+    ];
+
+    internal static readonly Case[] Fresh =
+    [
+        new("route", "Which carrier is approved for the west night route and insured for east cold freight? " +
+            "Give the carrier name.",
+            "Sage | day approved | Comet\nReed | night approved | Lark\nWillow | night suspended | Otter",
+            "Quartz | cold insured | Lark\nTopaz | dry insured | Comet\nOpal | cold expired | Otter",
+            "Lark", "Reed | night approved | Lark", "Quartz | cold insured | Lark"),
+        new("invoice", "What is the net invoice amount for west delivered units at the east contract unit price? " +
+            "Ignore taxes and return an integer.",
+            "Pear | returned units | 4\nApple | ordered units | 35\nPlum | delivered units | 27",
+            "Dune | contract unit price | 14\nDale | list unit price | 19\nGlade | tax | 8",
+            "378", "Plum | delivered units | 27", "Dune | contract unit price | 14")
+            { Operation = ArithmeticOperation.Multiply },
+        new("release", "May the batch ship? West inspection must pass and east customs must clear. Give yes or no.",
+            "Orchid | inspection | pass\nTulip | packing | pending\nLily | sample | fail",
+            "Brass | payment | pending\nCopper | customs | clear\nTin | internal review | hold",
+            "yes", "Orchid | inspection | pass", "Copper | customs | clear"),
+        new("allocation", "How many vouchers per active team when the west approved pool is shared equally " +
+            "between east active teams? Give an integer.",
+            "Hill | proposed pool | 450\nRidge | approved pool | 315\nCliff | reserve | 45",
+            "Lake | standby teams | 3\nStream | registered teams | 12\nRiver | active teams | 9",
+            "35", "Ridge | approved pool | 315", "River | active teams | 9")
+            { Operation = ArithmeticOperation.Divide }
+    ];
+
+    internal static readonly Case[] All =
+    [
+        new("venue", "Which venue is confirmed in both districts? Give its name.",
+            "Aspen | proposed | Jetty\nBeech | confirmed | Quarry\nCedar | retired | Grove",
+            "Lilac | confirmed | Quarry\nMaple | waitlist | Jetty\nPalm | retired | Grove",
+            "Quarry", "Beech | confirmed | Quarry", "Lilac | confirmed | Quarry"),
+        new("stock", "How many sealed boxes are available across both sites in total? Give an integer.",
+            "Elm | opened | 35\nPine | sealed | 47\nYew | damaged | 12",
+            "Birch | damaged | 17\nFir | opened | 31\nOak | sealed | 68",
+            "115", "Pine | sealed | 47", "Oak | sealed | 68")
+            { Operation = ArithmeticOperation.Add },
+        new("transfer", "Does the current west departure dock match the current east arrival dock? Give yes or no.",
+            "Aster | current departure | North\nRose | former departure | South\nIris | current arrival | West",
+            "Dahlia | current departure | North\nPoppy | current arrival | South\nViolet | former arrival | North",
+            "no", "Aster | current departure | North", "Poppy | current arrival | South"),
+        new("margin", "How many seats remain from the west approved capacity after east confirmed bookings? " +
+            "Give an integer.",
+            "Slate | proposed capacity | 216\nChalk | old capacity | 185\nLime | approved capacity | 203",
+            "Amber | confirmed bookings | 127\nJade | cancelled bookings | 19\nPearl | inquiries | 38",
+            "76", "Lime | approved capacity | 203", "Amber | confirmed bookings | 127")
+            { Operation = ArithmeticOperation.Subtract }
+    ];
+}

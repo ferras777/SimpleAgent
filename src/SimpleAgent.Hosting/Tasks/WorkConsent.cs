@@ -1,0 +1,59 @@
+using SimpleAgent.Abstractions;
+using SimpleAgent.Models.Tools;
+using SimpleAgent.Models.Turns;
+
+namespace SimpleAgent.Hosting;
+
+/// <summary>Uses the framework approval channel to wait for a single decision from either user interface.</summary>
+internal sealed class WorkConsent : IUserClarification, IToolApproval
+{
+    internal WorkConsent(WorkExecution work, IWorkStore store, IReadOnlyList<ExternalToolDefinition> tools)
+    {
+        _work = work;
+        _store = store;
+        _tools = tools;
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> ApproveAsync(FunctionCall call, CancellationToken token)
+    {
+        var definition = _tools.SingleOrDefault(tool => tool.Name == call.Name);
+        if (definition is null || definition.Destructive || call.Arguments.Length > MAX_ARGUMENTS)
+        {
+            return false;
+        }
+        var pending = new WorkApproval(Guid.NewGuid(), definition.Origin ?? definition.Name, call.Arguments);
+        _work.Save(_work.Item with { Approval = pending });
+        try
+        {
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                var current = _store.Get(_work.Item.Name);
+                if (current.Approval?.Id != pending.Id || current.State != WorkState.Running)
+                {
+                    return false;
+                }
+                if (current.Approval.Granted is { } decision)
+                {
+                    return decision;
+                }
+                await Task.Delay(_interval, token);
+            }
+        }
+        finally
+        {
+            _work.Save(_work.Item with { Approval = null });
+        }
+    }
+
+    /// <inheritdoc/>
+    public Task<ToolExecution> AskAsync(FunctionCall call, CancellationToken token) =>
+        Task.FromResult(ToolExecution.Failed(call, "Use the questions array to request a user decision."));
+
+    private const int MAX_ARGUMENTS = 8192;
+    private static readonly TimeSpan _interval = TimeSpan.FromMilliseconds(350);
+    private readonly WorkExecution _work;
+    private readonly IWorkStore _store;
+    private readonly IReadOnlyList<ExternalToolDefinition> _tools;
+}

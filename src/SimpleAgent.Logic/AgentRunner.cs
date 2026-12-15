@@ -116,6 +116,18 @@ public sealed class AgentRunner : IAgentRunner
             ? await ResearchWorkflow.ExecuteAsync(task, run, _maxTurns,
                 cancellation => RunHarnessAsync(run, clarification, cancellation), token)
             : await RunHarnessAsync(run, clarification, token);
+        if (mode == ResearchMode.Single && !RequestedLines.Supported(task, draft))
+        {
+            if (draft.Turns < workerTurns && run.CanReview)
+            {
+                run.RepairEvidence();
+                draft = await RunHarnessAsync(run, clarification, token);
+            }
+            if (!RequestedLines.Supported(task, draft))
+            {
+                throw new InvalidDataException("Requested lines could not be verified against the named files.");
+            }
+        }
         var completed = review
             ? await ReviewWorkflow.ExecuteAsync(task, run, _reviewer!, draft,
                 cancellation => RunHarnessAsync(run, clarification, cancellation), token)

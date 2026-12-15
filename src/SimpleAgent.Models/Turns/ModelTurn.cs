@@ -81,6 +81,12 @@ public sealed class ModelTurn
         return new ModelTurn(id, [], answer, [], tokens) { Review = decision };
     }
 
+    /// <summary>Gets the provider-reported input token count when available.</summary>
+    public long? InputTokens { get; init; }
+
+    /// <summary>Gets the provider-reported output token count when available.</summary>
+    public long? OutputTokens { get; init; }
+
     /// <summary>Gets the structured decision for a review turn.</summary>
     public ReviewDecision? Review { get; private init; }
 

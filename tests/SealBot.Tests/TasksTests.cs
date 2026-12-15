@@ -18,6 +18,11 @@ public sealed class TasksTests : IDisposable
         Assert.True(panel.Creating);
         panel.Selected = Assert.Single(panel.Items);
         Assert.Equal(0.5, panel.Progress);
+        panel.ShowMetrics = true;
+        Assert.False(panel.ShowResults);
+        Assert.Contains("Cost unknown", panel.Usage);
+        Assert.Contains("Limits", panel.Budget);
+        panel.ShowMetrics = false;
         Assert.Contains("Receipt", panel.Details);
         await panel.Edit.ExecuteAsync();
         Assert.Equal("Summarize", panel.Pending);
@@ -80,6 +85,92 @@ public sealed class TasksTests : IDisposable
         await run;
         Assert.True(desk.Model.Idle);
         Assert.True(worker.Cancelled);
+    }
+
+    [Fact]
+    public async Task AnsweringAQuestionLeavesTaskPausedAsync()
+    {
+        IWorkStore store = new WorkStore(Options.Create(new WorkOptions { Root = _root.FullName }));
+        store.Create(Example() with
+        {
+            State = WorkState.WaitingForInput,
+            PendingDraft = new WorkDraft("Draft", new WorkEvidence { Questions = ["Which year?"] }, "Input")
+        });
+        var panel = new TasksViewModel(store, (_, _) => throw new InvalidOperationException());
+        panel.Selected = Assert.Single(panel.Items);
+        Assert.False(panel.Resume.CanExecute(null));
+        Assert.False(panel.Answer.CanExecute(null));
+        Assert.Equal("Which year?", panel.Question);
+        panel.Reply = "2024";
+        await panel.Answer.ExecuteAsync();
+        Assert.True(panel.Resume.CanExecute(null));
+        Assert.False(panel.Waiting);
+        Assert.Equal("2024", Assert.Single(store.Get("sample").Replies).Answer);
+    }
+
+    [Fact]
+    public async Task NavigatesFromReportToMatchedSourceAndResetsBetweenTasksAsync()
+    {
+        IWorkStore store = new WorkStore(Options.Create(new WorkOptions { Root = _root.FullName }));
+        store.Create(Example() with
+        {
+            State = WorkState.Completed, Results = ["First", "Total 6"],
+            Evidence =
+            [
+                new WorkEvidence
+                {
+                    Step = 1, Sources = [new WorkSource("S1.1", "calculator", "calculator", "6", "2 * 3 = 6")],
+                    Assumptions = ["January only"]
+                },
+                new WorkEvidence { Step = 2, Claims = [new WorkClaim("Total 6", "6", "S1.1")] }
+            ]
+        });
+        var panel = new TasksViewModel(store, (_, _) => throw new InvalidOperationException());
+        panel.Selected = Assert.Single(panel.Items);
+        Assert.True(panel.ShowOverview);
+        panel.Section = "Findings";
+        Assert.Contains("January only", panel.Notes);
+        panel.Section = "Report";
+        Assert.Equal("Total 6", panel.Report);
+        Assert.Single(panel.Claims);
+        await panel.InspectSource.ExecuteAsync("missing");
+        Assert.True(panel.ShowReport);
+        await panel.InspectSource.ExecuteAsync("S1.1");
+        Assert.True(panel.ShowEvidence);
+        Assert.Equal("6", Assert.Single(panel.Observations).Excerpt);
+        Assert.True(panel.Focused);
+        await panel.ClearFocus.ExecuteAsync();
+        Assert.False(panel.Focused);
+        await panel.New.ExecuteAsync();
+        Assert.True(panel.ShowOverview);
+        Assert.Empty(panel.Observations);
+    }
+
+    [Fact]
+    public async Task DashboardSchedulesOnlyReviewedPlansAndRemovesFutureRunsAsync()
+    {
+        IWorkStore store = new WorkStore(Options.Create(new WorkOptions { Root = _root.FullName }));
+        store.Create(Example() with { Results = [], Requests = 1, Tokens = 23 });
+        var panel = new TasksViewModel(store, (_, _) => throw new InvalidOperationException());
+        panel.Selected = Assert.Single(panel.Items);
+        var board = panel.Board;
+        board.Page = "Automations";
+        board.Due = "2027-01-04 08:15";
+        board.Frequency = "weekly";
+        await board.Schedule.ExecuteAsync();
+        Assert.Empty(store.Schedules());
+        panel.Confirm = _ => true;
+        await board.Schedule.ExecuteAsync();
+        Assert.Equal("weekly", Assert.Single(board.Schedules).Frequency);
+        await board.Remove.ExecuteAsync("sample");
+        Assert.Empty(store.Schedules());
+        board.Page = "Usage";
+        Assert.Contains("23 tokens", board.Totals);
+        Assert.Contains("1 request ", board.Totals);
+        Assert.Contains("Cost unknown", board.Totals);
+        Assert.Single(board.Runs);
+        await board.Open.ExecuteAsync(panel.Selected);
+        Assert.True(board.Tasks);
     }
 
     private static WorkItem Example() => new()

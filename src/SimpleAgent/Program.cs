@@ -58,7 +58,7 @@ internal static class Program
                 if (command.Work is { } work)
                 {
                     var state = await work.ExecuteAsync(host.Services, lifetime.ApplicationStopping);
-                    if (work.Live && state == WorkState.Paused)
+                    if (work.Live && state is WorkState.Paused or WorkState.NeedsReview or WorkState.WaitingForInput)
                     {
                         return PAUSED;
                     }
@@ -170,6 +170,17 @@ internal static class Program
           task start NAME [--web] [--file path] [--plan-only] "goal"   Run a saved research plan
           task list | task show NAME              Inspect saved tasks without a model
           task pause|resume|retry|cancel NAME     Control a saved task
+          task start NAME [--skill DIR] [--knowledge FILE] [--profile NAME] GOAL
+          task start NAME --validate GOAL        Require evidence and allow bounded repair
+          task start NAME --parallel GOAL        Run independent reads together
+          task start NAME --mcp GOAL             Connect task-specific MCP tools
+          task approve|deny NAME ID              Decide a pending tool invocation from another terminal
+          task schedule NAME UTC once|daily|weekly PRIORITY   Queue a reviewed plan (UTC yyyy-MM-ddTHH:mmZ)
+          task schedules | task unschedule NAME   Inspect or remove future triggers
+          task worker                            Run the independent schedule worker until Ctrl+C
+          task answer NAME TEXT                  Save a clarification offline and pause
+          task evidence NAME                     Inspect step sources and claims as JSON
+          task stats NAME                        Print content-free JSON usage and timing data
           task replan NAME                       Regenerate the pending plan for review
           task edit NAME "step" ["step" ...]      Replace only the pending steps
           task export NAME report.md              Save a completed answer to a new file

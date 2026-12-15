@@ -78,5 +78,11 @@ In the dashboard, select **SimpleAgent**. Inspect `research.run`, `plan.run`, `m
 `tool.invoke` spans. The `SimpleAgent.Operations` meter records `agent.duration` in seconds,
 reported `agent.tokens`, `agent.tools` outcomes and `agent.recoveries`. A tool can return a domain
 error even when its invocation completes. Check the tool outcome counter for those failures.
+[Autonomous tasks](autonomous-tasks.md#usage-and-costs) also emit `task.phase` spans for planning,
+replanning and execution. `task.duration` measures each phase in seconds. `task.requests`,
+`task.tokens`, `task.tool.errors` and `task.estimated.usd` count started requests, reported tokens,
+observed tool failures and known token estimates. Task totals include worker usage already present
+in agent metrics. Do not add these two sets of counters together.
+
 These instruments omit prompts, file data, arguments and results. Keep sensitive data collection
 disabled. Use HTTPS for a remote collector. The separate CLI recording option can include content.
