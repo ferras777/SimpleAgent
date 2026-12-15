@@ -1,0 +1,218 @@
+using System.ComponentModel;
+using System.IO;
+using SimpleAgent.Hosting;
+
+namespace SealBot;
+
+/// <summary>Edits explicit local notes without handing management capabilities to a model.</summary>
+internal sealed class MemoryViewModel : INotifyPropertyChanged
+{
+    internal MemoryViewModel(IMemoryWorkspace store, Func<bool> reset)
+    {
+        _store = store;
+        _reset = reset;
+        _profile = store.ActiveProfile ?? string.Empty;
+        Activate = new ChatCommand(_ => Switch(_profile.Trim()), () =>
+            !string.IsNullOrWhiteSpace(_profile) && _profile.Trim() != _store.ActiveProfile);
+        Disable = new ChatCommand(_ => Switch(null), () => Enabled);
+        NewNote = new ChatCommand(_ => ClearEditor(), () => Enabled);
+        Save = new ChatCommand(_ => Try(SaveNote), () => Enabled && !string.IsNullOrWhiteSpace(_editor)
+            && _editor.Length <= MemoryOptions.MAX_TEXT_LENGTH && _editor != Selected?.Text);
+        Delete = new ChatCommand(_ => Try(DeleteNote), () => Selected is not null);
+        Reload();
+    }
+
+    private void Switch(string? profile)
+    {
+        if (profile is not null && !MemoryOptions.IsProfileName(profile))
+        {
+            Show("Use 1–64 letters A–Z, digits, hyphens or underscores.");
+            return;
+        }
+        if (Confirm?.Invoke("Start a new chat? This clears the draft, attachments and any named session pointer. "
+            + "Saved notes stay on disk.")
+            != true)
+        {
+            return;
+        }
+        if (!_reset())
+        {
+            Show("Could not clear the previous chat. The profile stayed the same.");
+            return;
+        }
+        _store.SelectProfile(profile);
+        _profile = profile ?? string.Empty;
+        _query = string.Empty;
+        _all = [];
+        Items = [];
+        ClearEditor();
+        Show(string.Empty);
+        Try(Reload);
+    }
+
+    private void Reload()
+    {
+        _all = Enabled ? _store.Notes() : [];
+        Filter();
+    }
+
+    private void Filter()
+    {
+        Items = string.IsNullOrWhiteSpace(_query) ? _all : _all
+            .Where(item => item.Text.Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (_selected is not null && !Items.Contains(_selected))
+        {
+            ClearEditor();
+        }
+        Refresh();
+    }
+
+    private void SaveNote()
+    {
+        if (_selected is { } note)
+        {
+            if (!_store.Edit(note.Id, _editor))
+            {
+                Reload();
+                Show("This note no longer exists.");
+                return;
+            }
+        }
+        else
+        {
+            _store.Add(IsEpisode ? "episode" : "fact", _editor);
+        }
+        _query = string.Empty;
+        ClearEditor();
+        Reload();
+        Show("Note saved.");
+    }
+
+    private void DeleteNote()
+    {
+        if (_selected is not { } note || Confirm?.Invoke("Delete this note from the active profile?") != true)
+        {
+            return;
+        }
+        bool removed = _store.Forget(note.Id);
+        ClearEditor();
+        Reload();
+        Show(removed ? "Note deleted." : "This note no longer exists.");
+    }
+
+    private void Try(Action operation)
+    {
+        try
+        {
+            operation();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+            or ArgumentException)
+        {
+            Show(ex is InvalidOperationException or ArgumentException ? ex.Message : "Cannot access local notes.");
+        }
+    }
+
+    private void ClearEditor()
+    {
+        _selected = null;
+        _editor = string.Empty;
+        IsEpisode = false;
+        Show(string.Empty);
+    }
+
+    private void Show(string message)
+    {
+        Message = message;
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+        Activate.Refresh();
+        Disable.Refresh();
+        Save.Refresh();
+        Delete.Refresh();
+        NewNote.Refresh();
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    internal Func<string, bool>? Confirm { get; set; }
+    public ChatCommand Activate { get; }
+    public ChatCommand Disable { get; }
+    public ChatCommand Save { get; }
+    public ChatCommand Delete { get; }
+    public ChatCommand NewNote { get; }
+    public string Message { get; private set; } = string.Empty;
+    public bool Enabled => _store.ActiveProfile is not null;
+    public bool IsNew => Selected is null;
+    public bool IsEpisode { get; set; }
+    public int MaxLength => MemoryOptions.MAX_TEXT_LENGTH;
+    public string Counter => $"{_editor.Length} / {MaxLength}";
+    public string Status => Enabled ? $"Active · {_store.ActiveProfile}" : "Off";
+    public string RecallHint => _store.SemanticEnabled
+        ? "Local embeddings use your notes and questions. Storage is unencrypted. "
+            + "Matching notes go to the chat model."
+        : "Notes stay in an unencrypted local database. Up to four matching notes go to the chat model.";
+    public string EmptyHint => !Enabled ? "Choose a profile to access its notes."
+        : _all.Count == 0 ? "Add the first note below." : "No matching notes.";
+    public bool Empty => Items.Count == 0;
+    public string SaveLabel => IsNew ? "Add note" : "Save changes";
+    public IReadOnlyList<MemoryNote> Items { get; private set; } = [];
+
+    public MemoryNote? Selected
+    {
+        get => _selected;
+        set
+        {
+            if (value == _selected)
+            {
+                return;
+            }
+            _selected = value;
+            _editor = value?.Text ?? string.Empty;
+            IsEpisode = value?.Kind == "episode";
+            Show(string.Empty);
+        }
+    }
+
+    public string Profile
+    {
+        get => _profile;
+        set
+        {
+            _profile = value;
+            Activate.Refresh();
+        }
+    }
+
+    public string Query
+    {
+        get => _query;
+        set
+        {
+            _query = value;
+            Filter();
+        }
+    }
+
+    public string Editor
+    {
+        get => _editor;
+        set
+        {
+            _editor = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Counter)));
+            Save.Refresh();
+        }
+    }
+
+    private readonly IMemoryWorkspace _store;
+    private readonly Func<bool> _reset;
+    private IReadOnlyList<MemoryNote> _all = [];
+    private MemoryNote? _selected;
+    private string _profile;
+    private string _query = string.Empty;
+    private string _editor = string.Empty;
+}

@@ -145,9 +145,34 @@ public static class AgentHost
     public static void RegisterMemory(HostApplicationBuilder builder)
     {
         builder.Services.AddOptions<MemoryOptions>().Bind(builder.Configuration.GetSection(SECTION))
-            .Validate(options => options.IsValid, "Use 1â€“64 ASCII letters, digits, hyphens or underscores for memory.")
+            .Validate(options => options.IsValid, "Use a valid memory profile. For semantic recall, supply a " +
+                "loopback MemoryEmbeddingEndpoint ending in /, a MemoryEmbeddingModel and a MemoryMinSimilarity " +
+                "greater than zero and at most one.")
             .ValidateOnStart();
-        builder.Services.AddSingleton<IMemoryStore, MemoryStore>();
+        builder.Services.AddHttpClient(EMBEDDING_CLIENT)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseProxy = false
+            });
+        builder.Services.AddKeyedSingleton(EMBEDDING_CLIENT, (sp, _) =>
+        {
+            var options = sp.GetRequiredService<IOptions<MemoryOptions>>().Value;
+            var http = sp.GetRequiredService<IHttpClientFactory>().CreateClient(EMBEDDING_CLIENT);
+            return LocalEmbeddings.Create(http, options.MemoryEmbeddingEndpoint!, options.MemoryEmbeddingModel!);
+        });
+        builder.Services.AddSingleton<IMemoryWorkspace>(sp =>
+        {
+            var options = sp.GetRequiredService<IOptions<MemoryOptions>>();
+            if (options.Value.MemoryEmbeddingEndpoint is null)
+            {
+                return new MemoryStore(options);
+            }
+            var generator = sp.GetRequiredKeyedService<Microsoft.Extensions.AI.IEmbeddingGenerator<string,
+                Microsoft.Extensions.AI.Embedding<float>>>(EMBEDDING_CLIENT);
+            return new MemoryStore(options, new SemanticIndex(options, generator));
+        });
+        builder.Services.AddSingleton<IMemoryStore>(sp => sp.GetRequiredService<IMemoryWorkspace>());
     }
 
     /// <summary>Registers a stateless reviewer on the host's shared chat connection.</summary>
@@ -256,6 +281,7 @@ public static class AgentHost
                     ?? throw new ArgumentException($"Set environment variable '{name}' referenced by the MCP config.");
             }) : null);
 
+    private const string EMBEDDING_CLIENT = "memory-embeddings";
     private const string SECTION = "SimpleAgent";
     private const string OTLP_ENDPOINT = "OTEL_EXPORTER_OTLP_ENDPOINT";
     private const string OPERATIONS = "SimpleAgent.Operations";

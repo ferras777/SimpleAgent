@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.17.0** adds a [memory editor](docs/memory.md) to SealBot, CLI note editing and optional
+semantic recall with a local embedding model. Existing SQLite profiles carry over.
+
 **v2.16.1** clarifies when the reviewer approved or corrected a draft in SealBot and the CLI.
 
 **v2.16.0** adds [one bounded recheck](docs/team-review.md#evidence-repair), carries the displayed

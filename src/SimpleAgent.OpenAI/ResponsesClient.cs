@@ -109,7 +109,12 @@ public sealed class ResponsesClient : IModelClient
     {
         token.ThrowIfCancellationRequested();
         System.Diagnostics.Activity.Current?.SetTag("agent.prompt.revision", PromptRevision);
-        var notes = continuation is null ? _memory?.Recall(task.Question) : null;
+        var notes = continuation is null && _memory is not null
+            ? await _memory.RecallAsync(task.Question, token) : null;
+        if (notes is { Count: > 0 })
+        {
+            _trace.Detail("Memory", $"Included {notes.Count} matching local notes.");
+        }
         var (messages, options) = await ResponsesRequestBuilder.BuildAsync(task, continuation, _options,
             _trace, _timeProvider, token, notes);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);

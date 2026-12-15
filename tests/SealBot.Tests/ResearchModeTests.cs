@@ -23,6 +23,7 @@ public sealed class ResearchModeTests
         await chat.Asked.Task.WaitAsync(TimeSpan.FromSeconds(5));
         model.SingleMode = true;
         Assert.True(model.TeamMode);
+        Assert.False(model.ManageMemory.CanExecute(null));
         await model.Stop.ExecuteAsync();
         await send;
         model.SingleMode = true;

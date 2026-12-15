@@ -16,6 +16,7 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
         Send = new ChatCommand(_ => SubmitAsync(), () => !ReadOnly && !string.IsNullOrWhiteSpace(Draft));
         Stop = new ChatCommand(_ => Cancel(), () => Busy && !_state.Stopping && !_closing);
         NewChat = new ChatCommand(_ => Reset(), () => Idle);
+        ManageMemory = new ChatCommand(_ => OpenMemory(), () => Idle);
         Attach = new ChatCommand(_ => PickFiles(), () => Idle);
         RemoveFile = new ChatCommand(Remove, () => Idle);
         UseExample = new ChatCommand(UsePrompt, () => ShowExamples);
@@ -30,6 +31,14 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
         _state.PropertyChanged += (_, _) => Refresh();
         Transcript.PropertyChanged += (_, _) => UpdateLayout();
         LoadServers();
+        try
+        {
+            _memoryProfile = _session.Memory.ActiveProfile;
+        }
+        catch (Exception ex) when (IsMemoryError(ex))
+        {
+            ReportMemoryError();
+        }
     }
 
     /// <inheritdoc/>
@@ -88,7 +97,29 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
         }
     }
 
-    private void Reset()
+    private void OpenMemory()
+    {
+        try
+        {
+            ConnectionsOpen = false;
+            MemoryRequested?.Invoke(new MemoryViewModel(_session.Memory, Reset));
+            _memoryProfile = _session.Memory.ActiveProfile;
+            Notify(nameof(MemoryHint));
+            Notify(nameof(MemoryEnabled));
+        }
+        catch (Exception ex) when (IsMemoryError(ex))
+        {
+            ReportMemoryError();
+        }
+    }
+
+    private static bool IsMemoryError(Exception error) => error is IOException or UnauthorizedAccessException
+        or Microsoft.Extensions.Options.OptionsValidationException or InvalidOperationException;
+
+    private void ReportMemoryError() =>
+        Transcript.Message("SealBot", "Cannot open local memory. Check settings and file access.", MessageKind.Error);
+
+    private bool Reset()
     {
         try
         {
@@ -99,7 +130,7 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
         {
             Transcript.Message("SealBot", "Could not clear the saved conversation. Check session settings and access.",
                 MessageKind.Error);
-            return;
+            return false;
         }
         Transcript.Clear();
         _state.ClearFiles();
@@ -108,6 +139,7 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
         Draft = string.Empty;
         DraftReset?.Invoke();
         FocusRequested?.Invoke(false);
+        return true;
     }
 
     private void PickFiles()
@@ -215,6 +247,14 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
             if (_state.Connecting)
             {
                 LoadServers();
+        try
+        {
+            _memoryProfile = _session.Memory.ActiveProfile;
+        }
+        catch (Exception ex) when (IsMemoryError(ex))
+        {
+            ReportMemoryError();
+        }
             }
             _running = null;
             _state.Complete();
@@ -241,7 +281,7 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
     private void Refresh()
     {
         Notify(null);
-        foreach (var command in new[] { Send, Stop, NewChat, Attach, RemoveFile, UseExample, Connect,
+        foreach (var command in new[] { Send, Stop, NewChat, ManageMemory, Attach, RemoveFile, UseExample, Connect,
                      ToggleConnections, SwitchTheme })
         {
             command.Refresh();
@@ -262,6 +302,10 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
     public event PropertyChangedEventHandler? PropertyChanged;
     internal event Action<bool>? FocusRequested;
     internal event Action? DraftReset;
+    internal event Action<MemoryViewModel>? MemoryRequested;
+    public ChatCommand ManageMemory { get; }
+    public bool MemoryEnabled => _memoryProfile is not null;
+    public string MemoryHint => MemoryEnabled ? $"Memory · {_memoryProfile}" : "Manage memory";
     public TranscriptViewModel Transcript { get; } = new();
     public ChatCommand Send { get; }
     public ChatCommand Stop { get; }
@@ -340,6 +384,7 @@ internal sealed class ConversationViewModel : INotifyPropertyChanged, IChatFeedb
     }
 
     private readonly ConversationState _state = new();
+    private string? _memoryProfile;
     private readonly IChatSession _session;
     private readonly IDesktopActions _desktop;
     private readonly SynchronizationContext _context;

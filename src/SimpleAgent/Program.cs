@@ -57,7 +57,7 @@ internal static class Program
             {
                 if (command.Memory is { } memory)
                 {
-                    foreach (string line in memory.Run(host.Services.GetRequiredService<IMemoryStore>()))
+                    foreach (string line in memory.Run(host.Services.GetRequiredService<IMemoryWorkspace>()))
                     {
                         Console.WriteLine(RunTrace.Clean(line));
                     }
@@ -143,6 +143,7 @@ internal static class Program
                     [--evaluation-store folder]    Also store Microsoft evaluation results for this report
           memory PROFILE add fact|episode "text"  Save an explicit local note without a model
           memory PROFILE list|search "query"      Inspect local notes
+          memory PROFILE edit ID "text"           Replace the text of one saved note
           memory PROFILE forget ID                Delete one local note
           demo [--plain] [--record run.jsonl]       Replay a research task offline
           plan [--session NAME | --skill DIR] "goal"  Draft a plan with history or a local skill
