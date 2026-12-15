@@ -348,6 +348,47 @@ public sealed class WorkTests : IDisposable
         await host.StopAsync();
     }
 
+    [Theory]
+    [InlineData("Remaining: {F2.1} from {F1.1}", "accept")]
+    [InlineData("From {F1.1} we have {F2.1} remaining.", "accept")]
+    [InlineData("Remaining: {F2.1}", "Missing evidence from west.txt")]
+    [InlineData("Just {F1.1}", "Missing calculated result")]
+    [InlineData("Remaining: 76 from {F1.1}", null)]
+    [InlineData("Remaining: {F3.1} from {F1.1}", null)]
+    [InlineData("Remaining: {F2.1} from {bad}", null)]
+    public void RendersOnlyCommittedFactsAndRequiresTheCalculationAndInput(string template, string? expected)
+    {
+        const string row = "Lime | approved capacity | 203";
+        var item = new WorkItem
+        {
+            Name = "verify", Goal = "Use west.txt", Model = "m", Provider = "local", Limits = new WorkOptions(),
+            Files = [new("west.txt", "w")], Validate = true, Steps = ["Read", "Compute", "Report"],
+            Results = [row, "76"], Evidence =
+            [
+                new WorkEvidence
+                {
+                    Step = 1, Sources = [new("S1.1", "read_file", "west.txt", row, "", true)],
+                    Facts = [new("F1.1", "S1.1", row)]
+                },
+                new WorkEvidence
+                {
+                    Step = 2, Sources = [new("S2.1", "calculator", "formula", "76", "203 - 127 = 76")],
+                    Facts = [new("F2.1", "S2.1", "76")]
+                }
+            ]
+        };
+        var evidence = new WorkEvidence { Step = 3 };
+        var draft = WorkTemplate.Render(item, JsonSerializer.Serialize(new { template, fulfilled = true }), evidence);
+        Assert.Equal(expected, draft is null ? null : WorkValidation.Check(item, draft));
+        Assert.Null(WorkTemplate.Render(item, JsonSerializer.Serialize(new { template, fulfilled = false }), evidence));
+        if (expected == "accept")
+        {
+            Assert.Contains(row, draft!.Answer);
+            Assert.Contains("76", draft.Answer);
+            Assert.DoesNotContain("{F", draft.Answer);
+        }
+    }
+
     [Fact]
     public async Task RecordsTheSelectedFileForEachReadAsync()
     {

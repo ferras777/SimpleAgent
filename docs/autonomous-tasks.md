@@ -308,6 +308,21 @@ Each calculation consumes one task tool slot and no model request. The final syn
 still needs its own request. Missing facts, ambiguous formats, overflow, zero divisors
 and exhausted tool budgets stop for review. Edit the remaining plan to recover.
 
+## Answers from saved facts
+
+A checked final step can return a template with references to saved facts.
+
+```json
+{"template":"Total: {F3.1}\n{F1.1}\n{F2.1}","fulfilled":true}
+```
+
+The host inserts the exact passages and builds citations in one pass. The model can choose
+the wording around each insertion without copying rows into a separate claim list.
+Unknown references, malformed placeholders and digits in the surrounding text invalidate
+the template. The host still checks every required file and the result of a calculation
+immediately before synthesis. A template cannot establish the truth of surrounding prose.
+Tasks needing other formats or user decisions can use the regular claims envelope.
+
 ## Failure diagnostics
 
 After an exception, `task stats NAME` exposes `failure` with phase, step, last request when
