@@ -22,6 +22,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
     internal string? Checkpoint { get; init; }
     internal bool Resume { get; init; }
     internal int? PauseAfter { get; init; }
+    internal bool Workflow { get; init; }
     internal bool Plan { get; init; }
     internal string? SessionName { get; init; }
 
@@ -54,7 +55,10 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
         if (args is ["eval", "gaia", .. var arguments])
         {
             var evaluation = GaiaOptions.Parse(arguments);
-            return new Command(string.Empty, false, null, evaluation.Web, evaluation.Plain) { Evaluation = evaluation };
+            return new Command(string.Empty, false, null, evaluation.Web, evaluation.Plain)
+            {
+                Evaluation = evaluation, Workflow = evaluation.Workflow
+            };
         }
 
         if (args is ["plan", .. var goal])
@@ -82,6 +86,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
         bool demo = args[0] == "demo";
         bool web = true;
         bool plain = false;
+        bool workflow = false;
         bool clarify = false;
         string? checkpoint = null;
         bool resume = false;
@@ -102,6 +107,9 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
                     break;
                 case "--no-web" when !demo:
                     web = false;
+                    break;
+                case "--workflow" when !demo:
+                    workflow = true;
                     break;
                 case "--clarify" when !demo:
                     clarify = true;
@@ -162,6 +170,10 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
             throw new ArgumentException("Supply a question after 'ask'.");
         }
 
+        if (workflow && report is not null)
+        {
+            throw new ArgumentException("Verify evidence with --workflow before a separate report export.");
+        }
         if (checkpoint is not null && (file is not null || session is not null || memory is not null))
         {
             throw new ArgumentException("Checkpointed research cannot use --file, --session or --memory.");
@@ -172,7 +184,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
         }
         return new(question, demo, file, web, plain)
         {
-            Resume = resume, Checkpoint = checkpoint, PauseAfter = pauseAfter,
+            Workflow = workflow, Resume = resume, Checkpoint = checkpoint, PauseAfter = pauseAfter,
             Report = report is null ? null : new OutputFile(report, ".md", resume), Recording = recording,
             McpConfigPath = mcpConfigPath, Clarify = clarify,
             MemoryProfile = memory, SessionName = session

@@ -75,7 +75,7 @@ internal sealed class RunChatClient : IChatClient
         {
             // The harness resumes the same session with no new user input. The provider adapter
             // maps the typed retry to a versioned developer instruction.
-            if (_run.History.Last is { Outputs.IsEmpty: true } retry)
+            if (_run.History.Last is { Outputs.IsEmpty: true, IsEvidenceRetry: false } retry)
             {
                 if (options?.ConversationId != retry.Origin.Id.Value || messages.Any())
                 {

@@ -29,6 +29,13 @@ internal sealed class RunContext : IAsyncDisposable
 
     internal string Question => _task.Question;
 
+    internal void RepairEvidence()
+    {
+        _repairing = true;
+        History.RequestEvidence();
+        AgentTelemetry.RecordRecovery();
+    }
+
     internal RunHistory History { get; } = new();
 
     internal bool RequiresApproval(string name) =>
@@ -59,6 +66,11 @@ internal sealed class RunContext : IAsyncDisposable
         var available = _task.WithUserClarification(_dispatcher.CanClarify && Remaining > 1);
         var turn = _allowance.PrepareTurn(available).WithTurnBudget(Remaining, History.Count, History.PendingChecks);
         turn = turn.RestrictTools(name => _policies.Permission(available, name) != ToolPermission.Deny, _remainingCalls);
+        if (_repairing)
+        {
+            turn = turn.RestrictTools(name => !available.ExternalTools.ContainsKey(name)
+                && name is not (ToolNames.WRITE_REPORT or ToolNames.ASK_USER), _remainingCalls);
+        }
         if (_maxExternalTools is { } limit && !turn.IsFinalTurn && turn.ExternalTools.Count > limit)
         {
             turn = ExternalToolSelection.Select(turn, limit, History.Last);
@@ -158,6 +170,7 @@ internal sealed class RunContext : IAsyncDisposable
     private readonly IInteractiveWebSession? _webSession;
     private readonly AgentPolicies _policies;
     private readonly IRunJournal? _journal;
+    private bool _repairing;
     private int? _remainingCalls;
     private readonly int _maxTurns;
     private readonly int? _maxExternalTools;

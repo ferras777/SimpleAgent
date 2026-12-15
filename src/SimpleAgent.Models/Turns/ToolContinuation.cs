@@ -43,6 +43,21 @@ public sealed class ToolContinuation
         return new ToolContinuation(turn);
     }
 
+    /// <summary>Requests evidence after a completed research draft failed the workflow check.</summary>
+    /// <param name="turn">The unsupported answer that the workflow rejected.</param>
+    public static ToolContinuation RetryEvidence(ModelTurn turn)
+    {
+        ArgumentNullException.ThrowIfNull(turn);
+        if (!turn.Calls.IsEmpty || string.IsNullOrWhiteSpace(turn.Answer))
+        {
+            throw new ArgumentException("Expected a complete draft.", nameof(turn));
+        }
+        return new ToolContinuation(turn) { IsEvidenceRetry = true };
+    }
+
+    /// <summary>Gets whether the workflow requested a read-only evidence repair.</summary>
+    public bool IsEvidenceRetry { get; private init; }
+
     /// <summary>Resumes a premature answer so the model can repair outstanding evidence checks.</summary>
     /// <param name="turn">The answer rejected by the run's checkpoint policy.</param>
     public static ToolContinuation RetryCheckpoints(ModelTurn turn)
@@ -61,7 +76,7 @@ public sealed class ToolContinuation
     /// <summary>Gets the correlated tool outputs.</summary>
     public ImmutableArray<ToolExecution> Outputs { get; }
     /// <summary>Gets whether the continuation requests another hosted search.</summary>
-    public bool IsSearchRetry => Outputs.IsEmpty && !IsCheckpointRetry;
+    public bool IsSearchRetry => Outputs.IsEmpty && !IsCheckpointRetry && !IsEvidenceRetry;
     /// <summary>Gets whether the continuation requests a correction to an unverified answer.</summary>
     public bool IsCheckpointRetry { get; private init; }
 }

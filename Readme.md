@@ -7,7 +7,7 @@ The CLI, GAIA evaluator and SealBot run on **Microsoft Agent Framework** using `
 Research and planning use a shared `IChatClient` pipeline. See the
 [provider substitution test](tests/SimpleAgent.Tests/OpenAI/ResearchProviderTests.cs) and
 [architecture guide](docs/architecture.md) for the extension points.
-Try [durable execution](docs/durable-execution.md), [tool policies](docs/policies.md),
+Try [verified workflows](docs/workflows.md), [durable execution](docs/durable-execution.md), [tool policies](docs/policies.md),
 [local memory](docs/memory.md), [context budgets](docs/context.md), [planning](#plan-a-task), [named sessions](#named-sessions),
 [local diagnostics](#local-diagnostics) or [evaluation reports](#inspect-a-gaia-evaluation-report).
 

@@ -53,6 +53,12 @@ internal sealed class RunHistory
         }
     }
 
+    internal void RequestEvidence()
+    {
+        _steps.Add(ToolContinuation.RetryEvidence(_final
+            ?? throw new InvalidOperationException("No answer to review.")));
+    }
+
     internal RunResult Complete(ModelTurn response)
     {
         if (_unresolved.Count != 0)
@@ -65,12 +71,14 @@ internal sealed class RunHistory
             throw new InvalidDataException("Web search failed and the model returned no answer.");
         }
 
+        _final = response;
         return new RunResult(response, _steps);
     }
 
     private const int RESERVED_TURNS = 2; // The current request and the final answer.
     private readonly List<ToolContinuation> _steps = [];
     private readonly HashSet<string> _unresolved = new(StringComparer.OrdinalIgnoreCase);
+    private ModelTurn? _final;
     private bool _retriedSearch;
     private bool _retriedCheckpoints;
 }

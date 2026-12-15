@@ -6,6 +6,9 @@ public sealed class RunOptions
     /// <summary>Gets restrictions shared by research, evaluation and desktop runs.</summary>
     public AgentPolicies AgentPolicies { get; init; } = new();
 
+    /// <summary>Gets or sets whether to require a verified research workflow.</summary>
+    public bool UseWorkflow { get; set; }
+
     /// <summary>Gets the maximum number of model turns.</summary>
     public int MaxTurns { get; init; } = DEFAULT_TURNS;
 

@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.7.0** adds [evidence workflows](docs/workflows.md) for CLI research and evaluation.
+Microsoft Agent Framework Workflows routes unsupported drafts through one bounded repair pass.
+
 **v2.6.0** adds [durable CLI research](docs/durable-execution.md). Pause after a turn or before
 an approval, rebuild completed turns and tool receipts, and stop on ambiguous external effects.
 

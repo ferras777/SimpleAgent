@@ -14,6 +14,7 @@ internal sealed class GaiaOptions
             string flag = args.Current;
             switch (flag)
             {
+                case "--workflow": options.Workflow = true; break;
                 case "--plain": options.Plain = true; break;
                 case "--no-web": options.Web = false; break;
                 case "--dataset": options.Dataset = Value(args, flag); break;
@@ -60,6 +61,7 @@ internal sealed class GaiaOptions
     internal string? EvaluationStore { get; private set; }
     internal string Output { get; private set; } = "gaia-answers.jsonl";
     internal bool Web { get; private set; } = true;
+    internal bool Workflow { get; private set; }
     internal bool Plain { get; private set; }
     internal int Limit { get; private set; } = DEFAULT_TASK_LIMIT;
     internal int MaxRequests { get; private set; } = DEFAULT_REQUEST_LIMIT;
