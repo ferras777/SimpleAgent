@@ -10,6 +10,9 @@ namespace SimpleAgent.OpenAI;
 /// <summary>Maps a research turn to standard chat messages, tool declarations and model options.</summary>
 internal static class ResponsesRequestBuilder
 {
+    internal static bool IsEvaluation(ChatOptions options) =>
+        options.ResponseFormat is ChatResponseFormatJson { SchemaName: EvaluationAnswerFormat.NAME };
+
     internal static async Task<(IList<ChatMessage> Messages, ChatOptions Options)> BuildAsync(
         AgentTask task, ToolContinuation? continuation, OpenAiOptions options, IResponseProgress trace,
         TimeProvider timeProvider, CancellationToken token, IReadOnlyList<string>? notes)
@@ -47,7 +50,11 @@ internal static class ResponsesRequestBuilder
             AllowMultipleToolCalls = task.PreferSequentialOpens ? false : null,
             AdditionalProperties = local ? null : new() { [ResearchSettings.KEY] = settings }
         };
-        if (!local && task.IsFinalTurn && task.AnswerOnly && options.Model == OpenAiOptions.DEFAULT_MODEL)
+        if (!local && task.ExtractFacts)
+        {
+            chat.ResponseFormat = _facts;
+        }
+        else if (!local && task.IsFinalTurn && task.AnswerOnly && options.Model == OpenAiOptions.DEFAULT_MODEL)
         {
             var format = JsonSerializer.SerializeToElement(EvaluationAnswerFormat.Text).GetProperty("format");
             chat.ResponseFormat = ChatResponseFormat.ForJsonSchema(
@@ -143,4 +150,18 @@ internal static class ResponsesRequestBuilder
     private const int MAX_OUTPUT_TOKENS = 1024;
     private const int REASONING_THRESHOLD = 2;
     private const int MAX_HOSTED_CALLS_PER_TURN = 3;
+    private static readonly ChatResponseFormat _facts = ChatResponseFormat.ForJsonSchema(
+        JsonSerializer.SerializeToElement(new
+        {
+            type = "object",
+            properties = new
+            {
+                facts = new { type = "array", items = new { type = "string" } },
+                question = new { type = "string" },
+                conflict = new { type = "string" },
+                needsLookup = new { type = "boolean" }
+            },
+            required = new[] { "facts", "question", "conflict", "needsLookup" },
+            additionalProperties = false
+        }), "document_facts");
 }

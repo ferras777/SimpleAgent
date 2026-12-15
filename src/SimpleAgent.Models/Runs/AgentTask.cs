@@ -62,6 +62,23 @@ public sealed class AgentTask
         return turn;
     }
 
+    /// <summary>Creates a document-only lookup with a separate response contract.</summary>
+    /// <param name="question">The extraction instruction for the selected document.</param>
+    /// <param name="file">The only approved document for this lookup.</param>
+    public static AgentTask ForExtraction(string question, Attachment file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var task = new AgentTask(question, false, file, allowWebDocuments: false)
+        {
+            IsChat = true, Files = [file], ExtractFacts = true
+        };
+        return task.RestrictTools(name => name is not
+            (ToolNames.CALCULATOR or ToolNames.UNIT_CONVERT or ToolNames.DATE_MATH), null);
+    }
+
+    /// <summary>Gets whether this request extracts cited passages for a later step.</summary>
+    public bool ExtractFacts { get; private init; }
+
     /// <summary>Starts a desktop chat message with snapshots of its files and optional conversation context.</summary>
     /// <param name="question">The new user message.</param>
     /// <param name="files">The snapshots attached to this message.</param>

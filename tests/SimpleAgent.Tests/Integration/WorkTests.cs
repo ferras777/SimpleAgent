@@ -259,6 +259,55 @@ public sealed class WorkTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Result: 646\nSky | billable cartons | 38\nCove | current fee per carton | 17")]
+    [InlineData("Result: Raven\nmain | Raven | cleared\nmain | Raven | cleared")]
+    public async Task RepairsEarlySynthesisWithAnIsolatedFactRequestAsync(string early)
+    {
+        const string row = "Cove | current fee per carton | 17";
+        string path = Path.Combine(_root.FullName, "east.txt");
+        await File.WriteAllTextAsync(path, row);
+        var handler = new ScriptedHandler(PLAN.Replace("Compute", "[file:east.txt] Extract current fee"),
+            Complete("read", Call("a", "read_file", "{}")), Complete("early", Message(early)),
+            Complete("again", Call("b", "read_file", "{}")),
+            Complete("facts", Message(JsonSerializer.Serialize(new
+            {
+                facts = new[] { row }, question = "", conflict = "", needsLookup = false
+            }))), Finding("last", "S1.1", row, row));
+        using var host = Build(handler);
+        await host.StartAsync();
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .StartValidatedAsync("isolated", "private-goal", [path], false, false, null, default);
+        Assert.Equal(WorkState.Completed, job.State);
+        Assert.Equal(1, job.Repairs);
+        Assert.Equal(row, job.Results[0]);
+        Assert.Equal(6, handler.Requests.Count);
+        foreach (var request in handler.Requests.Skip(1).Take(4))
+        {
+            var format = request.GetProperty("text").GetProperty("format");
+            Assert.True(format.GetProperty("strict").GetBoolean());
+            Assert.Equal("document_facts", format.GetProperty("name").GetString());
+            Assert.DoesNotContain("private-goal", request.ToString());
+            Assert.DoesNotContain("Result:", request.ToString());
+            Assert.DoesNotContain(request.GetProperty("tools").EnumerateArray(),
+                tool => tool.GetProperty("name").GetString() is "calculator" or "web_search");
+        }
+        Assert.Contains("private-goal", handler.Requests[^1].ToString());
+        Assert.False(handler.Requests[^1].TryGetProperty("text", out _));
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public void SeparatesQuestionsFromCommittedDocumentFacts()
+    {
+        const string question = """{"facts":[],"question":"Which month?","conflict":"","needsLookup":false}""";
+        var evidence = new WorkEvidence { Step = 1, Sources = [new("S1.1", "read_file", "a", "row", "", true)] };
+        Assert.Empty(WorkFact.Extract(question, evidence, "a", out var blocked));
+        Assert.Equal("Which month?", Assert.Single(blocked!.Questions));
+        Assert.Empty(WorkFact.Extract(question.Replace("[]", "[\"row\"]"), evidence, "a", out blocked));
+        Assert.Null(blocked);
+    }
+
+    [Theory]
     [InlineData("Beech | confirmed | Quarry", true)]
     [InlineData("Beech | proposed | Quarry", false)]
     public async Task BuildsIntermediateResultsFromExactBoundPassagesAsync(string quote, bool exact)

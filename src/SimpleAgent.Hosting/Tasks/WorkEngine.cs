@@ -374,9 +374,49 @@ internal sealed class WorkEngine : IWorkEngine
         string? bound = WorkDocuments.Binding(item, step);
         string? selected = bound ?? WorkDocuments.Preferred(item, step);
         var available = bound is null ? files : files.Where(file => file.Name == bound).ToList();
+        bool extract = item.Validate && bound is not null && index + 1 < item.Steps.Length;
+        string question = extract ? WorkFact.Question(item, step, bound!)
+            : StepQuestion(item, index, step, selected ?? available.FirstOrDefault()?.Name, bound);
+        var task = extract ? AgentTask.ForExtraction(question, available.Single())
+            : available.Count == 0 ? new AgentTask(question, item.Web, null)
+            : AgentTask.ForChat(question, available, null);
+        if (bound is null && selected is not null)
+        {
+            task = task.SelectFile(available.FindIndex(file => file.Name == selected) + 1);
+        }
+        if (!extract && work.Library is { } library)
+        {
+            task = task.WithKnowledge(library, token);
+        }
+        if (!extract && item.Skill is { } skill)
+        {
+            task = task.WithSkill(skill);
+        }
+        WorkConsent? consent = null;
+        if (!extract && work.External is { } connected && tools > 0)
+        {
+            var definitions = connected.Definitions.Where(tool => !tool.Destructive).ToArray();
+            task = task.WithExternalTools(definitions);
+            consent = new WorkConsent(work, _store, definitions);
+        }
+        if (tools == 0)
+        {
+            task = task.RestrictTools(_ => false, 0);
+        }
+        var mode = !extract && item.UseWorkflow ? ResearchMode.Workflow : ResearchMode.Single;
+        var result = await runner.RunAsync(task.WithMode(mode), token, work.External, consent);
+        if (result.Answer.Length > MAX_RESULT)
+        {
+            throw new InvalidDataException("The step result exceeded the saved answer limit.");
+        }
+        return WorkEvidence.Collect(item, result, work.Number);
+    }
+
+    private static string StepQuestion(WorkItem item, int index, string step, string? active, string? bound)
+    {
         string context = JsonSerializer.Serialize(new
         {
-            goal = item.Goal, current = step, activeDocument = selected ?? available.FirstOrDefault()?.Name,
+            goal = item.Goal, current = step, activeDocument = active,
             boundDocument = bound,
             final = index + 1 == item.Steps.Length,
             preferences = item.Notes,
@@ -387,46 +427,13 @@ internal sealed class WorkEngine : IWorkEngine
             evidence = item.History()
         });
         string stage = index + 1 == item.Steps.Length ? SYNTHESIZE : LOOKUP;
-        bool extract = item.Validate && bound is not null && index + 1 < item.Steps.Length;
         bool template = item.Validate && index + 1 == item.Steps.Length && item.Evidence.Any(e => !e.Facts.IsEmpty);
-        string format = extract ? WorkFact.FORMAT : stage + WorkEvidence.FORMAT;
+        string format = stage + WorkEvidence.FORMAT;
         if (template)
         {
             format += "\n" + WorkTemplate.FORMAT;
         }
-        string question = INSTRUCTIONS + format + "\n" + context;
-        var task = available.Count == 0 ? new AgentTask(question, item.Web, null)
-            : AgentTask.ForChat(question, available, null);
-        if (bound is null && selected is not null)
-        {
-            task = task.SelectFile(available.FindIndex(file => file.Name == selected) + 1);
-        }
-        if (work.Library is { } library)
-        {
-            task = task.WithKnowledge(library, token);
-        }
-        if (item.Skill is { } skill)
-        {
-            task = task.WithSkill(skill);
-        }
-        WorkConsent? consent = null;
-        if (work.External is { } connected && tools > 0)
-        {
-            var definitions = connected.Definitions.Where(tool => !tool.Destructive).ToArray();
-            task = task.WithExternalTools(definitions);
-            consent = new WorkConsent(work, _store, definitions);
-        }
-        if (tools == 0)
-        {
-            task = task.RestrictTools(_ => false, 0);
-        }
-        var mode = item.UseWorkflow ? ResearchMode.Workflow : ResearchMode.Single;
-        var result = await runner.RunAsync(task.WithMode(mode), token, work.External, consent);
-        if (result.Answer.Length > MAX_RESULT)
-        {
-            throw new InvalidDataException("The step result exceeded the saved answer limit.");
-        }
-        return WorkEvidence.Collect(item, result, work.Number);
+        return INSTRUCTIONS + format + "\n" + context;
     }
 
     private string Provider => _model.Value.ChatEndpoint?.AbsoluteUri ?? "responses";
