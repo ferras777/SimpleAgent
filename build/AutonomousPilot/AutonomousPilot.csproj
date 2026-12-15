@@ -4,6 +4,7 @@
     <AgentCompositionType>AutonomousPilot.Composition</AgentCompositionType>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="Fixtures/**/*" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/SimpleAgent/SimpleAgent.csproj" />
   </ItemGroup>
 </Project>

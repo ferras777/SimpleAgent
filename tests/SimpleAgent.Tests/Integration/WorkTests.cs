@@ -162,6 +162,19 @@ public sealed class WorkTests : IDisposable
     }
 
     [Fact]
+    public void ChecksInteriorQuantitiesOnFlattenedPdfPages()
+    {
+        const string page = "Page 2/2 · offset=0 · end of page\nHarbour access - night crew Current - signed " +
+            "W2 | day | authorized | Pier 8 W3 | night | authorized | Pier 6 W4 | night | suspended | Pier 8";
+        const string row = "W3 | night | authorized | Pier 6";
+        var source = new WorkSource("S1.1", "pdf_read_page", "west.pdf", page, "");
+        Assert.True(WorkQuantities.Supported(new WorkClaim(row, row, source.Id), source));
+        Assert.False(WorkQuantities.Supported(new WorkClaim("Pier 8", row, source.Id), source));
+        Assert.False(WorkQuantities.Covered(page, [new WorkClaim("2", "2", source.Id),
+            new WorkClaim("0", "0", source.Id), new WorkClaim("8", "8", source.Id)]));
+    }
+
+    [Fact]
     public void ChecksUnreportedNumbersAndPartialMatches()
     {
         var claim = new WorkClaim("17", "17", "S1.1");

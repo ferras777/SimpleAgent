@@ -1,0 +1,49 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 2 /Kids [4 0 R 6 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 152 >>
+stream
+BT /F1 15 Tf 48 730 Td (Harbour access - arrival slots) Tj 0 -30 Td /F1 12 Tf (Archive - superseded) Tj
+0 -24 Td (E1 | night | assigned | Pier 6) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 237 >>
+stream
+BT /F1 15 Tf 48 730 Td (Harbour access - arrival slots) Tj 0 -30 Td /F1 12 Tf (Current - signed) Tj
+0 -24 Td (E2 | night | assigned | Pier 8) Tj
+0 -24 Td (E3 | day | assigned | Pier 6) Tj
+0 -24 Td (E4 | night | cancelled | Pier 6) Tj
+ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000189 00000 n 
+0000000315 00000 n 
+0000000517 00000 n 
+0000000643 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+930
+%%EOF

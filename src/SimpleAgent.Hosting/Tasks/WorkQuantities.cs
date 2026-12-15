@@ -48,6 +48,7 @@ internal static class WorkQuantities
     private const char SEPARATOR = '|';
     private const string PATTERN = @"(?<value>[-+−]?\d+(?:[.,]\d+)?)(?:[ \t\u00a0]*(?<unit>%|€|\$|₽|" +
         @"(?:kg|g|mg|lb|km|cm|mm|m|ml|l|h|min|s|usd|eur|rub|кг|г|мг|км|см|мм|м|мл|л|ч|мин|сек|руб)\b))?";
-    private static readonly Regex _quantity = new(PATTERN, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
-        | RegexOptions.NonBacktracking);
+    // NonBacktracking can skip interior matches in long, flattened PDF passages.
+    private static readonly Regex _quantity = new(PATTERN, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 }

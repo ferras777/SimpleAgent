@@ -41,6 +41,8 @@ jobs:
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/autonomous-fresh --fresh
       - name: Check the independent pilot suite with a local transport
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/autonomous-third --holdout
+      - name: Check the mixed document pilot with a local transport
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/mixed --mixed
       - name: Check the structured pilot with a local transport
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/structured --structured
       - name: Rehearse a worker process interruption and recovery

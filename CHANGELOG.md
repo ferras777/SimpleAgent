@@ -2,7 +2,14 @@
 
 [Back to SimpleAgent](Readme.md)
 
-**v2.72.0** Rehearse worker recovery across an isolated Linux guest reboot and verify that a second due job runs exactly once.
+**v2.74.0** reports the [mixed document round](docs/autonomous-pilot.md#mixed-documents-on-v2730), tests stale PDF evidence
+and proposes [v3.0.0 criteria](docs/evaluation.md#proposed-v300-release-criteria).
+
+**v2.73.0** adds [four mixed document cases](docs/autonomous-pilot.md#mixed-document-fixtures)
+with file-aware scoring and offline replay. It also fixes skipped numbers inside PDF passages.
+
+**v2.72.0** checks [worker recovery](docs/autonomous-tasks.md#worker-restart-rehearsal)
+after a Linux guest reboot and verifies that a second due job runs exactly once.
 
 **v2.71.0** resolves [saved document facts](docs/autonomous-tasks.md#document-citations-in-final-claims) in final claims.
 
