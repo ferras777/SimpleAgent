@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.2.0** adds an optional [Chat Completions provider](docs/providers.md) with local research history,
+a separate credential and the same planner, tool dispatcher and evaluation pipeline.
+
 **v2.1.0** adds six offline evaluation gates, a 30-task benchmark, ordered tool, argument, recovery
 and citation metrics, report comparison and an opt-in live workflow. See [evaluation](docs/evaluation.md).
 

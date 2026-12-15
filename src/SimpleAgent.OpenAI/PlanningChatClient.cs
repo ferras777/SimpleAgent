@@ -15,6 +15,7 @@ public sealed class PlanningChatClient : DelegatingChatClient
     public PlanningChatClient(IChatClient provider, IOptions<OpenAiOptions> options) : base(provider)
     {
         ArgumentNullException.ThrowIfNull(options);
+        _responses = options.Value.ChatEndpoint is null;
         _timeout = TimeSpan.FromSeconds(options.Value.TimeoutSeconds);
     }
 
@@ -25,7 +26,10 @@ public sealed class PlanningChatClient : DelegatingChatClient
         var request = options?.Clone() ?? new ChatOptions();
         // Keep history local so compacted items cannot reappear through a server continuation.
 #pragma warning disable OPENAI001
-        request.RawRepresentationFactory = _ => new CreateResponseOptions { StoredOutputEnabled = false };
+        if (_responses)
+        {
+            request.RawRepresentationFactory = _ => new CreateResponseOptions { StoredOutputEnabled = false };
+        }
 #pragma warning restore OPENAI001
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(_timeout);
@@ -61,5 +65,6 @@ public sealed class PlanningChatClient : DelegatingChatClient
         // The host owns the shared provider.
     }
 
+    private readonly bool _responses;
     private readonly TimeSpan _timeout;
 }

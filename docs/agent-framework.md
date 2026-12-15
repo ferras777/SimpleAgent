@@ -342,9 +342,9 @@ accuracy and token usage separately to find out whether the migration affects ei
    The [provider substitution test](../tests/SimpleAgent.Tests/OpenAI/ResearchProviderTests.cs) runs this
    entire flow with a two-turn chat client that has no OpenAI SDK service.
 
-The research adapter requires a continuation ID for each response. A provider with local-only
-history needs its own history implementation. Test hosted search statuses, image input, citations
-and structured answer support individually before switching a live deployment.
+The default adapter requires a continuation ID for each response. With a configured chat endpoint,
+[LocalChatHistory](../src/SimpleAgent.OpenAI/Context/LocalChatHistory.cs) keeps messages in process
+and sends the conversation with each request. See [provider capabilities](providers.md).
 
 ## Verify the behavior without an API key
 

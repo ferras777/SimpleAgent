@@ -1,10 +1,10 @@
 # SimpleAgent
 
-Use **SealBot**, the Windows desktop chat, or run the same .NET 10 agent from the **SimpleAgent CLI**. Both use the OpenAI Responses API and tools to answer questions about files and the web.
+Use **SealBot**, the Windows desktop chat, or run the same .NET 10 agent from the **SimpleAgent CLI**. Both default to the OpenAI Responses API. [Choose a Chat Completions provider](docs/providers.md) for client-side history.
 
 The CLI, GAIA evaluator and SealBot run on **Microsoft Agent Framework** using `HarnessAgent`. [Compare the hand-written loop, ChatClientAgent and HarnessAgent](docs/agent-framework.md) · [Release history](CHANGELOG.md)
 
-In **2.0** research and planning use a shared `IChatClient` pipeline. See the
+Research and planning use a shared `IChatClient` pipeline. See the
 [provider substitution test](tests/SimpleAgent.Tests/OpenAI/ResearchProviderTests.cs) and
 [architecture guide](docs/architecture.md) for the extension points.
 Try [planning](#plan-a-task), [named sessions](#named-sessions),
@@ -1234,7 +1234,9 @@ Provider retention and account access determine whether an old ID still works.
 | --- | --- | --- |
 | `OPENAI_API_KEY` | Required for `ask`, `plan`, live evaluation and SealBot | OpenAI project key. The demo uses an in-memory replay transport. |
 | `SimpleAgent__SessionName` | Unset | Optional SealBot conversation name. CLI sessions require `--session`. |
-| `SimpleAgent__Model` | `gpt-5.4-mini` | Responses model ID. Live runs need function calling, image input for pictures and hosted web search when enabled. |
+| `SimpleAgent__ChatEndpoint` | unset | Optional Chat Completions base URI including the trailing slash. |
+| `SimpleAgent__ChatApiKey` | unset | Dedicated chat credential, optional on loopback. |
+| `SimpleAgent__Model` | `gpt-5.4-mini` | Model or deployment ID. Live runs need function calling, image input for pictures and hosted web search when enabled. |
 | `SimpleAgent__TranscriptionModel` | `gpt-transcribe` | Audio model for a voice note. Uses the same project key. |
 | `SimpleAgent__MaxTurns` | `6` | Maximum model requests per task, from 1 to 20. The last request is reserved for the answer. |
 | `SimpleAgent__MaxTokens` | Unset | Positive cumulative reported token allowance per task. Exhaustion stops new calls and tools. Missing usage fails a metered run. An in-flight response can exceed the threshold. |
