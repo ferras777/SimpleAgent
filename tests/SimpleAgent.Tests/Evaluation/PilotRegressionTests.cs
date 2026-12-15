@@ -14,12 +14,17 @@ namespace SimpleAgent.Tests;
 public sealed class PilotRegressionTests : IDisposable
 {
     [Theory]
-    [InlineData("single")]
-    [InlineData("sequential")]
-    [InlineData("parallel")]
-    public async Task GradesBothActualFileReadsForEachPilotCaseAsync(string mode)
+    [InlineData("single", false, false)]
+    [InlineData("sequential", false, false)]
+    [InlineData("parallel", false, false)]
+    [InlineData("sequential", false, true)]
+    [InlineData("parallel", false, true)]
+    [InlineData("single", true, false)]
+    [InlineData("sequential", true, true)]
+    [InlineData("parallel", true, true)]
+    public async Task GradesBothActualFileReadsForEachPilotCaseAsync(string mode, bool fresh, bool facts)
     {
-        foreach (var sample in PilotCase.All)
+        foreach (var sample in fresh ? PilotCase.Fresh : PilotCase.All)
         {
             string root = _directory.CreateSubdirectory(sample.Id).FullName;
             string[] paths = [Path.Combine(root, "west.txt"), Path.Combine(root, "east.txt")];
@@ -27,7 +32,7 @@ public sealed class PilotRegressionTests : IDisposable
             await File.WriteAllTextAsync(paths[1], sample.East);
             var handler = new ScriptedHandler
             {
-                Respond = request => Reply(sample, mode, request)
+                Respond = request => Reply(sample, mode, request, facts: facts)
             };
             using var host = WorkFixture.Create(root, handler, requests: 10);
             await host.StartAsync();
@@ -45,7 +50,21 @@ public sealed class PilotRegressionTests : IDisposable
                 var job = await host.Services.GetRequiredService<IWorkEngine>()
                     .CreateAsync(sample.Id, sample.Goal, setup, null, default);
                 Assert.Equal(WorkState.Completed, job.State);
-                Assert.Equal(setup.Parallel ? "1 + 2 → 3" : "1 → 2 → 3", job.Graph);
+                bool local = facts && Operation(sample) is not null;
+                string graph = setup.Parallel ? "1 + 2 → 3" : "1 → 2 → 3";
+                Assert.Equal(local ? graph + " → 4" : graph, job.Graph);
+                if (facts)
+                {
+                    Assert.Equal(6, job.Requests);
+                    Assert.Equal(local ? 3 : 2, job.Tools);
+                    Assert.Equal(sample.WestLine, Assert.Single(job.Evidence[0].Facts).Quote);
+                    Assert.Equal(sample.EastLine, Assert.Single(job.Evidence[1].Facts).Quote);
+                    if (local)
+                    {
+                        Assert.Equal(sample.Expected, job.Results[2]);
+                        Assert.Contains(job.Evidence[^1].Claims, claim => claim.SourceId == "S3.1");
+                    }
+                }
                 Assert.Equal(handler.Requests.Count, job.Requests);
                 Assert.Equal(0, job.Rejections);
                 Assert.True(sample.Correct(job.Results[^1]));
@@ -87,12 +106,27 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StopAsync();
     }
 
-    private static string Reply(PilotCase sample, string mode, JsonElement request, bool duplicate = false)
+    private static string? Operation(PilotCase sample) => sample.Id switch
+    {
+        "stock" => "add",
+        "margin" => "subtract",
+        "invoice" => "multiply",
+        "allocation" => "divide",
+        _ => null
+    };
+
+    private static string Reply(PilotCase sample, string mode, JsonElement request, bool duplicate = false,
+        bool facts = false)
     {
         if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
         {
             string prefix = mode == "parallel" ? "+ " : "";
-            string[] steps = ["[file:west.txt] Read", prefix + "[file:east.txt] Read", "Compare"];
+            List<string> steps = ["[file:west.txt] Read", prefix + "[file:east.txt] Read"];
+            if (facts && Operation(sample) is { } operation)
+            {
+                steps.Add($"[calc:{operation} F1.1 F2.1]");
+            }
+            steps.Add("Compare");
             var plan = JsonNode.Parse(WorkFixture.PLAN)!;
             plan["output"]![0]!["content"]![0]!["text"] = JsonSerializer.Serialize(new { steps });
             return plan.ToJsonString();
@@ -123,11 +157,20 @@ public sealed class PilotRegressionTests : IDisposable
         {
             string line = previous == "west.txt" ? sample.WestLine : sample.EastLine;
             Assert.Contains(line, request.GetProperty("input").ToString());
-            return Submit(line, [(line, "read_file", line)], false);
+            return facts ? Complete("row", Message(JsonSerializer.Serialize(new { facts = new[] { line } })))
+                : Submit(line, [(line, "read_file", line)], false);
+        }
+        if (facts)
+        {
+            string value = Operation(sample) is null ? sample.Expected : "{F3.1}";
+            string template = "Result: " + value + "\n{F1.1}\n{F2.1}";
+            return Complete("report", Message(JsonSerializer.Serialize(new { template, fulfilled = true })));
         }
         string? calculation = sample.Id switch
         {
             "stock" => """{"operation":"add","left":47,"right":68}""",
+            "invoice" => """{"operation":"multiply","left":27,"right":14}""",
+            "allocation" => """{"operation":"divide","left":315,"right":9}""",
             "margin" => """{"operation":"subtract","left":203,"right":127}""",
             _ => null
         };

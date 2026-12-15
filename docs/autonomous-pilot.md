@@ -115,6 +115,26 @@ dotnet test tests/SimpleAgent.Tests -c Release --filter FullyQualifiedName~Pilot
 
 These fixtures verify orchestration. The [live follow-up](#follow-up-on-v2390) measures model behavior.
 
+## Second set of cases
+
+Use `--fresh` to select a separate four-case suite. It covers carrier eligibility, invoice
+multiplication, a two-condition release decision and equal voucher allocation. Each task
+still uses two small files with distractor rows, a separate answer key and two exact source
+locations. The original cases remain the default. Keep results from different sets separate.
+
+```powershell
+dotnet run --project build/AutonomousPilot -c Release -- --check obj/fresh-check --fresh
+```
+
+The offline tests exercise all three modes on both sets. The checked cases also replay
+extraction, [local calculations](autonomous-tasks.md#local-arithmetic) and
+[template rendering](autonomous-tasks.md#answers-from-saved-facts). Scripted model outputs
+select the source rows and operations. These tests do not measure a model's ability to select them.
+
+For a paid run, replace `--check` with `--live` and choose a new output directory. The cap is
+120 requests per invocation across all three modes. To compare two saved rounds of this second
+set, append `--fresh` to the comparison command below. Mixed sets are rejected.
+
 ## Compare saved rounds
 
 Run the [offline comparison](../build/compare_autonomous.py) on two pilot output directories.

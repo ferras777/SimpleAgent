@@ -34,8 +34,9 @@ A promotion decision needs complete, comparable runs. Check that the candidate p
 correct answers and improves correctness or latency without increased false acceptance. Also rehearse
 a stopped worker, a changed source, a lost approval and a time-zone change in a disposable profile.
 [Regression tests](autonomous-pilot.md#regression-coverage) exercise the four cases in all three modes.
-Two live rounds on the same fixtures are complete. A comparison on fresh cases and an unattended
-OS restart rehearsal remain open.
+Two live rounds on the original fixtures are complete. The [second set](autonomous-pilot.md#second-set-of-cases)
+is available for offline checks. A live comparison on these new cases and an unattended OS restart
+rehearsal remain open.
 
 ## Compare two revisions
 

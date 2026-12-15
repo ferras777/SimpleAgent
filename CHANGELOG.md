@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.45.0** adds [four new two-document cases](docs/autonomous-pilot.md#second-set-of-cases) and end-to-end regression tests.
+
 **v2.44.0** renders [answers from saved facts](docs/autonomous-tasks.md#answers-from-saved-facts) with host-generated citations.
 
 **v2.43.0** evaluates [local arithmetic](docs/autonomous-tasks.md#local-arithmetic) over extracted facts.
