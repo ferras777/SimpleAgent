@@ -89,7 +89,7 @@ internal static class ResponsesRequestBuilder
         {
             var choice = JsonSerializer.Serialize(payload.GetValueOrDefault("tool_choice", "auto"));
             int outputs = continuation?.Outputs.Length ?? 0;
-            diagnostics.Trace("HTTP request", $"POST {ResponsesTransport.Endpoint}\nModel: {options.Model} · " +
+            diagnostics.Trace("HTTP request", $"POST {ResponsesClient.Endpoint}\nModel: {options.Model} · " +
                 $"timeout: {options.TimeoutSeconds}s · output limit: {MAX_OUTPUT_TOKENS} tokens\n" +
                 $"Previous response: {payload.GetValueOrDefault("previous_response_id", "none")} · " +
                 $"tool results submitted: {outputs}\nTool choice: {choice}\nTools: {string.Join(", ", advertised)}");

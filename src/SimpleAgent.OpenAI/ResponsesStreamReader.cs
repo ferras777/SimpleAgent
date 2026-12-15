@@ -1,18 +1,11 @@
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Net.ServerSentEvents;
 using System.Text.Json;
-using System.Text.RegularExpressions;
-using Microsoft.Extensions.Options;
-using SimpleAgent.Abstractions;
-using SimpleAgent.Models.Runs;
-using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
 
 namespace SimpleAgent.OpenAI;
 
 /// <summary>Reports progress and decodes the terminal event from a single SSE stream.</summary>
-internal sealed class ResponsesStreamReader : IResponsesStreamReader
+internal sealed class ResponsesStreamReader
 {
     internal ResponsesStreamReader(IResponseProgress trace, IResponseDeserializer parser)
     {
@@ -20,8 +13,7 @@ internal sealed class ResponsesStreamReader : IResponsesStreamReader
         _parser = parser;
     }
 
-    /// <inheritdoc/>
-    public async Task<ModelTurn> ReadStreamAsync(Stream stream, CancellationToken token)
+    internal async Task<ModelTurn> ReadStreamAsync(Stream stream, CancellationToken token)
     {
         var diagnostics = _trace as IResponseDiagnostics;
         var frames = diagnostics is null ? null : new Dictionary<string, int>();
