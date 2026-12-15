@@ -23,6 +23,10 @@ public sealed record WorkPlanIssue(string Code, int? Step)
             : new(error is ArgumentException ? "plan_steps" : "invalid_plan", null);
     }
 
+    /// <summary>Gets the message count for malformed or ambiguous model output.</summary>
+    public int? Messages { get; init; }
+    /// <summary>Gets the content block count across those messages.</summary>
+    public int? Blocks { get; init; }
     /// <summary>Gets the zero-based line of a JSON error after removing the optional outer fence.</summary>
     public long? Line { get; init; }
     /// <summary>Gets the zero-based UTF-8 byte position within the line when supplied by the parser.</summary>

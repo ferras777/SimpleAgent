@@ -405,7 +405,15 @@ remain readable. A structurally valid plan can still choose the wrong operation 
 
 ## Plan recovery
 
-The planner requests a strict JSON object. The host checks the full response, including the step
+The planner requests a single final message with a strict JSON object. The adapter joins text
+blocks within that message in order, preserving splits inside a JSON string. With the Responses
+provider it can skip preceding messages explicitly marked `commentary` when the last message
+is marked `final_answer`. Multiple unmarked messages or competing final answers yield
+`plan_messages` and never execute directly. The same one-repair budget applies to ambiguous
+multi-message replies. For ambiguous output or JSON errors the timeline records message and
+content block counts without saving the text.
+
+The host checks the full plan, including the step
 count, file bindings and dependency markers. A leading byte order mark, a single plain or
 JSON Markdown fence and trailing commas can be handled locally. The parser never searches
 through surrounding prose for an executable plan. It rejects comments, concatenated objects

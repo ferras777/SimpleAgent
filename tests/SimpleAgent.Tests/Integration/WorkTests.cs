@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Configuration.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -910,6 +911,70 @@ public sealed class WorkTests : IDisposable
         await host.StartAsync();
         Assert.Empty(host.Services.GetRequiredService<IWorkStore>().List());
         Assert.Null(host.Services.GetService<IWorkEngine>());
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("commentary", "final_answer", true)]
+    [InlineData(null, null, false)]
+    [InlineData("final_answer", "final_answer", false)]
+    [InlineData(null, "final_answer", false)]
+    [InlineData("commentary", null, false)]
+    public async Task OnlyUsesExplicitFinalPlanAfterCommentaryAsync(string? first, string? last, bool valid)
+    {
+        var response = JsonNode.Parse(PLAN)!;
+        var output = response["output"]!.AsArray();
+        var final = output[0]!.DeepClone();
+        final["id"] = "msg_b";
+        final["phase"] = last;
+        output[0]!["phase"] = first;
+        output[0]!["content"]![0]!["text"] = """{"steps":["private-step"]}""";
+        output.Add(final);
+        var handler = new ScriptedHandler(response.ToJsonString(), PLAN.Replace("Compute", "Repair"));
+        using var host = Build(handler);
+        await host.StartAsync();
+        var result = await host.Services.GetRequiredService<IWorkEngine>()
+            .StartValidatedAsync("checked", "Compute", [], false, true, null, default);
+        Assert.Equal(valid ? "Compute" : "Repair", result.Steps[0]);
+        Assert.Equal(valid ? 1 : 2, result.Requests);
+        Assert.Equal(valid ? 0 : 1, result.Repairs);
+        if (!valid)
+        {
+            var issue = result.Timeline[0].PlanIssue!;
+            Assert.Equal("plan_messages", issue.Code);
+            Assert.Equal(2, issue.Messages);
+            Assert.Equal(2, issue.Blocks);
+            Assert.DoesNotContain("private-step", handler.Requests[1].ToString());
+        }
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task JoinsTextWithinOneMessageButRejectsTwoObjectsAsync(bool split)
+    {
+        var response = JsonNode.Parse(PLAN)!;
+        var content = response["output"]![0]!["content"]!.AsArray();
+        var part = content[0]!.DeepClone();
+        if (split)
+        {
+            content[0]!["text"] = "{\"steps\":[\"Com";
+            part["text"] = "pute\",\"Explain\"]}";
+        }
+        content.Add(part);
+        var handler = new ScriptedHandler(response.ToJsonString(), PLAN.Replace("Compute", "Repair"));
+        using var host = Build(handler);
+        await host.StartAsync();
+        var result = await host.Services.GetRequiredService<IWorkEngine>()
+            .StartValidatedAsync("checked", "Compute", [], false, true, null, default);
+        Assert.Equal(split ? "Compute" : "Repair", result.Steps[0]);
+        Assert.Equal(split ? 1 : 2, result.Requests);
+        if (!split)
+        {
+            Assert.Equal(1, result.Timeline[0].PlanIssue?.Messages);
+            Assert.Equal(2, result.Timeline[0].PlanIssue?.Blocks);
+        }
         await host.StopAsync();
     }
 

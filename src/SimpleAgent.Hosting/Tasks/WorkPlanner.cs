@@ -28,21 +28,30 @@ internal static class WorkPlanner
         string instructions = INSTRUCTIONS;
         while (true)
         {
-            string? answer = null;
+            (string? Text, int Messages, int Blocks) response = default;
             try
             {
-                answer = await RequestAsync(client, work, context, instructions, token);
-                return Parse(item, answer);
+                response = await RequestAsync(client, work, context, instructions, token);
+                if (response.Text is null)
+                {
+                    throw WorkPlanIssue.Invalid(MESSAGES, "Expected one unambiguous final plan.");
+                }
+                return Parse(item, response.Text);
             }
-            catch (Exception error) when (answer is not null && error is JsonException or InvalidDataException
+            catch (Exception error) when (response.Text is not null && error is JsonException or InvalidDataException
                 or ArgumentException || error.Data[typeof(WorkPlanIssue)] is WorkPlanIssue)
             {
                 var issue = WorkPlanIssue.From(error);
+                if (error is JsonException || issue.Code == MESSAGES)
+                {
+                    issue = issue with { Messages = response.Messages, Blocks = response.Blocks };
+                }
                 var current = work.Item;
                 bool repair = instructions == INSTRUCTIONS && item.Validate && current.State == WorkState.Planning
                     && WorkValidation.HasBudget(current)
                     && (item.ReviewPlan || current.Requests + 1 < item.Limits.MaxRequests)
-                    && answer is not null && IsPlanAttempt(answer);
+                    && (response.Text is not null && IsPlanAttempt(response.Text)
+                        || issue.Code == MESSAGES && response.Messages > 1);
                 var timeline = current.Timeline;
                 work.Save(current with
                 {
@@ -58,7 +67,8 @@ internal static class WorkPlanner
         }
     }
 
-    private static async Task<string> RequestAsync(PlanningChatClient client, WorkExecution work, string context,
+    private static async Task<(string? Text, int Messages, int Blocks)> RequestAsync(
+        PlanningChatClient client, WorkExecution work, string context,
         string instructions, CancellationToken token)
     {
         var request = new ChatOptions { ResponseFormat = WorkPlanStep.Schema, MaxOutputTokens = OUTPUT_LIMIT };
@@ -72,7 +82,7 @@ internal static class WorkPlanner
             throw WorkPlanIssue.Invalid("plan_response",
                 "The planner returned an incomplete response or a tool call.");
         }
-        return reply.Text;
+        return PlanningChatClient.ReadPlan(reply);
     }
 
     private static bool IsPlanAttempt(string answer)
@@ -131,6 +141,7 @@ internal static class WorkPlanner
     private const string FENCE = "```";
     private static readonly int _fencePairLength = (FENCE + FENCE).Length;
     private const string JSON_FENCE = FENCE + "json";
+    private const string MESSAGES = "plan_messages";
     private const string CORRECTION =
         " The previous structure was invalid. Generate a fresh plan from the original inputs. " +
         "Use short instructions, exact filenames and one final answer step. " +
@@ -138,7 +149,8 @@ internal static class WorkPlanner
     private const int OUTPUT_LIMIT = 2_048;
     private const string STEPS = "steps";
     private const string INSTRUCTIONS =
-        "Return one JSON object with a steps array of typed step objects. No code fences, prose or comments. " +
+        "Send a single final message with one JSON object and a steps array of typed step objects. " +
+        "No progress updates, code fences, prose or comments. " +
         "Use double quotes and escape quotes inside instructions. Do not copy the full user question. " +
         "Return pending steps only in the user's language. Never repeat a completed step. " +
         "Use 1 to 5 steps within remainingCapacity. Keep instructions short and omit editor markers. " +
