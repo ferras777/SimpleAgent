@@ -7,16 +7,20 @@ public sealed class PdfTextDocument
 {
     /// <summary>Normalizes whitespace while preserving empty pages and the original page numbers.</summary>
     /// <param name="pages">The extracted text for each page, enumerated once.</param>
-    public PdfTextDocument(IEnumerable<string> pages)
+    public PdfTextDocument(IEnumerable<string> pages) : this(IndexPages(pages))
     {
-        _pages = IndexPages(pages);
         if (!HasText)
         {
             throw new InvalidDataException("The PDF contains no selectable text. Image-only scans require OCR.");
         }
     }
 
-    private PdfTextDocument(ImmutableArray<string> pages) => _pages = pages;
+    private PdfTextDocument(ImmutableArray<string> pages)
+    {
+        _lines = pages;
+        // LF and the search index's space each consume one UTF-16 code unit.
+        _pages = [.. pages.Select(page => page.Replace(LINE_BREAK, SPACE))];
+    }
 
     /// <summary>Builds a text index when a local PDF contains selectable text.</summary>
     /// <param name="pages">The extracted text for each physical page.</param>
@@ -40,7 +44,8 @@ public sealed class PdfTextDocument
             }
 
             remaining -= page.Length;
-            snapshot.Add(LiteralPhrase.Normalize(page));
+            var lines = page.ReplaceLineEndings("\n").Split('\n').Select(LiteralPhrase.Normalize);
+            snapshot.Add(string.Join(LINE_BREAK, lines.Where(line => line.Length > 0)));
         }
 
         return snapshot.ToImmutable();
@@ -64,7 +69,7 @@ public sealed class PdfTextDocument
             throw new FormatException($"Choose a page from 1 to {PageCount}.");
         }
 
-        string content = _pages[page - 1];
+        string content = _lines[page - 1];
         if (offset < 0 || offset > content.Length || LiteralPhrase.SplitsCharacter(content, offset))
         {
             throw new FormatException("Choose a valid character offset or use the previous next_offset.");
@@ -114,5 +119,8 @@ public sealed class PdfTextDocument
     private const int MAX_LOCAL_CHARACTERS = 200_000;
     private const int PAGE_EXCERPT_LENGTH = 1200;
     private const int MAX_HITS = 3;
+    private const char LINE_BREAK = '\n';
+    private const char SPACE = ' ';
+    private readonly ImmutableArray<string> _lines;
     private readonly ImmutableArray<string> _pages;
 }
