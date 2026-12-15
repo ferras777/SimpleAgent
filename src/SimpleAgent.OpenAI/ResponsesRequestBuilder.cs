@@ -50,6 +50,13 @@ internal static class ResponsesRequestBuilder
             AllowMultipleToolCalls = task.PreferSequentialOpens ? false : null,
             AdditionalProperties = local ? null : new() { [ResearchSettings.KEY] = settings }
         };
+        if (options.UseCodex && canSearchWeb && task.IsBackgroundStep && continuation is null
+            && task.Files.IsEmpty && !_webLink.IsMatch(task.Question)
+            && !task.ExternalTools.ContainsKey(ToolNames.READ_WEB_PAGE))
+        {
+            // До первого поиска у фоновой задачи без ссылок нет страницы для чтения.
+            chat.Tools = chat.Tools.Where(tool => tool.Name != ToolNames.READ_WEB_PAGE).ToList();
+        }
         if (options.UseCodex && options.PersistCodex)
         {
             chat.AdditionalProperties = new() { ["codex.persist"] = true };

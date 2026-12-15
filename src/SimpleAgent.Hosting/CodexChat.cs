@@ -153,17 +153,22 @@ internal sealed class CodexChat : IDisposable
         await LoginAsync(token);
         if (_thread is null)
         {
+            var config = new Dictionary<string, object>
+            {
+                ["web_search"] = web ? "live" : "disabled",
+                ["skills"] = new { include_instructions = false },
+                ["features"] = new { shell_tool = false, apps = false, plugins = false, multi_agent = false }
+            };
+            if (web)
+            {
+                config["tools"] = new { web_search = new { context_size = "low" } };
+            }
             var settings = new Dictionary<string, object?>
             {
                 ["sandbox"] = "read-only",
                 ["approvalPolicy"] = "never",
                 ["baseInstructions"] = instructions ?? "Answer as a text chat assistant. Do not inspect local files.",
-                ["config"] = new Dictionary<string, object>
-                {
-                    ["web_search"] = web ? "live" : "disabled",
-                    ["skills"] = new { include_instructions = false },
-                    ["features"] = new { shell_tool = false, apps = false, plugins = false, multi_agent = false }
-                }
+                ["config"] = config
             };
             if (previous is null)
             {

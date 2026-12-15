@@ -60,6 +60,14 @@ internal sealed class CodexProvider : IChatClient, ITranscriptionClient
         var format = options?.ResponseFormat as ChatResponseFormatJson;
         object? schema = format?.Schema;
         string instructions = options?.Instructions + "\n" + PROTOCOL;
+        if (web)
+        {
+            instructions += "\nFor a public fact without a supplied URL, use native web search directly. " +
+                "Start with one targeted query combining all key terms and a site: filter for a requested publisher. " +
+                "Use the primary source snippet and its URL if they establish the answer. Stop there. " +
+                "Only open a page or search again for specific missing evidence. Do not guess URLs or " +
+                "request another download of an oversized page with a different fragment or find phrase.";
+        }
         if (choose)
         {
             instructions += "\n" + CHOOSE;

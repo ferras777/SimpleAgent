@@ -19,6 +19,36 @@ public sealed class CodexProviderTests : IResponseProgress, IResearchMemory
 
     void IResponseProgress.Detail(string name, string detail) { }
 
+    [Theory]
+    [InlineData(true, true, "Find the official standard", true, false)]
+    [InlineData(true, true, "Read https://example.org/doc.html", false, true)]
+    [InlineData(true, false, "Find the official standard", false, false)]
+    [InlineData(false, true, "Find the official standard", true, true)]
+    public async Task BackgroundSearchAvoidsGuessingPageUrlsAsync(bool codex, bool web, string question,
+        bool search, bool reader)
+    {
+        var task = new AgentTask(question, web, null).ForBackgroundStep();
+        var (_, options) = await ResponsesRequestBuilder.BuildAsync(task, null,
+            new OpenAiOptions { UseCodex = codex }, this, TimeProvider.System, default, null);
+        Assert.Equal(search, options.Tools!.OfType<HostedWebSearchTool>().Any());
+        Assert.Equal(reader, options.Tools!.Any(tool => tool.Name == "read_web_page"));
+    }
+
+    [Fact]
+    public async Task LiveSearchUsesLowContextAndCountsEveryActionAsync()
+    {
+        using var output = new StringWriter();
+        var provider = new CodexProvider(() => Reply("Verified", output, true));
+        var options = new ChatOptions { Tools = [new HostedWebSearchTool()] };
+        var response = await provider.GetResponseAsync([new ChatMessage(ChatRole.User, "Find a standard")], options);
+        var config = output.ToString();
+        Assert.Contains("\"web_search\":\"live\"", config);
+        Assert.Contains("\"context_size\":\"low\"", config);
+        var turn = Assert.IsType<SimpleAgent.Models.Turns.ModelTurn>(response.RawRepresentation);
+        Assert.Equal(2, turn.SearchStatuses.Length);
+        Assert.Equal(7L, response.Usage?.TotalTokenCount);
+    }
+
     [Fact]
     public void BackgroundStepsKeepToolsAndSkillsWithoutDesktopWidgets()
     {
@@ -278,7 +308,7 @@ public sealed class CodexProviderTests : IResponseProgress, IResearchMemory
     private static string Decision(string action, string arguments, string answer) =>
         JsonSerializer.Serialize(new { action, arguments, answer });
 
-    private static CodexChat Reply(string response, TextWriter output)
+    private static CodexChat Reply(string response, TextWriter output, bool search = false)
     {
         const string start = """
             {"id":1,"result":{}}
@@ -292,6 +322,8 @@ public sealed class CodexProviderTests : IResponseProgress, IResearchMemory
             method = "item/completed", @params = new { item = new { type = "agentMessage", text = response } }
         });
         const string end = """{"method":"turn/completed","params":{"turn":{"status":"completed"}}}""";
-        return new CodexChat(new StringReader(start + "\n" + item + "\n" + end), output);
+        const string action = """{"method":"item/completed","params":{"item":{"type":"webSearch"}}}""";
+        string events = search ? action + "\n" + action + "\n" : "";
+        return new CodexChat(new StringReader(start + "\n" + events + item + "\n" + end), output);
     }
 }
