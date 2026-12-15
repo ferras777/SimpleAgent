@@ -192,7 +192,8 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         estimated_usd = item.EstimatedUsd,
         timeline = item.Timeline.Select(request => new
         {
-            number = request.Number, phase = request.Planning ? "planning" : "step", step = request.Step,
+            plan_issue = request.PlanIssue, number = request.Number,
+            phase = request.Planning ? "planning" : "step", step = request.Step,
             duration_ms = request.Duration?.TotalMilliseconds, input = request.Input, output = request.Output,
             total = request.Total, tools = request.Tools, tool_errors = request.ToolErrors,
             estimated_usd = request.EstimatedUsd

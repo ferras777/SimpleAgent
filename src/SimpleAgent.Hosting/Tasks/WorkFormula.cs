@@ -24,17 +24,23 @@ internal sealed record WorkFormula(ArithmeticOperation Operation, string Left, s
             return null;
         }
         var match = _formula.Match(step);
-        if (!match.Success || !item.Validate || parallel || index + 1 == steps.Length
+        if (!match.Success)
+        {
+            throw WorkPlanIssue.Invalid("formula_syntax", "Invalid calculation syntax.", index + 1);
+        }
+        if (!item.Validate || parallel || index + 1 == steps.Length
             || WorkGraph.Concurrent(steps[index + 1]))
         {
-            throw new InvalidDataException("A checked calculation needs prior inputs and a later synthesis step.");
+            throw WorkPlanIssue.Invalid("formula_position",
+                "A checked calculation needs prior inputs and a later synthesis step.", index + 1);
         }
         string Reference(string key)
         {
             int number = int.Parse(match.Groups[key + "Step"].Value, CultureInfo.InvariantCulture);
             if (number > index)
             {
-                throw new InvalidDataException("Calculation inputs must refer to earlier steps.");
+                throw WorkPlanIssue.Invalid("formula_reference",
+                    "Calculation inputs must refer to earlier steps.", index + 1);
             }
             return match.Groups[key].Value;
         }

@@ -25,22 +25,36 @@ internal static class WorkPlanner
             previousPlan = item.Steps.Skip(item.Results.Length),
             completed = item.History()
         });
-        string answer = await RequestAsync(client, work, context, INSTRUCTIONS, token);
-        try
+        string instructions = INSTRUCTIONS;
+        while (true)
         {
-            return Parse(item, answer);
-        }
-        catch (Exception error) when (error is JsonException or InvalidDataException or ArgumentException
-            && item.Validate && work.Item.State == WorkState.Planning && WorkValidation.HasBudget(work.Item)
-            && (item.ReviewPlan || work.Item.Requests + 1 < item.Limits.MaxRequests)
-            && IsPlanAttempt(answer))
-        {
-            work.Save(work.Item with
+            string? answer = null;
+            try
             {
-                Rejections = work.Item.Rejections + 1, Repairs = work.Item.Repairs + 1
-            });
-            string corrected = await RequestAsync(client, work, context, INSTRUCTIONS + CORRECTION, token);
-            return Parse(item, corrected);
+                answer = await RequestAsync(client, work, context, instructions, token);
+                return Parse(item, answer);
+            }
+            catch (Exception error) when (answer is not null && error is JsonException or InvalidDataException
+                or ArgumentException || error.Data[typeof(WorkPlanIssue)] is WorkPlanIssue)
+            {
+                var issue = WorkPlanIssue.From(error);
+                var current = work.Item;
+                bool repair = instructions == INSTRUCTIONS && item.Validate && current.State == WorkState.Planning
+                    && WorkValidation.HasBudget(current)
+                    && (item.ReviewPlan || current.Requests + 1 < item.Limits.MaxRequests)
+                    && answer is not null && IsPlanAttempt(answer);
+                var timeline = current.Timeline;
+                work.Save(current with
+                {
+                    Timeline = timeline.SetItem(timeline.Length - 1, timeline[^1] with { PlanIssue = issue }),
+                    Rejections = current.Rejections + 1, Repairs = current.Repairs + (repair ? 1 : 0)
+                });
+                if (!repair)
+                {
+                    throw;
+                }
+                instructions += CORRECTION + $" Failed rule: {issue.Code}.";
+            }
         }
     }
 
@@ -55,7 +69,8 @@ internal static class WorkPlanner
         if (reply.FinishReason is { } reason && reason != ChatFinishReason.Stop
             || reply.Messages.SelectMany(message => message.Contents).OfType<FunctionCallContent>().Any())
         {
-            throw new InvalidDataException("The planner returned an incomplete response or a tool call.");
+            throw WorkPlanIssue.Invalid("plan_response",
+                "The planner returned an incomplete response or a tool call.");
         }
         return reply.Text;
     }
@@ -77,7 +92,7 @@ internal static class WorkPlanner
         if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 1
             || !root.TryGetProperty(STEPS, out var steps) || steps.ValueKind != JsonValueKind.Array)
         {
-            throw new InvalidDataException("Invalid task plan.");
+            throw WorkPlanIssue.Invalid("plan_shape", "Invalid task plan.");
         }
         var pending = steps.Deserialize<ImmutableArray<string>>();
         WorkItem.ValidateSteps(pending);

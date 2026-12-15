@@ -13,13 +13,20 @@ internal static class WorkGraph
     {
         for (int index = item.Results.Length; index < steps.Length; index++)
         {
-            WorkDocuments.Binding(item, steps[index]);
+            try
+            {
+                WorkDocuments.Binding(item, steps[index]);
+            }
+            catch (InvalidDataException error)
+            {
+                throw WorkPlanIssue.Invalid("file_binding", error.Message, index + 1);
+            }
             WorkFormula.Parse(item, steps, index);
         }
         if (item.Parallel && (Concurrent(steps[0]) || Concurrent(steps[^1])
             || steps.Any(step => Concurrent(step) && string.IsNullOrWhiteSpace(step[PREFIX.Length..]))))
         {
-            throw new InvalidDataException("A parallel plan needs an unmarked first and final step.");
+            throw WorkPlanIssue.Invalid("parallel_group", "A parallel plan needs an unmarked first and final step.");
         }
     }
 

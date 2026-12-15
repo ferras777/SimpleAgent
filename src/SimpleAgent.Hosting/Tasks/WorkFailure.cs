@@ -15,6 +15,10 @@ public sealed record WorkFailure(string Phase, int Step, int? Request, string Co
         int step = error.Data[typeof(WorkFailure)] is int branch ? branch : item.Results.Length + 1;
         var last = item.Timeline.LastOrDefault(row => row.Number > start && row.Step == step
             && row.Planning == (phase == PLANNING));
+        if (phase == PLANNING && last?.PlanIssue is { } issue)
+        {
+            return new(phase, issue.Step ?? step, last.Number, issue.Code, 0);
+        }
         int pending = error.Data[typeof(TaskCheckpoint)] is int count ? count : 0;
         string code = error switch
         {
