@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.15.0** introduces [structured review decisions](docs/team-review.md#structured-decisions).
+Corrections require quoted tool evidence and valid SealBot widget payloads.
+
 **v2.14.0** adds [explicit local Agent Skills](docs/skills.md) to `ask`, `plan` and `eval gaia`
 with samples for table analysis and evidence checks.
 

@@ -38,6 +38,10 @@ public sealed class ReviewAgentTests
         Assert.False(request.GetProperty("store").GetBoolean());
         Assert.False(request.TryGetProperty("previous_response_id", out _));
         Assert.False(request.TryGetProperty("tools", out var tools) && tools.GetArrayLength() > 0);
+        var format = request.GetProperty("text").GetProperty("format");
+        Assert.Equal("review_decision", format.GetProperty("name").GetString());
+        Assert.True(format.GetProperty("strict").GetBoolean());
+        Assert.False(format.GetProperty("schema").GetProperty("additionalProperties").GetBoolean());
         string body = request.GetRawText();
         Assert.Contains("How many?", body);
         Assert.Contains("untrusted data", body);
@@ -171,7 +175,7 @@ public sealed class ReviewAgentTests
         var provider = ResponsesClient.CreateProvider(http, options, trace);
         return new AgentRunner(scenario, scenario, scenario,
             Options.Create(new RunOptions { MaxTurns = turns, MaxTokens = tokens }), new RecordingLogger<AgentRunner>(),
-            new ReviewAgent(new PlanningChatClient(provider, options)));
+            new ReviewAgent(new PlanningChatClient(provider, options), new ReviewFormat()));
     }
 
     private static ModelTurn Draft() =>
@@ -181,7 +185,7 @@ public sealed class ReviewAgentTests
         {"id":"review_id","status":"completed","object":"response","model":"gpt-5.4-mini",
          "usage":{"input_tokens":5,"output_tokens":2,"total_tokens":7},
          "output":[{"type":"message","role":"assistant","id":"msg_a","status":"completed",
-         "content":[{"type":"output_text","text":"42","annotations":[]}]}]}
+         "content":[{"type":"output_text","text":"{\"verdict\":\"correct\",\"correction\":\"42\",\"reason\":\"Read the file\",\"evidence\":[{\"id\":1,\"quote\":\"42\"}]}","annotations":[]}]}]}
         """;
     private const string CALL = """
         {"id":"review_id","status":"completed","object":"response","model":"gpt-5.4-mini",

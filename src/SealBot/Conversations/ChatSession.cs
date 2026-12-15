@@ -47,7 +47,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     /// <inheritdoc/>
     public void ResetConversation()
     {
-        var host = _host ??= AgentHost.Desktop(this, this);
+        var host = _host ??= AgentHost.Desktop(this, this, Answers.AnswerView.ValidateReview);
         host.Services.GetRequiredService<IConversationStore>().Reset();
         ClearContext();
     }
@@ -66,7 +66,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     public async Task<string> SendAsync(string text, string[] paths, CancellationToken token)
     {
         _usage = new RunUsage();
-        var host = _host ??= AgentHost.Desktop(this, this);
+        var host = _host ??= AgentHost.Desktop(this, this, Answers.AnswerView.ValidateReview);
         if (!_started)
         {
             await host.StartAsync(token);

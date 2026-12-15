@@ -25,13 +25,37 @@ dotnet run --project src/SimpleAgent -- ask --team --no-web --file examples/data
    passages, with newer results first on ties. If the results overflow, space is shared across up to
    four high-ranked results at a time. Marked excerpts keep complete tool arguments. Entries can be
    skipped when even the arguments are too large. Treat this partial evidence as untrusted.
-4. The reviewer returns the final answer in one request. A failed review fails the task.
+4. The host checks a typed decision before displaying an answer. See [structured decisions](#structured-decisions).
    The result retains research receipts and sources. Turns and reported token counts include both agents.
    [Local diagnostics](developer-experience.md) show the review request under `agent.review`.
 
 In the CLI, use `--team` with standalone `ask` or `eval gaia`. The CLI rejects combining it with `--workflow`, MCP,
 clarification, memory, named sessions, checkpoints or report export via `--out`. Evaluation metrics via
 `--report` and local trace recording via `ask --record` remain available.
+
+## Structured decisions
+
+The CLI and SealBot use `IChatClient` with a strict `review_decision` JSON Schema on both Responses
+and Chat Completions. A compatible endpoint must support structured outputs for Team.
+The [host](../src/SimpleAgent.Hosting/Hosting/ReviewFormat.cs) checks the schema again locally.
+Each visible tool output has a one-based ID in the execution list. For example, given
+`<evidence id="1" tool="read_file">` with the output `Sealed crates = 17`, a reviewer could return
+
+```json
+{
+  "verdict": "correct",
+  "correction": "17",
+  "reason": "The draft used the total crate count.",
+  "evidence": [{ "id": 1, "quote": "Sealed crates = 17" }]
+}
+```
+
+- `approve` keeps the draft. `uncertain` signals insufficient evidence. Both require a null correction.
+- `correct` requires a nonempty replacement and at least one exact quote from a visible output.
+  A source URL alone cannot justify a change. Matching confirms provenance but cannot prove the reasoning.
+- SealBot checks recognized widget fences against its existing typed rendering contracts.
+- Duplicate keys, unexpected fields, invalid references and malformed decisions retain the draft.
+  Unsupported schemas, incomplete transport responses and attempted reviewer tool calls still fail the run.
 
 ## Pilot results
 

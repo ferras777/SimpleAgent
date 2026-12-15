@@ -16,7 +16,12 @@ public sealed class ReviewHandoffTests
         string padding = string.Concat(Enumerable.Repeat("🐟&<>", 8000));
         string original = padding + " Elm Quay 17 " + padding;
         var result = Draft(original, "41", original, "later", null);
-        string payload = ReviewHandoff.Create("Elm Quay?", result);
+        var visible = new Dictionary<int, string>();
+        string payload = ReviewHandoff.Create("Elm Quay?", result, visible);
+        Assert.Equal([3, 4, 2], visible.Keys);
+        Assert.Contains("Elm Quay 17", visible[3]);
+        Assert.DoesNotContain("excerpt", visible[3]);
+        Assert.True(visible[3].Length < original.Length);
         Assert.True(payload.Length <= ReviewHandoff.LIMIT);
         var root = XElement.Parse($"<root>{payload}</root>");
         Assert.Equal("41", root.Element("draft")!.Value);

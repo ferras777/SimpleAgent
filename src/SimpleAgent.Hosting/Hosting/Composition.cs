@@ -152,19 +152,29 @@ public static class AgentHost
 
     /// <summary>Registers a stateless reviewer on the host's shared chat connection.</summary>
     /// <param name="services">The host service collection.</param>
-    public static void RegisterReview(IServiceCollection services) =>
+    public static void RegisterReview(IServiceCollection services) => RegisterReview(services, null);
+
+    private static void RegisterReview(IServiceCollection services, Func<string, string, bool>? validateWidgets) =>
         services.AddSingleton<IReviewAgent>(sp => new ReviewAgent(
             new PlanningChatClient(sp.GetRequiredService<Microsoft.Extensions.AI.IChatClient>(),
-                sp.GetRequiredService<IOptions<OpenAiOptions>>())));
+                sp.GetRequiredService<IOptions<OpenAiOptions>>()), new ReviewFormat(validateWidgets)));
 
     /// <summary>Builds a host for a desktop conversation with a single progress sink.</summary>
     /// <param name="observer">Receives lifecycle notifications.</param>
     /// <param name="progress">Receives provider events.</param>
-    public static IHost Desktop(IRunObserver observer, IResponseProgress progress)
+    public static IHost Desktop(IRunObserver observer, IResponseProgress progress) =>
+        Desktop(observer, progress, null);
+
+    /// <summary>Builds a desktop host that also verifies reviewed widget payloads.</summary>
+    /// <param name="observer">Receives lifecycle notifications.</param>
+    /// <param name="progress">Receives provider events.</param>
+    /// <param name="validateWidgets">Checks a candidate answer for the current question.</param>
+    public static IHost Desktop(IRunObserver observer, IResponseProgress progress,
+        Func<string, string, bool>? validateWidgets)
     {
         var builder = CreateBuilder();
         Register(builder, false, true, null, () => new HttpClientHandler { AllowAutoRedirect = false });
-        RegisterReview(builder.Services);
+        RegisterReview(builder.Services, validateWidgets);
         builder.Services.AddSingleton(observer);
         builder.Services.AddSingleton(progress);
         return builder.Build();
