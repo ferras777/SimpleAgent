@@ -3,7 +3,7 @@ namespace SimpleAgent.Storage;
 /// <summary>Publishes a complete file at a fresh user-selected destination.</summary>
 internal sealed class OutputFile
 {
-    internal OutputFile(string path, string extension)
+    internal OutputFile(string path, string extension, bool resume = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (!Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase))
@@ -17,7 +17,7 @@ internal sealed class OutputFile
             throw new DirectoryNotFoundException("The output directory does not exist.");
         }
 
-        if (File.Exists(FullPath) || Directory.Exists(FullPath))
+        if ((!resume && File.Exists(FullPath)) || Directory.Exists(FullPath))
         {
             throw new IOException($"Choose a fresh output filename: {Name} already exists.");
         }

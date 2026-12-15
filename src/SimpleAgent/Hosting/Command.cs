@@ -19,6 +19,9 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
     internal bool Clarify { get; init; }
     internal string? MemoryProfile { get; init; }
     internal MemoryCommand? Memory { get; init; }
+    internal string? Checkpoint { get; init; }
+    internal bool Resume { get; init; }
+    internal int? PauseAfter { get; init; }
     internal bool Plan { get; init; }
     internal string? SessionName { get; init; }
 
@@ -80,11 +83,14 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
         bool web = true;
         bool plain = false;
         bool clarify = false;
+        string? checkpoint = null;
+        bool resume = false;
+        int? pauseAfter = null;
         string? memory = null;
         string? session = null;
         string? file = null;
         string? mcpConfigPath = null;
-        OutputFile? report = null;
+        string? report = null;
         OutputFile? recording = null;
         List<string> words = [];
         for (int i = 1; i < args.Length; i++)
@@ -99,6 +105,17 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
                     break;
                 case "--clarify" when !demo:
                     clarify = true;
+                    break;
+                case "--checkpoint" or "--resume" when !demo && checkpoint is null && i + 1 < args.Length
+                    && !args[i + 1].StartsWith("--", StringComparison.Ordinal):
+                    resume = args[i] == "--resume";
+                    checkpoint = args[++i];
+                    ArgumentException.ThrowIfNullOrWhiteSpace(checkpoint);
+                    break;
+                case "--pause-after" when !demo && pauseAfter is null && i + 1 < args.Length
+                    && int.TryParse(args[i + 1], out int count) && count > 0:
+                    pauseAfter = count;
+                    i++;
                     break;
                 case "--memory" when !demo && memory is null && i + 1 < args.Length
                     && !args[i + 1].StartsWith("--", StringComparison.Ordinal):
@@ -121,7 +138,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
                     break;
                 case "--out" when !demo && report is null && i + 1 < args.Length
                     && !args[i + 1].StartsWith("--", StringComparison.Ordinal):
-                    report = new OutputFile(args[++i], ".md");
+                    report = args[++i];
                     break;
                 case "--file" when !demo && file is null && i + 1 < args.Length
                     && !args[i + 1].StartsWith("--", StringComparison.Ordinal):
@@ -145,9 +162,19 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
             throw new ArgumentException("Supply a question after 'ask'.");
         }
 
+        if (checkpoint is not null && (file is not null || session is not null || memory is not null))
+        {
+            throw new ArgumentException("Checkpointed research cannot use --file, --session or --memory.");
+        }
+        if (pauseAfter is not null && checkpoint is null)
+        {
+            throw new ArgumentException("--pause-after requires --checkpoint or --resume.");
+        }
         return new(question, demo, file, web, plain)
         {
-            Report = report, Recording = recording, McpConfigPath = mcpConfigPath, Clarify = clarify,
+            Resume = resume, Checkpoint = checkpoint, PauseAfter = pauseAfter,
+            Report = report is null ? null : new OutputFile(report, ".md", resume), Recording = recording,
+            McpConfigPath = mcpConfigPath, Clarify = clarify,
             MemoryProfile = memory, SessionName = session
         };
     }

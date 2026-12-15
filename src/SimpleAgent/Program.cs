@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using SimpleAgent.Durability;
 using SimpleAgent.Evaluation;
 using SimpleAgent.Hosting;
 using SimpleAgent.Logic;
@@ -96,6 +97,11 @@ internal static class Program
 
             return 0;
         }
+        catch (ResearchPausedException)
+        {
+            Console.WriteLine("Task paused. Repeat the same question and options with --resume NAME.");
+            return PAUSED;
+        }
         catch (OperationCanceledException)
         {
             Console.Error.WriteLine("Run cancelled.");
@@ -115,6 +121,7 @@ internal static class Program
         }
     }
 
+    private const int PAUSED = 3;
     private const int RUN_ERROR = 1;
     private const int SETUP_ERROR = 2;
     private const int CANCELLED = 130;
@@ -132,8 +139,11 @@ internal static class Program
           demo [--plain]                            Replay a research task offline
           plan [--session NAME] "goal"              Draft a plan, optionally saving local history and todos
           replay recording.jsonl [--plain]          Play a recorded run offline
-          ask "question" [--file path] [--no-web]   Run a task with OpenAI
-                         [--clarify]                Allow one question and per-call MCP approvals on stdin
+          ask "question" [--file path] [--no-web]   Run a research task
+                         [--clarify]                Allow one question and per-call approvals on stdin
+                         [--checkpoint NAME]        Start durable Responses research
+                         [--resume NAME]            Continue the exact checkpointed task
+                         [--pause-after N]          Pause after N total turns if more work remains
                          [--memory PROFILE]         Recall matching local notes
                          [--session NAME]           Continue a named provider conversation
                          [--mcp-config path]       Load MCP servers from a local JSON file

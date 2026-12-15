@@ -40,6 +40,20 @@ public sealed class AgentRunner : IAgentRunner
         _logger = logger;
     }
 
+    /// <summary>Connects a single research invocation to its durable journal.</summary>
+    /// <param name="client">The model provider.</param>
+    /// <param name="tools">The local function dispatcher.</param>
+    /// <param name="observer">The lifecycle observer.</param>
+    /// <param name="options">The validated run limits.</param>
+    /// <param name="logger">The run diagnostics logger.</param>
+    /// <param name="journal">The journal scoped to the current invocation.</param>
+    public AgentRunner(IModelClient client, ILocalTools tools, IRunObserver observer, IOptions<RunOptions> options,
+        ILogger<AgentRunner> logger, IRunJournal journal) : this(client, tools, observer, options, logger)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        _journal = journal;
+    }
+
     /// <summary>Runs a task and returns the final answer and its observed evidence.</summary>
     /// <param name="task">The user's question and available tools.</param>
     /// <param name="token">Cancels model requests and pending local work.</param>
@@ -67,7 +81,7 @@ public sealed class AgentRunner : IAgentRunner
         ArgumentNullException.ThrowIfNull(task);
         token.ThrowIfCancellationRequested();
         await using var run = new RunContext(task, _client, _observer, _tools, externalTools, clarification,
-            _maxTurns, _maxTokens, _maxExternalTools, _policies);
+            _maxTurns, _maxTokens, _maxExternalTools, _policies, _journal);
         var chat = new RunChatClient(run);
         var agent = CreateHarness(chat, _maxTurns);
         using var telemetry = agent.GetService<OpenTelemetryAgent>();
@@ -148,6 +162,7 @@ public sealed class AgentRunner : IAgentRunner
     private readonly int _maxTurns;
     private readonly long? _maxTokens;
     private readonly AgentPolicies _policies;
+    private readonly IRunJournal? _journal;
     private readonly int? _maxExternalTools;
     private readonly ILogger<AgentRunner> _logger;
 }

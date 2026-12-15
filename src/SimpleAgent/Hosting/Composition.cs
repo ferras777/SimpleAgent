@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Demo;
+using SimpleAgent.Durability;
 using SimpleAgent.Evaluation;
 using SimpleAgent.Logic;
 using SimpleAgent.Mcp;
@@ -60,6 +61,23 @@ internal static class Composition
             return handler;
         });
         builder.Services.PostConfigure<SessionOptions>(settings => settings.SessionName = command.SessionName);
+        if (command.Checkpoint is { } name)
+        {
+            builder.Services.AddOptions<JournalOptions>().Configure(settings =>
+            {
+                settings.Name = name;
+                settings.Resume = command.Resume;
+                settings.PauseAfter = command.PauseAfter;
+                settings.Report = command.Report?.FullPath;
+                settings.Clarify = command.Clarify;
+                settings.McpConfig = command.McpConfigPath;
+            }).Validate(settings => settings.IsValid,
+                "Use 1–64 ASCII letters, digits, hyphens or underscores for checkpoints.")
+                .ValidateOnStart();
+            builder.Services.AddOptions<OpenAiOptions>().Validate(o => o.ChatEndpoint is null,
+                "Checkpointed research requires the Responses provider.").ValidateOnStart();
+            builder.Services.AddSingleton<IRunJournal, FileRunJournal>();
+        }
         if (command.Report is { } report)
         {
             builder.Services.AddSingleton<IReportWriter>(_ => new MarkdownReportWriter(report));
@@ -79,7 +97,8 @@ internal static class Composition
         builder.Services.AddSingleton<IResponseProgress>(sp => sp.GetRequiredService<IRunTrace>());
         if (command.Clarify)
         {
-            builder.Services.AddSingleton<IUserClarification>(_ => new ConsoleClarification(Console.In, Console.Error));
+            builder.Services.AddSingleton<IUserClarification>(_ =>
+                new ConsoleClarification(Console.In, Console.Error, command.Checkpoint is not null));
         }
 
         builder.Services.AddSingleton<ITaskSession, ConsoleSession>();

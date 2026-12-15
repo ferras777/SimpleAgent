@@ -78,6 +78,11 @@ A weak table associates each opaque continuation object with its messages. Other
 that history by guessing or reusing the text of the ID. The SDK receives the messages and current
 tool declarations without a server continuation.
 
+The optional [research journal](durable-execution.md) intercepts completed provider turns and tool
+receipts in the run context. The harness rebuilds the same order, IDs, approvals and budget accounting
+on resume. The CLI owns storage. [User-managed notes](memory.md) remain separate from task checkpoints.
+[Tool policies](policies.md) narrow the per-turn declarations and dispatch permissions before model input.
+
 The [research context provider](../src/SimpleAgent.OpenAI/Context/ResearchContextProvider.cs)
 composes instructions and trusted developer messages for each provider request. This lets evidence,
 available tools and recovery state change inside a single Harness run. The explicit invocation context

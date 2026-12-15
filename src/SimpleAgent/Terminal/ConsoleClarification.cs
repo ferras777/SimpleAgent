@@ -1,5 +1,6 @@
 using SimpleAgent.Abstractions;
 using SimpleAgent.Hosting;
+using SimpleAgent.Durability;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
 
@@ -12,19 +13,26 @@ internal sealed class ConsoleClarification : IUserClarification, IToolApproval
     public async Task<bool> ApproveAsync(FunctionCall call, CancellationToken token)
     {
         string args = System.Text.Json.JsonSerializer.Serialize(call.Arguments);
-        await _output.WriteLineAsync($"Allow tool {call.Name} with arguments {args}? Type yes to allow once.");
+        string pause = _canPause ? " Type pause to decide on resume." : string.Empty;
+        await _output.WriteLineAsync($"Allow tool {call.Name} with arguments {args}? Type yes to allow once.{pause}");
         await _output.FlushAsync(token);
         string? reply = await Task.Run(() => _input.ReadLineAsync(token).AsTask(), token).WaitAsync(token);
+        if (_canPause && string.Equals(reply?.Trim(), "pause", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ResearchPausedException();
+        }
         return string.Equals(reply?.Trim(), "yes", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Connects the clarification channel to the CLI streams.</summary>
     /// <param name="input">The stream used to read the user's reply.</param>
     /// <param name="output">The stream used to show the question.</param>
-    public ConsoleClarification(TextReader input, TextWriter output)
+    /// <param name="canPause">Whether a durable journal can restore the pending approval.</param>
+    public ConsoleClarification(TextReader input, TextWriter output, bool canPause = false)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
+        _canPause = canPause;
         _input = input;
         _output = output;
     }
@@ -56,6 +64,7 @@ internal sealed class ConsoleClarification : IUserClarification, IToolApproval
     }
 
     private const int MAX_REPLY_LENGTH = 1024;
+    private readonly bool _canPause;
     private readonly TextReader _input;
     private readonly TextWriter _output;
 }
