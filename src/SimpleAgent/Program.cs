@@ -29,6 +29,42 @@ internal static class Program
 
         try
         {
+            if (args is ["chatgpt"] or ["chatgpt", _])
+            {
+                using var chat = new CodexChat();
+                using var cancel = new CancellationTokenSource();
+                ConsoleCancelEventHandler stop = (_, e) =>
+                {
+                    e.Cancel = true;
+                    cancel.Cancel();
+                };
+                Console.CancelKeyPress += stop;
+                try
+                {
+                    Console.Error.WriteLine("ChatGPT · " + await chat.LoginAsync(cancel.Token));
+                    if (args is [_, var question])
+                    {
+                        Console.WriteLine(await chat.SendAsync(question, cancel.Token));
+                        return 0;
+                    }
+
+                    Console.Error.WriteLine("Enter a message or /exit.");
+                    while (await Console.In.ReadLineAsync(cancel.Token) is { } line && line != "/exit")
+                    {
+                        if (!string.IsNullOrWhiteSpace(line))
+                        {
+                            Console.WriteLine(await chat.SendAsync(line, cancel.Token));
+                        }
+                    }
+
+                    return 0;
+                }
+                finally
+                {
+                    Console.CancelKeyPress -= stop;
+                }
+            }
+
             Command command = Command.Parse(args);
             using IHost host = buildHost(command);
             try
@@ -112,6 +148,7 @@ internal static class Program
                     [--limit N] [--id ID]           Default 2 tasks; repeat --id to select tasks
                     [--max-requests N] [--no-web]   Default 8 model requests across the batch
                     [--report metrics.jsonl]       Save per-task scores, tool calls, errors, turns and tokens
+          chatgpt [question]                      Chat via Codex with ChatGPT sign-in
           demo [--plain]                            Replay a research task offline
           replay recording.jsonl [--plain]          Play a recorded run offline
           ask "question" [--file path] [--no-web]   Run a task with OpenAI
@@ -121,7 +158,7 @@ internal static class Program
                          [--out file.md]            Export a Markdown report to a new file
                          [--plain]                  Disable color and animation
 
-        Set OPENAI_API_KEY for live tasks. Attach text or JSON (32 KiB), CSV/XLSX (4 MiB), PNG/JPEG, DOCX or PDF (2 MiB).
+        Set OPENAI_API_KEY for API tasks. Attach text or JSON (32 KiB), CSV/XLSX (4 MiB), PNG/JPEG, DOCX or PDF (2 MiB).
         Attach a local ZIP (4 MiB) to list files and open selected text, JSON, PDF, CSV or XLSX entries.
         Include a public HTTPS link to read an HTML page, PDF, CSV or XLSX. --no-web disables built-in web tools.
         WAV/MP3 voice notes: up to 30 seconds, one OpenAI transcription attempt per task.
