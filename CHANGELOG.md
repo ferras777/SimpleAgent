@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.72.0** Rehearse worker recovery across an isolated Linux guest reboot and verify that a second due job runs exactly once.
+
 **v2.71.0** resolves [saved document facts](docs/autonomous-tasks.md#document-citations-in-final-claims) in final claims.
 
 **v2.70.0** reports the [structured case comparison](docs/autonomous-pilot.md#structured-records-follow-up-on-v2680) on v2.68.0.
