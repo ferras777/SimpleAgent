@@ -45,6 +45,12 @@ The reader shares the public HTTPS address checks, redirect policy and deadline 
 
 ## Archive tools
 
+**Multiple text attachments** use stable document handles in `read_file` when the active
+file has a text view. For example, send `{"document":"file1","expected_text":null}`
+and `{"document":"file2","expected_text":null}` in the same turn. Both calls keep their own
+source names. A batch without explicit handles fails. A single legacy read can still use
+the active file. `select_attachment` changes that file for the next turn.
+
 **Archive tools** work with one local ZIP. `archive_list` returns the case-sensitive paths, declared sizes and supported types. `archive_open` opens a selected TXT, Markdown, JSON, text PDF, CSV or XLSX in memory. With `inspect=true`, the tool also sends the complete selected TXT, Markdown, JSON or CSV to the model if the decoded text fits in 512 UTF-16 code units. Larger members and other formats return only a receipt. On the next turn, pass its handle (such as `zip1`) to `read_file`, `json_list`, the PDF tools or the table tools. Opening the same member again reuses the handle. The archive can contain up to 32 entries and 8 MiB of expanded data. A task may open six distinct files. Each member also keeps its file type's existing reader limits. Nested archives and encrypted inputs are unsupported.
 
 When there are more unopened files than available slots, the agent requests one function call at a time while the remaining turns exceed the number of free slots plus two. This leaves room for processing and the answer. As the budget tightens, the model can batch independent calls again.

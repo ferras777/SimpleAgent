@@ -54,7 +54,7 @@ internal sealed class LocalFunctionDispatcher
     private static FormatException Unavailable() => new("This tool is unavailable.");
 
     internal ToolExecution Execute(FunctionCall call, Attachment? attachment, DocumentCatalog? catalog,
-        CancellationToken token = default)
+        CancellationToken token = default, bool requireTextHandle = false)
     {
         ArgumentNullException.ThrowIfNull(call);
         try
@@ -67,6 +67,24 @@ internal sealed class LocalFunctionDispatcher
             }
 
             bool archivedText = call.Name == ToolNames.READ_FILE && attachment?.Archive is not null;
+            if (call.Name == ToolNames.READ_FILE && !archivedText)
+            {
+                if (args.TryGetProperty(DOCUMENT, out var selected))
+                {
+                    string value = selected.GetString() ?? throw Unavailable();
+                    var handle = DocumentHandle.Parse(value);
+                    if (!handle.IsAttachment || attachment?.HasText != true || catalog is null
+                        || !catalog.HandlesFor(call.Name, attachment).Contains(handle))
+                    {
+                        throw new FormatException("Choose a text document listed for this turn.");
+                    }
+                    attachment = catalog.ResolveFile(handle);
+                }
+                else if (requireTextHandle)
+                {
+                    throw new FormatException("Specify the document handle for each read_file call in this batch.");
+                }
+            }
             if (archivedText || call.Name is ToolNames.PDF_SEARCH or ToolNames.PDF_READ_PAGE or ToolNames.TABLE_LIST
                 or ToolNames.TABLE_READ or ToolNames.TABLE_QUERY or ToolNames.JSON_LIST)
             {
@@ -94,7 +112,7 @@ internal sealed class LocalFunctionDispatcher
             }
             if (SupportsTextCheck(call.Name) && attachment is not null)
             {
-                string source = args.TryGetProperty("document", out var handle)
+                string source = args.TryGetProperty(DOCUMENT, out var handle)
                     ? $"{handle.GetString()}/{attachment.Name}" : attachment.Name;
                 return CheckText(result, args, source);
             }
@@ -146,7 +164,7 @@ internal sealed class LocalFunctionDispatcher
 
     private static Attachment? SelectDocument(JsonElement args, Attachment? local, DocumentCatalog? catalog)
     {
-        if (!args.TryGetProperty("document", out var selected))
+        if (!args.TryGetProperty(DOCUMENT, out var selected))
         {
             return catalog is { Count: > 0 } or { MemberCount: > 0 }
                 ? throw new FormatException("Choose a document handle from the available tools.")
@@ -159,6 +177,7 @@ internal sealed class LocalFunctionDispatcher
             catalog?.ResolveFile(handle) ?? throw new FormatException("Unknown web document handle.");
     }
 
+    private const string DOCUMENT = "document";
     private const string EXPECTED_TEXT = "expected_text";
     private readonly IReadOnlyDictionary<string, Func<ToolInput, ToolExecution>> _handlers;
 }

@@ -100,7 +100,7 @@ public sealed class LocalTools : ILocalTools
 
         if (call.Name != ToolNames.TRANSCRIBE_AUDIO)
         {
-            return _local.Execute(call, attachment, allowance.AvailableDocuments, token);
+            return _local.Execute(call, attachment, allowance.AvailableDocuments, token, allowance.RequireTextHandle);
         }
 
         return await TranscriptionFunction.ExecuteAsync(call, attachment, allowance, _transcription, token);

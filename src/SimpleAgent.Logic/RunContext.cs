@@ -130,6 +130,7 @@ internal sealed class RunContext : IAsyncDisposable
             _journal?.Record(response);
             AgentTelemetry.RecordUsage(response.Tokens);
         }
+        _allowance.PrepareTextReads(response.Calls.Count(call => call.Name == ToolNames.READ_FILE));
         _observer.ModelFinished(response);
         if (_remainingCalls is { } remaining)
         {

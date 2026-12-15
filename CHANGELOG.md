@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.55.0** supports [explicit text attachment handles](docs/tool-reference.md) in batched reads.
+
 **v2.54.0** requires [formula citations](docs/autonomous-tasks.md#calculation-citations) to match the actual input rows.
 
 **v2.53.0** compares [tool compliance and citation recovery](docs/autonomous-pilot.md#calculator-verification) across saved rounds.
