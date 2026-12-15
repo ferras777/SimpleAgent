@@ -25,7 +25,8 @@ internal sealed class RunChatClient : IChatClient
         token.ThrowIfCancellationRequested();
         var call = _pending?.Calls.SingleOrDefault(item => item.Id.Value == request.ToolCall.CallId)
             ?? throw new InvalidDataException("Unknown approval request.");
-        bool approved = !_run.RequiresApproval(call.Name) || channel is not null && await channel.ApproveAsync(call, token);
+        bool approved = _run.RecordedDecision(call) ?? (!_run.RequiresApproval(call.Name)
+            || channel is not null && await channel.ApproveAsync(call, token));
         if (!approved)
         {
             _denied.Add(call.Id.Value, _run.Reject(call));

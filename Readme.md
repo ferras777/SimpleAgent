@@ -7,7 +7,8 @@ The CLI, GAIA evaluator and SealBot run on **Microsoft Agent Framework** using `
 Research and planning use a shared `IChatClient` pipeline. See the
 [provider substitution test](tests/SimpleAgent.Tests/OpenAI/ResearchProviderTests.cs) and
 [architecture guide](docs/architecture.md) for the extension points.
-Try [tool policies](docs/policies.md), [local memory](docs/memory.md), [context budgets](docs/context.md), [planning](#plan-a-task), [named sessions](#named-sessions),
+Try [durable execution](docs/durable-execution.md), [tool policies](docs/policies.md),
+[local memory](docs/memory.md), [context budgets](docs/context.md), [planning](#plan-a-task), [named sessions](#named-sessions),
 [local diagnostics](#local-diagnostics) or [evaluation reports](#inspect-a-gaia-evaluation-report).
 
 ![SealBot with one MCP server connected plots monthly order counts from the attached orders.csv file.](docs/sealbot-csv-chart.png)
@@ -1210,6 +1211,12 @@ The left column measures seconds from the start of the trace. A diamond opens a 
 One task can span several model turns. On each turn the client posts to `https://api.openai.com/v1/responses` with streaming enabled. It reads server-sent events until a terminal event arrives. For a completed response containing local function calls, it executes each call and posts the outputs together with their original `call_id` values and `previous_response_id`. When the response contains an answer and no pending calls, the run ends. [Function calling](https://developers.openai.com/api/docs/guides/function-calling) · [Streaming events](https://developers.openai.com/api/docs/guides/streaming-responses)
 
 Live research requests set `store: true` so OpenAI can continue the previous response. The question, any invoked file contents and subsequent tool outputs become part of the API session. The utility writes its trace to standard output. Redirect it to keep a local transcript. [OpenAI conversation state and storage](https://developers.openai.com/api/docs/guides/conversation-state)
+
+### Durable tasks
+
+Use `ask --checkpoint NAME` to journal a Responses research task across restarts. Repeat the same
+question and options with `--resume NAME` to rebuild completed turns and continue pending work.
+See [pause, resume and effect handling](docs/durable-execution.md) for limits and examples.
 
 ### Named sessions
 

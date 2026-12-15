@@ -38,7 +38,7 @@ internal sealed class ConsoleSession : ITaskSession
     {
         var attachment = command.File is null ? null : await AgentHost.LoadAttachmentAsync(command.File, token);
         var task = new AgentTask(command.Question, command.Web, attachment, command.Evaluation is not null,
-            command.Report is not null, allowWebDocuments: !command.Demo);
+            command.Report is not null, allowWebDocuments: !command.Demo && command.Checkpoint is null);
         if (externalTools is not null)
         {
             task = task.WithExternalTools(externalTools.Definitions);

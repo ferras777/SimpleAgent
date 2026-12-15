@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.6.0** adds [durable CLI research](docs/durable-execution.md). Pause after a turn or before
+an approval, rebuild completed turns and tool receipts, and stop on ambiguous external effects.
+
 **v2.5.0** adds [shared tool policies](docs/policies.md) for CLI, SealBot and evaluation.
 Set per-category consent and one hosted and local tool call allowance.
 

@@ -10,8 +10,10 @@ internal sealed class RunContext : IAsyncDisposable
 {
     internal RunContext(AgentTask task, IModelClient client, IRunObserver observer, ILocalTools tools,
         IExternalTools? externalTools, IUserClarification? clarification, int maxTurns, long? maxTokens = null,
-        int? maxExternalTools = null, AgentPolicies? policies = null)
+        int? maxExternalTools = null, AgentPolicies? policies = null, IRunJournal? journal = null)
     {
+        _journal = journal;
+        _journal?.Open(task);
         _task = task;
         _client = client;
         _observer = observer;
@@ -32,9 +34,13 @@ internal sealed class RunContext : IAsyncDisposable
     internal bool RequiresApproval(string name) =>
         _policies.Permission(_task, name) == ToolPermission.RequireApproval;
 
+    internal bool? RecordedDecision(FunctionCall call) =>
+        _journal?.Result(call) is not null ? !_journal.WasDenied(call) : null;
+
     internal ToolExecution Reject(FunctionCall call)
     {
         var result = ToolExecution.Failed(call, "The user did not approve this operation.");
+        _journal?.Record(result, denied: true);
         _observer.ToolStarted(call);
         _observer.ToolFinished(result);
         return result;
@@ -57,9 +63,14 @@ internal sealed class RunContext : IAsyncDisposable
         {
             turn = ExternalToolSelection.Select(turn, limit, History.Last);
         }
-        var response = await AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL,
-            () => _client.SendAsync(turn, History.Last, token));
-        AgentTelemetry.RecordUsage(response.Tokens);
+        var response = _journal?.Restore(History.Count);
+        if (response is null)
+        {
+            response = await AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL,
+                () => _client.SendAsync(turn, History.Last, token));
+            _journal?.Record(response);
+            AgentTelemetry.RecordUsage(response.Tokens);
+        }
         _observer.ModelFinished(response);
         if (_remainingCalls is { } remaining)
         {
@@ -93,6 +104,15 @@ internal sealed class RunContext : IAsyncDisposable
         {
             _remainingCalls--;
         }
+        if (_journal?.Result(call) is { } recorded)
+        {
+            return recorded;
+        }
+        if (turn.Tools.Contains(call.Name) && (turn.ExternalTools.ContainsKey(call.Name)
+            || call.Name == ToolNames.WRITE_REPORT))
+        {
+            _journal?.BeginEffect(call);
+        }
         var execution = await AgentTelemetry.MeasureAsync(AgentTelemetry.TOOL,
             () => _dispatcher.ExecuteAsync(turn, call, _allowance, _webSession, token));
         if (execution.FileNumber is { } number)
@@ -107,7 +127,9 @@ internal sealed class RunContext : IAsyncDisposable
             }
         }
 
-        return _allowance.Admit(execution);
+        var admitted = _allowance.Admit(execution);
+        _journal?.Record(admitted, denied: false);
+        return admitted;
     }
 
     internal void Start(FunctionCall call) => _observer.ToolStarted(call);
@@ -135,6 +157,7 @@ internal sealed class RunContext : IAsyncDisposable
     private readonly AttachmentAllowance _allowance;
     private readonly IInteractiveWebSession? _webSession;
     private readonly AgentPolicies _policies;
+    private readonly IRunJournal? _journal;
     private int? _remainingCalls;
     private readonly int _maxTurns;
     private readonly int? _maxExternalTools;
