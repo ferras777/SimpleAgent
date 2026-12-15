@@ -26,10 +26,19 @@ public sealed class AttachmentAllowance
     public AgentTask PrepareTurn(AgentTask task)
     {
         ArgumentNullException.ThrowIfNull(task);
+        RequireTextHandle = false;
         _currentFile = task.Attachment;
         _turnDocuments = Documents.Snapshot(task.Files);
         return task.WithDocuments(_turnDocuments);
     }
+
+    /// <summary>Requires an explicit document on each batched read of multiple attached text files.</summary>
+    /// <param name="readCount">Number of read_file calls requested on this turn.</param>
+    public void PrepareTextReads(int readCount) =>
+        RequireTextHandle = readCount > 1 && _currentFile?.HasText == true && AvailableDocuments.HasAttachedText;
+
+    /// <summary>Gets whether falling back to the active file would make the current reads ambiguous.</summary>
+    public bool RequireTextHandle { get; private set; }
 
     /// <summary>Reserves a local OCR attempt before rendering or recognizing a page.</summary>
     public bool TryReadOcr() => _reads.TryReadOcr();

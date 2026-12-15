@@ -247,7 +247,8 @@ public sealed class AgentTask
     public AgentTask WithDocuments(DocumentCatalog documents)
     {
         ArgumentNullException.ThrowIfNull(documents);
-        if (!documents.HasAttachedTables && (documents.Count == 0 || !OffersBuiltInTool(ToolNames.OPEN_DOCUMENT)) &&
+        if (!documents.HasAttachedTables && !documents.HasAttachedText
+            && (documents.Count == 0 || !OffersBuiltInTool(ToolNames.OPEN_DOCUMENT)) &&
             (documents.MemberCount == 0 || Attachment?.Archive is null))
         {
             return this;
