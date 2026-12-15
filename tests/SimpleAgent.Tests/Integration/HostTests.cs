@@ -14,6 +14,15 @@ namespace SimpleAgent.Tests;
 public sealed class HostTests
 {
     [Fact]
+    public void OfflineResetDoesNotRequireModelCredentials()
+    {
+        using var host = Composition.Build(Command.Parse(["ask", "Hello"]), new MemoryConfigurationSource());
+        var store = host.Services.GetRequiredService<IConversationStore>();
+        store.Reset();
+        Assert.Null(store.Load());
+    }
+
+    [Fact]
     public void RemotePlaintextTelemetryIsRejectedBeforeExport()
     {
         var config = new MemoryConfigurationSource
