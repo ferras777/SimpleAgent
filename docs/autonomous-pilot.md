@@ -43,7 +43,9 @@ and shipment release in parallel mode. Different completion rates limit timing c
   price of 14. The answer quoted the delivered row and reported 56 instead of 378. The
   internal validator accepted it. The independent result and tool checks both failed.
 
-The selected rows and calculation must agree even when two rows come from the same observation.
+The [v2.54.0 citation check](autonomous-tasks.md#calculation-citations) now stops this
+invoice draft for review in both checked modes in an offline replay. The recorded v2.52.0
+scores above are unchanged. The new check has not had a live round.
 These four cases have informed multiple changes. A single round cannot establish general
 accuracy or justify changing the default.
 

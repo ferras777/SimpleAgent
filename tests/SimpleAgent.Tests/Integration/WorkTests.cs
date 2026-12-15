@@ -319,6 +319,37 @@ public sealed class WorkTests : IDisposable
     }
 
     [Fact]
+    public void FollowsChainedCalculationsToTheOriginalCitedRows()
+    {
+        const string units = "Delivered | 27";
+        const string price = "Price | 14";
+        const string other = "Returned | 4";
+        var item = new WorkItem
+        {
+            Name = "chain", Goal = "Run", Model = "m", Provider = "local", Limits = new WorkOptions(), Validate = true,
+            Steps = ["Read", "[calc:multiply F1.1 F1.2]", "[calc:add F2.1 F1.2]", "Answer"],
+            Results = ["Rows"], Evidence =
+            [
+                new WorkEvidence
+                {
+                    Step = 1, Sources = [new("S1.1", "read_file", "data.txt", $"{units}\n{price}\n{other}", "", true)],
+                    Facts = [new("F1.1", "S1.1", units), new("F1.2", "S1.1", price), new("F1.3", "S1.1", other)]
+                }
+            ]
+        };
+        foreach (int index in new[] { 1, 2 })
+        {
+            var step = WorkFormula.Parse(item, item.Steps, index)!.Evaluate(item)!;
+            item = item with { Results = item.Results.Add(step.Answer), Evidence = item.Evidence.Add(step.Evidence) };
+        }
+        var result = new WorkClaim("392", "392", "S3.1");
+        var unitPrice = new WorkClaim(price, price, "S1.1");
+        Assert.True(WorkFormula.InputsCited(item, [result, unitPrice, new(units, units, "S1.1")]));
+        Assert.False(WorkFormula.InputsCited(item, [result, unitPrice, new(other, other, "S1.1")]));
+        Assert.False(WorkFormula.InputsCited(item, [result, unitPrice, new(other, units, "S1.1")]));
+    }
+
+    [Fact]
     public async Task ComputesSavedFactsWithoutAModelRequestAsync()
     {
         var path = Path.Combine(_root.FullName, "input.txt");

@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.54.0** requires [formula citations](docs/autonomous-tasks.md#calculation-citations) to match the actual input rows.
+
 **v2.53.0** compares [tool compliance and citation recovery](docs/autonomous-pilot.md#calculator-verification) across saved rounds.
 
 **v2.52.0** recovers [citations for verbatim rows](docs/autonomous-tasks.md#recovering-literal-rows) without another model request.

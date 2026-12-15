@@ -308,6 +308,16 @@ Each calculation consumes one task tool slot and no model request. The final syn
 still needs its own request. Missing facts, ambiguous formats, overflow, zero divisors
 and exhausted tool budgets stop for review. Edit the remaining plan to recover.
 
+### Calculation citations
+
+When reporting a local formula result, include the exact saved input rows in the answer
+and cite them individually. For chained calculations, trace the operands back to the original
+document facts. Two facts from a single read share a source ID, so the host also matches
+their exact quotes. A mismatch stops the task for review without spending a model request
+to rewrite the conclusion. Check the equation and selected rows before resuming.
+This check establishes consistency. A consistently quoted but irrelevant row can still
+produce an incorrect answer.
+
 ## Answers from saved facts
 
 A checked final step can return a template with references to saved facts.
