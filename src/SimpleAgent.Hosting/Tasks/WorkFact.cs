@@ -56,6 +56,7 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
         Return only {"facts":["exact decisive line"]} with up to eight distinct verbatim passages copied from the
         first 1024 characters of a successful read. Include the label, value and unit together. Avoid guesses,
         commentary, calculations and conclusions about other files. Return just the requested rows.
+        When a numeric row has a measure label matching the question, preserve the entire row and its label.
         Put the decisive row first. Exclude alternatives, subtotals and unrelated rows unless requested.
         The host builds the step answer from the facts.
         If blocked, use {"answer":"reason","claims":[],"questions":["decision needed"],"conflicts":[],"assumptions":[]}.

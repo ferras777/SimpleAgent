@@ -224,6 +224,14 @@ internal sealed class WorkEngine : IWorkEngine
                 var current = work.Item;
                 if (buffered is null && WorkFormula.Parse(current, current.Steps, current.Results.Length) is { } formula)
                 {
+                    if (!formula.MatchesMeasures(current))
+                    {
+                        return work.Save(current with
+                        {
+                            State = WorkState.NeedsReview,
+                            Error = "Check the selected fact against the measure named in the goal."
+                        });
+                    }
                     if (current.Tools < current.Limits.MaxTools)
                     {
                         work.Save(current with { Tools = current.Tools + 1 });

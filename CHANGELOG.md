@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.56.0** checks [measure labels](docs/autonomous-tasks.md#measure-labels) before evaluating a formula.
+
 **v2.55.0** supports [explicit text attachment handles](docs/tool-reference.md) in batched reads.
 
 **v2.54.0** requires [formula citations](docs/autonomous-tasks.md#calculation-citations) to match the actual input rows.
