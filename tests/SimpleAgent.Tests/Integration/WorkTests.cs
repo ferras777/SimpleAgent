@@ -175,9 +175,42 @@ public sealed class WorkTests : IDisposable
         var result = await engine.ContinueAsync("lookup", false, null, default);
         var read = Assert.Single(result.Evidence[0].Sources);
         Assert.Equal("east.txt", read.Origin);
+        Assert.True(read.Covers("east.txt"));
+        Assert.False(read.Covers("west.txt"));
         Assert.Contains("east.txt", read.Excerpt);
         Assert.DoesNotContain("west.txt", read.Excerpt);
         await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("both", "[file:east.txt] Read", "Missing evidence from east.txt")]
+    [InlineData("Compare west.txt and east.txt", "Read", "Missing evidence from east.txt")]
+    [InlineData("Compare west.txt and northeast.txt", "Read", "accept")]
+    public void RequiresDistinctCitedInputsEvenWhenBothWereRead(string goal, string lookup, string expected)
+    {
+        var item = new WorkItem
+        {
+            Name = "verify", Goal = goal, Model = "m", Provider = "local", Limits = new WorkOptions(),
+            Files = [new("west.txt", "w"), new("east.txt", "e")],
+            Steps = [lookup, "Compare"], Results = ["Lookup"],
+            Evidence = [new WorkEvidence
+            {
+                Step = 1, Sources = [new("S1.1", "read_file", "west.txt", "West", "", true),
+                    new("S1.2", "read_file", "east.txt", "East", "", true)]
+            }]
+        };
+        var first = new WorkClaim("West", "West", "S1.1");
+        var second = new WorkClaim("East", "East", "S1.2");
+        var draft = new WorkDraft("West West", new WorkEvidence
+        {
+            Step = 2, Structured = true, Fulfilled = true, Claims = [first, first]
+        }, "");
+        Assert.Equal(expected, WorkValidation.Check(item, draft));
+        var fixedDraft = draft with
+        {
+            Answer = "West East", Evidence = draft.Evidence with { Claims = [first, second] }
+        };
+        Assert.Equal("accept", WorkValidation.Check(item, fixedDraft));
     }
 
     [Fact]

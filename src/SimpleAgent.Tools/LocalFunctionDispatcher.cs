@@ -90,7 +90,7 @@ internal sealed class LocalFunctionDispatcher
                     ToolNames.TABLE_READ or ToolNames.TABLE_QUERY => result.TableSummary ?? string.Empty,
                     _ => string.Empty
                 };
-                result = result.WithOrigin(location.Length == 0 ? attachment.Name : $"{attachment.Name} · {location}");
+                result = result.WithDocument(attachment.Name, location);
             }
             if (SupportsTextCheck(call.Name) && attachment is not null)
             {

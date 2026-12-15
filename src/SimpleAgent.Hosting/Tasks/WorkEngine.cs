@@ -341,6 +341,7 @@ internal sealed class WorkEngine : IWorkEngine
             rejected = item.PendingDraft,
             decisions = item.Replies,
             requireEvidence = item.Validate,
+            requiredDocuments = item.Validate ? WorkDocuments.Required(item, index) : [],
             evidence = item.History()
         });
         string question = INSTRUCTIONS + WorkEvidence.FORMAT + "\n" + context;
@@ -390,6 +391,7 @@ internal sealed class WorkEngine : IWorkEngine
         "Correct any rejected draft using fresh observations. " +
         "If requireEvidence is true, cite tool output and mark fulfilled true only when the step and, for the " +
         "final answer, all goal requirements have been met. " +
+        "Cite a claim from each requiredDocuments entry in this answer. Use prior source IDs when available. " +
         "Include sources and uncertainties. Keep intermediate results concise. " +
         "On the final step deliver the full answer in Markdown in the user's language. Only propose external changes explicitly requested in the goal through permitted MCP tools.\n";
     private readonly IServiceProvider _services;

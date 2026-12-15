@@ -37,5 +37,15 @@ internal static class WorkDocuments
         return names.Length == 1 ? names[0] : null;
     }
 
+    internal static string[] Required(WorkItem item, int index)
+    {
+        if (index + 1 < item.Steps.Length)
+        {
+            return Binding(item, item.Steps[index]) is { } bound ? [bound] : [];
+        }
+        var assigned = item.Steps.Select(step => Binding(item, step)).OfType<string>();
+        return [.. assigned.Concat(Mentioned(item, item.Goal)).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
     private const string PREFIX = "[file:";
 }

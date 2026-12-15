@@ -285,6 +285,15 @@ Compare the two records and quote both lines.
 An unbound step naming exactly one approved file starts on it and can switch files.
 A step naming several files can use all of them. Use `+ ` only in a parallel plan.
 
+### Document coverage
+
+With validation on, a bound step must cite its assigned input. The final answer must cite
+each bound file and each exact filename mentioned in the goal. Mention only required files
+in the goal. Background attachments can stay unmentioned. Each claim must match an observed
+quote. Reading a second file without citing it, or repeating a quote from the first file,
+cannot satisfy both requirements. A missing citation triggers the normal bounded repair path.
+The check establishes source coverage, not the meaning of the quote or the correctness of a join.
+
 ## Parallel research
 
 Use `--parallel --plan-only` or select **Run independent steps together** and review the plan.
