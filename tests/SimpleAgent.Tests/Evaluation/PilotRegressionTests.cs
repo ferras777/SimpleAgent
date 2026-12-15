@@ -25,6 +25,9 @@ public sealed class PilotRegressionTests : IDisposable
     [InlineData("single", "holdout", false)]
     [InlineData("sequential", "holdout", true)]
     [InlineData("parallel", "holdout", true)]
+    [InlineData("single", "structured", false)]
+    [InlineData("sequential", "structured", true)]
+    [InlineData("parallel", "structured", true)]
     public async Task GradesBothActualFileReadsForEachPilotCaseAsync(string mode, string suite, bool facts)
     {
         var cases = suite switch
@@ -32,6 +35,7 @@ public sealed class PilotRegressionTests : IDisposable
             "original" => PilotCase.All,
             "fresh" => PilotCase.Fresh,
             "holdout" => PilotCase.Holdout,
+            "structured" => PilotCase.Structured,
             _ => throw new ArgumentOutOfRangeException(nameof(suite))
         };
         foreach (var sample in cases)
@@ -311,8 +315,8 @@ public sealed class PilotRegressionTests : IDisposable
     {
         "stock" or "registry" => "add",
         "margin" or "balance" => "subtract",
-        "invoice" => "multiply",
-        "allocation" => "divide",
+        "invoice" or "packing" => "multiply",
+        "allocation" or "stipend" => "divide",
         _ => null
     };
 
@@ -341,7 +345,7 @@ public sealed class PilotRegressionTests : IDisposable
         {
             if (mode == "single")
             {
-                if (PilotCase.Holdout.Contains(sample))
+                if (PilotCase.Holdout.Contains(sample) || PilotCase.Structured.Contains(sample))
                 {
                     return Complete("pair",
                         Call("a", "read_file", """{"document":"file1","expected_text":null}"""),
@@ -366,7 +370,7 @@ public sealed class PilotRegressionTests : IDisposable
         if (previous is "west.txt" or "east.txt")
         {
             string line = previous == "west.txt" ? sample.WestLine : sample.EastLine;
-            Assert.Contains(line, request.GetProperty("input").ToString());
+            Assert.Contains(line, request.GetProperty("input")[0].GetProperty("output").GetString());
             string[] rows = invoiceOperand is null ? [line]
                 : (previous == "west.txt" ? sample.West : sample.East).Split('\n');
             return facts ? Complete("row", Message(JsonSerializer.Serialize(new { facts = rows })))
@@ -399,6 +403,8 @@ public sealed class PilotRegressionTests : IDisposable
         }
         string? calculation = sample.Id switch
         {
+            "packing" => """{"operation":"multiply","left":38,"right":17}""",
+            "stipend" => """{"operation":"divide","left":936,"right":12}""",
             "balance" => """{"operation":"subtract","left":830,"right":265}""",
             "registry" => """{"operation":"add","left":76,"right":58}""",
             "stock" => """{"operation":"add","left":47,"right":68}""",

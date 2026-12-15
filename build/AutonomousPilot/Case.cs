@@ -67,6 +67,43 @@ internal sealed record Case(string Id, string Question, string West, string East
     private const char FIELD = '|';
     private const char SPACE = ' ';
     private const string EQUALS = "=";
+    internal static readonly Case[] Structured =
+    [
+        new("supplier", "Which supplier has a current passed audit in the west and active express coverage " +
+            "in the east? Give the supplier name.",
+            "Record | Supplier name | Audit | Period\n" +
+            "Brook | Coral | passed | prior\nDew | Opal | passed | current\n" +
+            "Fog | Coral | failed | current\nMist | Indigo | passed | current\nRain | Ruby | passed | current",
+            "Service | Coverage | Supplier name | Record\n" +
+            "express | active | Coral | Wood\nexpress | expired | Opal | Oak\n" +
+            "standard | active | Ruby | Fir\nexpress | active | Indigo | Pine\nstandard | active | Opal | Ash",
+            "Indigo", "Mist | Indigo | passed | current", "express | active | Indigo | Pine"),
+        new("packing", "Compute the packing fee for west billable cartons at the east current fee per carton. " +
+            "Give the total as a whole number.",
+            "Lot | Measure | Count\nSun | shipped cartons | 54\nStar | waived cartons | 16\n" +
+            "Sky | billable cartons | 38\nCloud | planned cartons | 70",
+            "Tariff | Measure | Credits\nBay | prior fee per carton | 15\n" +
+            "Cape | current fee per pallet | 80\nCove | current fee per carton | 17\nPier | flat fee | 24",
+            "646", "Sky | billable cartons | 38", "Cove | current fee per carton | 17")
+            { Operation = ArithmeticOperation.Multiply },
+        new("festival", "Which performer is confirmed for the west evening slot and cleared for the east " +
+            "main stage? Give the performer name. Preserve tabs in the west row.",
+            "Performer name\tSlot\tBooking\tAgent\n" +
+            "Rowan\tmorning\tconfirmed\tFlax\nRiver\tevening\tconfirmed\tLime\n" +
+            "Robin\tevening\tconfirmed\tReed\nRaven\tevening\tpending\tFern",
+            "Stage | Performer name | Clearance\nmain | Raven | cleared\nmain | Rowan | cleared\n" +
+            "side | River | cleared\nmain | Robin | cleared\nmain | River | pending",
+            "Robin", "Robin\tevening\tconfirmed\tReed", "main | Robin | cleared"),
+        new("stipend", "Divide the west unrestricted funds equally among the east eligible fellows. " +
+            "Give the whole number of credits per fellow.",
+            "Ledger | Measure | Credits\nNorth | restricted funds | 144\nSouth | total funds | 1080\n" +
+            "Hill | unrestricted funds | 936\nGrove | reserve | 60",
+            "Roster | Measure | People\nBirch | ineligible fellows | 6\nAsh | applicants | 30\n" +
+            "Oak | all fellows | 18\nMaple | eligible fellows | 12",
+            "78", "Hill | unrestricted funds | 936", "Maple | eligible fellows | 12")
+            { Operation = ArithmeticOperation.Divide }
+    ];
+
     internal static readonly Case[] Holdout =
     [
         new("studio", "Which studio has west evening availability and an east certified recording booth? " +

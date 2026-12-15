@@ -18,6 +18,7 @@ internal static class Program
             [CHECK or LIVE, _] => Case.All,
             [CHECK or LIVE, _, FRESH] => Case.Fresh,
             [CHECK or LIVE, _, HOLDOUT] => Case.Holdout,
+            [CHECK or LIVE, _, STRUCTURED] => Case.Structured,
             _ => throw new ArgumentException("Use --check or --live, a new directory and optional suite flag.")
         };
         if (Directory.Exists(args[1])
@@ -176,6 +177,7 @@ internal static class Program
     private const string SINGLE = "single";
     private const string PARALLEL = "parallel";
     private const string CHECK = "--check";
+    private const string STRUCTURED = "--structured";
     private const string HOLDOUT = "--holdout";
     private const string FRESH = "--fresh";
     private const string LIVE = "--live";
