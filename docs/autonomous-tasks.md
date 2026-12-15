@@ -269,6 +269,14 @@ before **Allow once** or **Deny**. CLI users can inspect `task show NAME` and us
 executor and consumes task time. A crash after sending a request can leave its effects unknown.
 Check the remote system before approving a similar action again. Arguments may be stored locally.
 
+## Lookup and completion
+
+An intermediate lookup can finish while the overall goal remains open. The final step still
+requires a complete answer. A checked, local-only task can use its one step repair for a
+question explicitly marked as a missing lookup on a bound intermediate step. A repeated
+question, a request for a human decision or a question with no such marker pauses for input.
+This recovery never answers on the user's behalf. It is disabled for web and MCP tasks.
+
 ## Plan recovery
 
 The planner requests a strict JSON object. The host checks the full response, including the step

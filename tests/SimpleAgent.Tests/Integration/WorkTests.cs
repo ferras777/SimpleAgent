@@ -213,6 +213,50 @@ public sealed class WorkTests : IDisposable
         Assert.Equal("accept", WorkValidation.Check(item, fixedDraft));
     }
 
+    [Theory]
+    [InlineData(true, false, WorkState.Completed, 5)]
+    [InlineData(true, true, WorkState.WaitingForInput, 3)]
+    [InlineData(false, false, WorkState.WaitingForInput, 2)]
+    public async Task RecoversOneBoundLookupWithoutAnsweringUserDecisionsAsync(bool lookup, bool repeat,
+        WorkState expected, int calls)
+    {
+        string path = Path.Combine(_root.FullName, "east.txt");
+        await File.WriteAllTextAsync(path, "Lilac");
+        string question = Complete("ask", Message(JsonSerializer.Serialize(new
+        {
+            answer = "Lookup pending", claims = Array.Empty<string>(), needsLookup = lookup,
+            questions = new[] { lookup ? "Where is the file?" : "Which period?" },
+            assumptions = Array.Empty<string>(), conflicts = Array.Empty<string>()
+        })));
+        string step = Complete("record", Message("""
+            {"answer":"Lilac","stepComplete":true,"fulfilled":false,
+             "claims":[{"claim":"Lilac","source":"read_file","quote":"Lilac"}],
+             "conflicts":[],"questions":[],"assumptions":[]}
+            """));
+        var handler = new ScriptedHandler(PLAN.Replace("Compute", "[file:east.txt] Read"), question,
+            repeat ? question : Complete("lookup", Call("read", "read_file", "{}")),
+            step, Finding("final", "S1.1", "Lilac", "Lilac"));
+        using var host = Build(handler);
+        await host.StartAsync();
+        var result = await host.Services.GetRequiredService<IWorkEngine>()
+            .StartValidatedAsync("decision", "Summarize", [path], false, false, null, default);
+        Assert.Equal(expected, result.State);
+        Assert.Equal(calls, result.Requests);
+        Assert.Equal(lookup ? 1 : 0, result.Repairs);
+        Assert.Empty(result.Replies);
+        if (expected == WorkState.Completed)
+        {
+            Assert.True(result.Evidence[0].Fulfilled);
+            Assert.Equal("Lilac", result.Results[^1]);
+        }
+        else
+        {
+            Assert.NotNull(result.Question);
+            Assert.Empty(result.Results);
+        }
+        await host.StopAsync();
+    }
+
     [Fact]
     public async Task RecordsTheSelectedFileForEachReadAsync()
     {
