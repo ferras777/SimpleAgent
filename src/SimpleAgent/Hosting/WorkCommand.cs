@@ -26,6 +26,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
             string? skill = null;
             string? profile = null;
             bool web = false;
+            bool mcp = false;
             bool planOnly = false;
             bool validate = false;
             for (int i = 0; i < values.Length - 1; i++)
@@ -36,6 +37,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
                     case "--knowledge" when i + 1 < values.Length - 1: knowledge.Add(values[++i]); break;
                     case "--skill" when skill is null && i + 1 < values.Length - 1: skill = values[++i]; break;
                     case "--profile" when profile is null && i + 1 < values.Length - 1: profile = values[++i]; break;
+                    case "--mcp" when !mcp: mcp = true; break;
                     case "--web" when !web: web = true; break;
                     case "--plan-only" when !planOnly: planOnly = true; break;
                     case "--file" when i + 1 < values.Length - 1: files.Add(values[++i]); break;
@@ -47,13 +49,13 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
                 Setup = new WorkSetup
                 {
                     Files = [.. files], Knowledge = [.. knowledge], Skill = skill, Profile = profile,
-                    Web = web, PlanOnly = planOnly, Validate = validate
+                    Web = web, PlanOnly = planOnly, Validate = validate, Mcp = mcp
                 }
             };
         }
         return (action, values.Length) switch
         {
-            ("show" or "evidence" or "stats" or "pause" or "cancel" or "resume" or "retry" or "replan", 0) or ("edit", > 0) or ("export" or "answer", 1)
+            ("show" or "evidence" or "stats" or "pause" or "cancel" or "resume" or "retry" or "replan", 0) or ("edit", > 0) or ("export" or "answer" or "approve" or "deny", 1)
                 => new(action, name, values),
             _ => throw new ArgumentException(USAGE)
         };
@@ -74,6 +76,10 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         int completed = -1;
         void Observe(WorkItem snapshot)
         {
+            if (snapshot.Approval is { Granted: null } request)
+            {
+                Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(request));
+            }
             if (completed != snapshot.Results.Length)
             {
                 completed = snapshot.Results.Length;
@@ -85,6 +91,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
             "start" => await engine!.CreateAsync(Name, Values.Single(), Setup, Observe, token),
             "resume" or "retry" => await engine!.ContinueAsync(Name, Action == "retry", Observe, token),
             "replan" => await engine!.ReplanAsync(Name, Observe, token),
+            "approve" or "deny" => store.Decide(Name, Guid.Parse(Values.Single()), Action == "approve"),
             "answer" => store.Answer(store.Get(Name), Values.Single()),
             "edit" => store.Edit(Name, Values),
             "pause" => store.Pause(Name),
@@ -107,6 +114,10 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         }
         Print(item);
         Console.WriteLine(RunTrace.Clean(item.Goal));
+        if (item.Approval is { } approval)
+        {
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(approval));
+        }
         if (item.Question is { } question)
         {
             Console.WriteLine(RunTrace.Clean($"Input requested by the model · {question}"));

@@ -209,6 +209,68 @@ public sealed class WorkTests : IDisposable
         await host.StopAsync();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConsentIsBoundToOneLiveCallAsync(bool grant)
+    {
+        IWorkStore store = new WorkStore(Options.Create(new WorkOptions { Root = _root.FullName }));
+        using var lease = store.Acquire("task");
+        var item = store.Create(new WorkItem
+        {
+            Name = "task", Goal = "Run", Model = "m", Provider = "fixture",
+            Limits = new WorkOptions(), State = WorkState.Running
+        });
+        var work = new WorkExecution(store, item, null);
+        var tool = new SimpleAgent.Models.Tools.ExternalToolDefinition("update", "Update", "{}")
+            { Origin = "demo/update", RequiresApproval = true };
+        var channel = new WorkConsent(work, store, [tool, tool with { Name = "remove", Destructive = true }]);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        Assert.False(await channel.ApproveAsync(new(new("d"), "remove", "{}"), limit.Token));
+        var pending = channel.ApproveAsync(new(new("x"), "update", """{"id":42}"""), limit.Token);
+        var approval = store.Get(item.Name).Approval!;
+        Assert.Equal("demo/update", approval.Tool);
+        Assert.Equal("""{"id":42}""", approval.Arguments);
+        Assert.Throws<InvalidOperationException>(() => store.Decide(item.Name, Guid.NewGuid(), true));
+        store.Decide(item.Name, approval.Id, grant);
+        Assert.Equal(grant, await pending);
+        Assert.Throws<InvalidOperationException>(() => store.Decide(item.Name, approval.Id, true));
+        Assert.Null(store.Get(item.Name).Approval);
+    }
+
+    [Fact]
+    public async Task RunsExplicitlyApprovedLocalMcpToolInHarnessAsync()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        await using var server = ResearchMcp.Http.Program.Build(["--urls", "http://127.0.0.1:0"]);
+        await server.StartAsync(limit.Token);
+        var endpoint = new Uri(new Uri(Assert.Single(server.Urls)), ResearchMcp.Http.Program.MCP_PATH);
+        string config = Path.Combine(_root.FullName, "tools.json");
+        await File.WriteAllTextAsync(config, JsonSerializer.Serialize(new
+        {
+            mcpServers = new { sample = new { url = endpoint, requireApproval = true, tools = new[] { "summarize_numbers" } } }
+        }));
+        var handler = new ScriptedHandler(PLAN, Complete("call", Call("a", "mcp_1_sample_summarize_numbers",
+            """{"values":[12,1,8,3]}""")), Complete("done", Message("done")), Complete("final", Message("summary")));
+        using var host = WorkFixture.Create(_root.FullName, handler, config: config);
+        await host.StartAsync();
+        int decisions = 0;
+        var item = await host.Services.GetRequiredService<IWorkEngine>().CreateAsync("tools", "Summarize",
+            new WorkSetup { Mcp = true }, snapshot =>
+            {
+                if (snapshot.Approval is { } approval)
+                {
+                    Assert.Equal("sample/summarize_numbers", approval.Tool);
+                    host.Services.GetRequiredService<IWorkStore>().Decide(snapshot.Name, approval.Id, true);
+                    decisions++;
+                }
+            }, limit.Token);
+        Assert.Equal(1, decisions);
+        Assert.Equal(WorkState.Completed, item.State);
+        Assert.Contains("count", Assert.Single(item.Evidence[0].Sources).Excerpt);
+        await host.StopAsync();
+    }
+
     private static string Calculate() => Complete("calc", Call("calc", SimpleAgent.Models.Tools.ToolNames.CALCULATOR,
         """{"operation":"multiply","left":2,"right":3}"""));
 

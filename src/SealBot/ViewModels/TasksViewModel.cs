@@ -40,6 +40,8 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
             _focus = null;
             Update();
         }, () => Focused);
+        Approve = new ChatCommand(_ => Try(() => Decide(true)), () => ApprovalPending);
+        Deny = new ChatCommand(_ => Try(() => Decide(false)), () => ApprovalPending);
         Answer = new ChatCommand(_ => Try(SaveReply), () => Idle && Waiting && !string.IsNullOrWhiteSpace(_reply));
         Resume = new ChatCommand(_ => RunAsync(), () => CanContinue);
         Replan = new ChatCommand(_ => RunAsync(true), () => CanContinue);
@@ -51,6 +53,15 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
             && _item?.State is WorkState.Paused or WorkState.Failed or WorkState.NeedsReview);
         Export = new ChatCommand(_ => Try(ExportAnswer), () => Idle && _item?.State == WorkState.Completed);
         Reload();
+    }
+
+    private void Decide(bool approve)
+    {
+        if (_item?.Approval is { } action && (!approve || Confirm?.Invoke(
+            $"Allow one call to {action.Tool} with the displayed arguments?") == true))
+        {
+            Select(_store.Decide(_item.Name, action.Id, approve));
+        }
     }
 
     private void SaveReply()
@@ -130,6 +141,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         _goal = item?.Goal ?? string.Empty;
         _files = item?.Files.Select(file => file.Path).ToArray() ?? [];
         Web = item?.Web ?? false;
+        Mcp = item?.ConnectorId is not null;
         PlanOnly = true;
         Validate = item?.Validate ?? false;
         Editing = false;
@@ -167,7 +179,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         string? profile = string.IsNullOrWhiteSpace(Profile) ? null : Profile.Trim();
         var setup = new WorkSetup
         {
-            Files = files, Web = web, PlanOnly = planOnly, Validate = validate, Profile = profile,
+            Files = files, Mcp = Mcp, Web = web, PlanOnly = planOnly, Validate = validate, Profile = profile,
             Knowledge = selection?.Entry.Documents ?? [], Preview = selection?.Preview,
             Skill = selection?.Entry.Skill is { } path ? Path.GetDirectoryName(path) : null
         };
@@ -193,7 +205,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         try
         {
             var result = await _schedule(engine => selected is null
-                ? selection is not null || profile is not null
+                ? selection is not null || profile is not null || setup.Mcp
                     ? engine.CreateAsync(name, goal, setup, Show, stop.Token)
                     : validate ? engine.StartValidatedAsync(name, goal, files, web, planOnly, Show, stop.Token)
                     : engine.StartAsync(name, goal, files, web, planOnly, Show, stop.Token)
@@ -244,7 +256,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
         foreach (var command in new[] { New, Refresh, Attach, ChooseLibrary, Clear, Start, Resume, Replan, Pause, Cancel,
-                     Edit, Export, Answer, InspectSource, ClearFocus })
+                     Edit, Export, Answer, Approve, Deny, InspectSource, ClearFocus })
         {
             command.Refresh();
         }
@@ -264,6 +276,12 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     public ChatCommand Clear { get; }
     public ChatCommand Start { get; }
     public ChatCommand Replan { get; }
+    public ChatCommand Approve { get; }
+    public ChatCommand Deny { get; }
+    public bool Mcp { get; set; }
+    public bool ApprovalPending => _item is { Active: true, Approval.Granted: null };
+    public string ApprovalText => _item?.Approval is { } action
+        ? System.Text.Json.JsonSerializer.Serialize(action.Tool) + "\n" + action.Arguments : string.Empty;
     public ChatCommand Answer { get; }
     public bool Waiting => _item?.State == WorkState.WaitingForInput;
     public string Question => _item?.Question ?? string.Empty;

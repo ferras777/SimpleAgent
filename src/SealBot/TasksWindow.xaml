@@ -97,6 +97,8 @@
                     </DockPanel>
                     <TextBlock Text="Selected skill instructions, relevant notes and document excerpts go to the model. The task saves the skill and matching notes locally."
                                Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    <CheckBox Content="Connect configured task MCP servers" IsChecked="{Binding Mcp}"
+                              Margin="0,0,0,10" Foreground="{DynamicResource Ink}"/>
                     <CheckBox Content="Allow web research" IsChecked="{Binding Web}" Foreground="{DynamicResource Ink}"/>
                     <CheckBox Content="Require quoted evidence and allow one repair per step"
                               IsChecked="{Binding Validate}" Foreground="{DynamicResource Ink}" Margin="0,10,0,0"/>
@@ -278,6 +280,16 @@
                              Text="{Binding Details, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
                              VerticalContentAlignment="Top" Padding="16" AutomationProperties.Name="Plan and results"
                              VerticalScrollBarVisibility="Auto"/>
+                    <StackPanel Grid.Row="2" Visibility="{Binding ApprovalPending, Converter={StaticResource Visible}}">
+                        <DockPanel Margin="0,6">
+                            <Button DockPanel.Dock="Right" Command="{Binding Approve}" Content="Allow once"
+                                    Background="{DynamicResource Tint}" Foreground="{DynamicResource Accent}"/>
+                            <Button DockPanel.Dock="Right" Command="{Binding Deny}" Content="Deny"/>
+                            <TextBlock Text="MCP approval required" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                        </DockPanel>
+                        <TextBox IsReadOnly="True" Text="{Binding ApprovalText, Mode=OneWay}" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto" MaxHeight="110" AutomationProperties.Name="MCP request"/>
+                    </StackPanel>
                     <StackPanel Grid.Row="2" Visibility="{Binding Waiting, Converter={StaticResource Visible}}">
                         <TextBlock Text="The agent needs input · Do not share secrets" FontWeight="SemiBold"
                                    Foreground="{DynamicResource Accent}" Margin="0,8,0,3"/>

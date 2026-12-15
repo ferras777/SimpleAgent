@@ -112,8 +112,8 @@ per step. The plan holds up to eight steps. Reported token limits are checked be
 A response can cross the limit. Missing usage stops the run. Unreported charges and time since
 the last checkpoint after a crash cannot be reconstructed. These limits cannot guarantee a price.
 
-Only the user selects files and enables web access. The planner has no tools. The worker has no
-MCP connections, report writer, chat history, implicit chat memory or interactive approvals. Exporting is
+Only the user selects files and enables web access. The planner has no tools. By default the worker has no
+MCP connections, report writer, chat history or implicit chat memory. Exporting is
 a separate user action. A provider may receive the goal, filenames, document evidence and prior
 results. The unencrypted database under `%LOCALAPPDATA%\SimpleAgent\tasks\tasks-v1.sqlite` contains
 goals, paths, digests, plans and responses. Treat it as sensitive and trusted local data.
@@ -252,3 +252,18 @@ limit. Planning receives relevant passages and each step uses local retrieval. T
 skill instructions and matching notes from the named profile at creation, using local keyword recall.
 They remain in the unencrypted task store after profile changes and may be sent to the model on resume.
 The chat library and memory defaults are never inherited. Keep the approved source files unchanged.
+
+## Task MCP permissions
+
+Set `SimpleAgent__Tasks__McpConfig` to a trusted [MCP configuration](mcp.md) with an explicit
+nonempty `tools` list on every server. Choose **Connect configured task MCP servers** or pass `--mcp`.
+This can start the configured programs at task startup. The saved fingerprint must match on resume.
+The host's external-tool policy still applies. Never include a destructive or general-purpose executor
+in the allowlist. Destructive hints and common deletion names are also filtered. Server metadata must be trusted.
+
+Only tools explicitly advertised as read-only can run without a decision. Set `requireApproval` on
+the server to review those too. Inspect the server name, operation and JSON arguments in SealBot
+before **Allow once** or **Deny**. CLI users can inspect `task show NAME` and use
+`task approve NAME ID` or `task deny NAME ID` from another terminal. Approval expires with the live
+executor and consumes task time. A crash after sending a request can leave its effects unknown.
+Check the remote system before approving a similar action again. Arguments may be stored locally.

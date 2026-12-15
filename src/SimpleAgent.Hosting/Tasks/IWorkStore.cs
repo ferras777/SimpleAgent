@@ -29,6 +29,13 @@ public interface IWorkStore
     WorkItem Answer(WorkItem snapshot, string answer) =>
         throw new NotSupportedException("This store does not support task questions.");
 
+    /// <summary>Records a one-use decision for the matching live MCP request.</summary>
+    /// <param name="name">Task holding the request.</param>
+    /// <param name="id">Identifier shown with the arguments.</param>
+    /// <param name="approve">Whether to permit this exact call.</param>
+    WorkItem Decide(string name, Guid id, bool approve) =>
+        throw new NotSupportedException("The store has no pending approvals.");
+
     internal FileStream Acquire(string name);
     internal WorkItem Create(WorkItem item);
     internal WorkItem Change(string name, Func<WorkItem, WorkItem> change);

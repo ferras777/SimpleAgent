@@ -9,10 +9,12 @@ namespace SimpleAgent.Tests;
 
 internal static class WorkFixture
 {
-    internal static IHost Create(string root, ScriptedHandler handler, int requests = 24, bool priced = false) =>
+    internal static IHost Create(string root, ScriptedHandler handler, int requests = 24, bool priced = false,
+        string? config = null) =>
         Composition.Build(Command.Parse(["task", "start", "job", "Goal"]), new MemoryConfigurationSource
         {
-            InitialData = new Dictionary<string, string?> { ["OPENAI_API_KEY"] = "fixture" }
+            InitialData = new Dictionary<string, string?> { ["OPENAI_API_KEY"] = "fixture",
+                ["SimpleAgent:Tasks:McpConfig"] = config }
         }, services =>
         {
             services.AddSingleton<IOptions<MemoryOptions>>(Options.Create(new MemoryOptions { Root = root }));

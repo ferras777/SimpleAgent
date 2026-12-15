@@ -52,7 +52,7 @@ internal sealed class WorkStore : IWorkStore
         using (lease)
         {
             return Change(snapshot.Name, current => current.Active
-                ? current with { State = WorkState.Paused, Error = "Interrupted" } : current);
+                ? current with { State = WorkState.Paused, Approval = null, Error = "Interrupted" } : current);
         }
     }
 
@@ -62,7 +62,7 @@ internal sealed class WorkStore : IWorkStore
 
     /// <inheritdoc/>
     public WorkItem Cancel(string name) => Change(name, item => item.State is WorkState.Completed or WorkState.Cancelled
-        ? throw new InvalidOperationException("The task has already ended.") : item with { State = WorkState.Cancelled });
+        ? throw new InvalidOperationException("The task has already ended.") : item with { State = WorkState.Cancelled, Approval = null });
 
     /// <inheritdoc/>
     public WorkItem Edit(string name, IEnumerable<string> pending)
@@ -108,6 +108,12 @@ internal sealed class WorkStore : IWorkStore
             };
         });
     }
+
+    /// <inheritdoc/>
+    public WorkItem Decide(string name, Guid id, bool approve) => Change(name, item =>
+        item is { Active: true, Approval: { Granted: null } request } && request.Id == id
+            ? item with { Approval = request with { Granted = approve } }
+            : throw new InvalidOperationException("The approval is no longer pending."));
 
     FileStream IWorkStore.Acquire(string name) => Acquire(name);
 

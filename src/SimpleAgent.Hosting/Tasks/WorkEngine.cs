@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Logic;
+using SimpleAgent.Mcp;
 using SimpleAgent.Models.Documents;
 using SimpleAgent.Models.Runs;
 using SimpleAgent.OpenAI;
@@ -91,7 +92,7 @@ internal sealed class WorkEngine : IWorkEngine
             Name = name, Goal = goal, Model = _model.Value.Model, Provider = Provider, Limits = _limits,
             Validate = setup.Validate, UseWorkflow = _run.UseWorkflow, ReviewPlan = setup.PlanOnly,
             Files = inputs.ToImmutable(), Web = setup.Web, KnowledgeCount = setup.Knowledge.Length,
-            Skill = skill, Notes = [.. notes],
+            Skill = skill, Notes = [.. notes], ConnectorId = setup.Mcp ? ConnectorId() : null,
             State = WorkState.Planning, Updated = DateTimeOffset.UtcNow
         });
         return await ExecuteAsync(item, setup.PlanOnly, progress, token);
@@ -136,6 +137,19 @@ internal sealed class WorkEngine : IWorkEngine
         return await ExecuteAsync(item, item.ReviewPlan, progress, token);
     }
 
+    private McpOptions Connections()
+    {
+        if (_run.AgentPolicies.ExternalMcp == ToolPermission.Deny)
+        {
+            throw new InvalidOperationException("External tools are disabled by the host.");
+        }
+        return _services.GetRequiredService<IOptions<WorkConnections>>().Value.Settings
+            ?? throw new InvalidOperationException("Set SimpleAgent__Tasks__McpConfig to a trusted allowlist.");
+    }
+
+    private string ConnectorId() => Convert.ToHexString(
+        System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(Connections())));
+
     private void RequireFileAccess(int count)
     {
         if (count > 0 && _run.AgentPolicies.FileRead != ToolPermission.Allow)
@@ -169,6 +183,13 @@ internal sealed class WorkEngine : IWorkEngine
                 files.Add(await AgentHost.LoadAttachmentAsync(file.Path, deadline.Token));
             }
             deadline.Token.ThrowIfCancellationRequested();
+            if (item.ConnectorId is not null && item.ConnectorId != ConnectorId())
+            {
+                throw new InvalidOperationException("Restore the task MCP configuration.");
+            }
+            await using var connections = item.ConnectorId is null ? null
+                : await McpToolSession.OpenAsync(Options.Create(Connections()), deadline.Token);
+            work.External = connections;
             if (item.KnowledgeCount > 0)
             {
                 work.Library = new KnowledgeBase(files.TakeLast(item.KnowledgeCount));
@@ -287,7 +308,8 @@ internal sealed class WorkEngine : IWorkEngine
             MaxTurns = Math.Min(requests, _run.MaxTurns), MaxTokens = Math.Min(tokens, _run.MaxTokens ?? tokens),
             AgentPolicies = new AgentPolicies
             {
-                FileRead = policy.FileRead, ExternalMcp = ToolPermission.Deny, FileWrite = ToolPermission.Deny,
+                FileRead = policy.FileRead, FileWrite = ToolPermission.Deny,
+                ExternalMcp = work.External is null ? ToolPermission.Deny : policy.ExternalMcp,
                 WebSearch = item.Web ? policy.WebSearch : ToolPermission.Deny,
                 WebRead = item.Web ? policy.WebRead : ToolPermission.Deny,
                 MaxToolCalls = Math.Min(Math.Max(1, tools), policy.MaxToolCalls ?? int.MaxValue)
@@ -316,12 +338,19 @@ internal sealed class WorkEngine : IWorkEngine
         {
             task = task.WithSkill(skill);
         }
+        WorkConsent? consent = null;
+        if (work.External is { } connected && tools > 0)
+        {
+            var definitions = connected.Definitions.Where(tool => !tool.Destructive).ToArray();
+            task = task.WithExternalTools(definitions);
+            consent = new WorkConsent(work, _store, definitions);
+        }
         if (tools == 0)
         {
             task = task.RestrictTools(_ => false, 0);
         }
         var mode = item.UseWorkflow ? ResearchMode.Workflow : ResearchMode.Single;
-        var result = await runner.RunAsync(task.WithMode(mode), token);
+        var result = await runner.RunAsync(task.WithMode(mode), token, work.External, consent);
         if (result.Answer.Length > MAX_RESULT)
         {
             throw new InvalidDataException("The step result exceeded the saved answer limit.");
@@ -342,7 +371,7 @@ internal sealed class WorkEngine : IWorkEngine
         "If requireEvidence is true, cite tool output and mark fulfilled true only when the step and, for the " +
         "final answer, all goal requirements have been met. " +
         "Include sources and uncertainties. Keep intermediate results concise. " +
-        "On the final step deliver the full answer in Markdown in the user's language. No widgets or writes.\n";
+        "On the final step deliver the full answer in Markdown in the user's language. Only propose external changes explicitly requested in the goal through permitted MCP tools.\n";
     private readonly IServiceProvider _services;
     private readonly IWorkStore _store;
     private readonly WorkOptions _limits;

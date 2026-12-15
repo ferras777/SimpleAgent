@@ -104,6 +104,7 @@ internal sealed class WorkExecution : IRunObserver
         }
     }
 
+    internal IExternalTools? External { get; set; }
     internal SimpleAgent.Models.Documents.KnowledgeBase? Library { get; set; }
     internal WorkItem Item { get; private set; }
     private long _started;
