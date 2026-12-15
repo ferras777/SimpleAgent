@@ -35,11 +35,16 @@ internal sealed class RunFunction : AIFunction
     private static string Binding(AgentTask turn, FunctionCall call) =>
         turn.Tools.Contains(call.Name) ? call.Name : UNLISTED;
 
+    internal static FunctionCall Original(AIFunctionArguments arguments) =>
+        arguments.TryGetValue(CALL, out var value) && value is FunctionCall call ? call
+            : throw new InvalidDataException("Missing original tool call.");
+
     /// <inheritdoc/>
     protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments,
         CancellationToken cancellationToken)
     {
-        if (arguments[CALL] is not FunctionCall call || Binding(_turn, call) != Name)
+        var call = Original(arguments);
+        if (Binding(_turn, call) != Name)
         {
             throw new InvalidDataException("Mismatched framework tool binding.");
         }

@@ -34,6 +34,7 @@ public sealed class AgentRunner : IAgentRunner
         _tools = tools;
         _observer = observer;
         _maxTurns = options.Value.MaxTurns;
+        _maxTokens = options.Value.MaxTokens;
         _logger = logger;
     }
 
@@ -59,7 +60,8 @@ public sealed class AgentRunner : IAgentRunner
     {
         ArgumentNullException.ThrowIfNull(task);
         token.ThrowIfCancellationRequested();
-        await using var run = new RunContext(task, _client, _observer, _tools, externalTools, clarification, _maxTurns);
+        await using var run = new RunContext(task, _client, _observer, _tools, externalTools, clarification,
+            _maxTurns, _maxTokens);
         var chat = new RunChatClient(run);
         var agent = CreateHarness(chat, _maxTurns);
         using var telemetry = agent.GetService<OpenTelemetryAgent>();
@@ -105,6 +107,7 @@ public sealed class AgentRunner : IAgentRunner
         var functions = agent.GetService<FunctionInvokingChatClient>()
             ?? throw new InvalidOperationException("The agent harness requires function invocation.");
         functions.AdditionalTools = chat.Functions;
+        functions.FunctionInvoker = chat.Middleware.InvokeAsync;
         functions.AllowConcurrentInvocation = false;
         functions.MaximumConsecutiveErrorsPerRequest = 0;
         return agent;
@@ -133,5 +136,6 @@ public sealed class AgentRunner : IAgentRunner
     private readonly ILocalTools _tools;
     private readonly IRunObserver _observer;
     private readonly int _maxTurns;
+    private readonly long? _maxTokens;
     private readonly ILogger<AgentRunner> _logger;
 }

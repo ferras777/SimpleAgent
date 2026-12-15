@@ -1188,6 +1188,7 @@ Provider retention and account access determine whether an old ID still works.
 | `SimpleAgent__Model` | `gpt-5.4-mini` | Responses model ID. Live runs need function calling, image input for pictures and hosted web search when enabled. |
 | `SimpleAgent__TranscriptionModel` | `gpt-transcribe` | Audio model for a voice note. Uses the same project key. |
 | `SimpleAgent__MaxTurns` | `6` | Maximum model requests per task, from 1 to 20. The last request is reserved for the answer. |
+| `SimpleAgent__MaxTokens` | Unset | Positive cumulative reported token allowance per task. Exhaustion stops new calls and tools. Missing usage fails a metered run. An in-flight response can exceed the threshold. |
 | `SimpleAgent__TimeoutSeconds` | `120` | Deadline for each Responses or transcription request, including the response body, from 1 to 600 seconds. |
 
 The model sees how many turns remain, including the current request, and can answer early. On the final turn it receives the preceding tool results and answers with all tools disabled. With `SimpleAgent__MaxTurns=1`, it answers the original question directly. The GAIA batch request cap is separate.

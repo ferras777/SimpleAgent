@@ -16,6 +16,7 @@ public sealed class PlanRunner : IPlanRunner
         ArgumentNullException.ThrowIfNull(options);
         _client = client;
         _maxTurns = options.Value.MaxTurns;
+        _maxTokens = options.Value.MaxTokens;
     }
 
     /// <inheritdoc/>
@@ -26,9 +27,11 @@ public sealed class PlanRunner : IPlanRunner
         // Function invocation can request one extra answer after its iteration limit.
         // Count provider calls directly and reserve the last one for text only.
         int remaining = _maxTurns;
-        var bounded = _client.AsBuilder().Use((messages, options, next, cancellation) =>
+        var budget = new TokenBudget(_maxTokens);
+        var bounded = _client.AsBuilder().Use(async (messages, options, next, cancellation) =>
         {
             cancellation.ThrowIfCancellationRequested();
+            budget.RequireCapacity();
             if (remaining <= 0)
             {
                 throw new TurnLimitExceededException(_maxTurns);
@@ -45,8 +48,14 @@ public sealed class PlanRunner : IPlanRunner
             {
                 history.Insert(0, new ChatMessage(ChatRole.User, question));
             }
-            return next(history, options, cancellation);
-        }).Build();
+            var result = await next.GetResponseAsync(history, options, cancellation);
+            budget.Record(result.Usage?.TotalTokenCount);
+            if (result.Messages.SelectMany(message => message.Contents).OfType<FunctionCallContent>().Any())
+            {
+                budget.RequireCapacity();
+            }
+            return result;
+        }, null).Build();
         var agent = new HarnessAgent(bounded, new HarnessAgentOptions
         {
             Name = "SimpleAgentPlanner",
@@ -85,4 +94,5 @@ public sealed class PlanRunner : IPlanRunner
     private const int OUTPUT_TOKENS = 4_096;
     private readonly IChatClient _client;
     private readonly int _maxTurns;
+    private readonly long? _maxTokens;
 }

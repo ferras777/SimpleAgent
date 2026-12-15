@@ -9,12 +9,13 @@ namespace SimpleAgent.Logic;
 internal sealed class RunContext : IAsyncDisposable
 {
     internal RunContext(AgentTask task, IModelClient client, IRunObserver observer, ILocalTools tools,
-        IExternalTools? externalTools, IUserClarification? clarification, int maxTurns)
+        IExternalTools? externalTools, IUserClarification? clarification, int maxTurns, long? maxTokens = null)
     {
         _task = task;
         _client = client;
         _observer = observer;
         _maxTurns = maxTurns;
+        _budget = new TokenBudget(maxTokens);
         _dispatcher = new RunToolDispatcher(tools, externalTools, clarification);
         _allowance = new AttachmentAllowance(task.OffersBuiltInTool(ToolNames.OPEN_DOCUMENT));
         _webSession = _allowance.WebDocumentsEnabled ? tools.StartWebSession() : null;
@@ -43,11 +44,17 @@ internal sealed class RunContext : IAsyncDisposable
             throw new TurnLimitExceededException(_maxTurns);
         }
 
+        _budget.RequireCapacity();
         _observer.ModelStarted(History.Count + 1);
         var available = _task.WithUserClarification(_dispatcher.CanClarify && Remaining > 1);
         var turn = _allowance.PrepareTurn(available).WithTurnBudget(Remaining, History.Count, History.PendingChecks);
         var response = await _client.SendAsync(turn, History.Last, token);
         _observer.ModelFinished(response);
+        _budget.Record(response.Tokens);
+        if (!response.Calls.IsEmpty)
+        {
+            _budget.RequireCapacity();
+        }
         if (turn.IsFinalTurn && !response.Calls.IsEmpty)
         {
             throw new TurnLimitExceededException(_maxTurns);
@@ -59,7 +66,6 @@ internal sealed class RunContext : IAsyncDisposable
     internal async Task<ToolExecution> ExecuteAsync(AgentTask turn, FunctionCall call, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        _observer.ToolStarted(call);
         var execution = await _dispatcher.ExecuteAsync(turn, call, _allowance, _webSession, token);
         if (execution.FileNumber is { } number)
         {
@@ -73,7 +79,13 @@ internal sealed class RunContext : IAsyncDisposable
             }
         }
 
-        var result = _allowance.Admit(execution);
+        return _allowance.Admit(execution);
+    }
+
+    internal void Start(FunctionCall call) => _observer.ToolStarted(call);
+
+    internal void Finish(ToolExecution result)
+    {
         _observer.ToolFinished(result);
         if (result.Checkpoint is { } check)
         {
@@ -81,7 +93,6 @@ internal sealed class RunContext : IAsyncDisposable
             _observer.CheckpointObserved(check, Remaining - 1);
         }
 
-        return result;
     }
 
     /// <inheritdoc/>
@@ -90,6 +101,7 @@ internal sealed class RunContext : IAsyncDisposable
     private int Remaining => _maxTurns - History.Count;
 
     private readonly IModelClient _client;
+    private readonly TokenBudget _budget;
     private readonly IRunObserver _observer;
     private readonly RunToolDispatcher _dispatcher;
     private readonly AttachmentAllowance _allowance;
