@@ -73,6 +73,11 @@ uses the provider response ID as the framework conversation ID so only new resul
 executions in the returned messages. Keep these bindings local to the task. The OpenAI adapter still
 builds the provider's strict tool schemas and streams progress directly to the host.
 
+In [Chat Completions mode](providers.md), the adapter retains the conversation in process.
+A weak table associates each opaque continuation object with its messages. Other tasks cannot select
+that history by guessing or reusing the text of the ID. The SDK receives the messages and current
+tool declarations without a server continuation.
+
 The [research context provider](../src/SimpleAgent.OpenAI/Context/ResearchContextProvider.cs)
 composes instructions and trusted developer messages for each provider request. This lets evidence,
 available tools and recovery state change inside a single Harness run. The explicit invocation context

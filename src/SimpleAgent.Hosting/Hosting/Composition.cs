@@ -47,12 +47,31 @@ public static class AgentHost
         builder.Services.AddOptions<SessionOptions>().Bind(section)
             .Validate(o => o.IsValid, "Use 1–64 ASCII letters, digits, hyphens or underscores for the session.")
             .ValidateOnStart();
-        builder.Services.AddSingleton<IConversationStore, ConversationStore>();
+        builder.Services.AddSingleton<IConversationStore>(sp =>
+        {
+            var sessions = sp.GetRequiredService<IOptions<SessionOptions>>();
+            var provider = sp.GetRequiredService<IOptions<OpenAiOptions>>().Value;
+            if (provider.ChatEndpoint is not null && sessions.Value.SessionName is not null)
+            {
+                throw new InvalidOperationException("Chat history is in memory. Omit the named research session.");
+            }
+            return new ConversationStore(sessions);
+        });
         builder.Services.AddTransient<IAgentSessionStore, PlanningSessionStore>();
         builder.Services.AddOptions<OpenAiOptions>()
             .Bind(section)
-            .PostConfigure(o => o.ApiKey = demo ? "offline" : apiKey ?? string.Empty)
-            .Validate(o => !string.IsNullOrWhiteSpace(o.ApiKey), "Set OPENAI_API_KEY to run a live task.")
+            .PostConfigure(o =>
+            {
+                if (demo)
+                {
+                    o.ChatEndpoint = null;
+                }
+                o.ApiKey = demo ? "offline" : o.ChatEndpoint is null ? apiKey ?? string.Empty : string.Empty;
+            })
+            .Validate(o => o.IsValidChatEndpoint, "SimpleAgent__ChatEndpoint requires an HTTPS base ending in / " +
+                "and SimpleAgent__ChatApiKey. Loopback also allows HTTP and an omitted key.")
+            .Validate(o => o.ChatEndpoint is not null || !string.IsNullOrWhiteSpace(o.ApiKey),
+                "Set OPENAI_API_KEY to run a live task.")
             .Validate(o => !string.IsNullOrWhiteSpace(o.Model), "SimpleAgent__Model must contain a model ID.")
             .Validate(o => !string.IsNullOrWhiteSpace(o.TranscriptionModel),
                 "SimpleAgent__TranscriptionModel must contain a model ID.")

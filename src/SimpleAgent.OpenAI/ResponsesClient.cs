@@ -13,7 +13,7 @@ namespace SimpleAgent.OpenAI;
 
 // Responses is marked experimental by the OpenAI SDK used by Microsoft.Extensions.AI.OpenAI 10.11.
 #pragma warning disable OPENAI001
-/// <summary>Streams one Responses API request through to its terminal event.</summary>
+/// <summary>Runs one provider turn with either server-side or process-local history.</summary>
 public sealed class ResponsesClient : IModelClient
 {
     /// <summary>Creates a streaming client for a single run.</summary>
@@ -32,7 +32,7 @@ public sealed class ResponsesClient : IModelClient
         TimeProvider timeProvider) : this(CreateProvider(http, options, trace), options, trace, timeProvider) { }
 
     /// <summary>Creates a streaming client for a single run.</summary>
-    /// <param name="provider">The host's chat client supporting stateful tool continuations.</param>
+    /// <param name="provider">The host's chat client for model requests.</param>
     /// <param name="options">The validated credentials, model and deadline.</param>
     /// <param name="trace">The sink for visible protocol events.</param>
     /// <param name="timeProvider">The clock supplying the local date for each chat request.</param>
@@ -47,6 +47,7 @@ public sealed class ResponsesClient : IModelClient
         _options = options.Value;
         _trace = trace;
         _provider = provider;
+        _history = _options.ChatEndpoint is null ? null : new LocalChatHistory();
     }
 
     /// <summary>Creates the shared OpenAI provider for standard chat and lossless Responses streams.</summary>
@@ -58,6 +59,24 @@ public sealed class ResponsesClient : IModelClient
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(trace);
+        if (options.Value.ChatEndpoint is { } endpoint)
+        {
+            if (!options.Value.IsValidChatEndpoint)
+            {
+                throw new ArgumentException("Invalid Chat Completions endpoint or credentials.", nameof(options));
+            }
+            var chat = new global::OpenAI.OpenAIClientOptions
+            {
+                Endpoint = endpoint,
+                Transport = new HttpClientPipelineTransport(http),
+                RetryPolicy = new ClientRetryPolicy(0),
+                NetworkTimeout = TimeSpan.FromSeconds(options.Value.TimeoutSeconds)
+            };
+            chat.AddPolicy(new ResponseDiagnosticsPolicy(trace), PipelinePosition.PerCall);
+            var key = string.IsNullOrWhiteSpace(options.Value.ChatApiKey) ? LOOPBACK_KEY : options.Value.ChatApiKey;
+            return new global::OpenAI.Chat.ChatClient(options.Value.Model, new ApiKeyCredential(key), chat)
+                .AsIChatClient();
+        }
         var settings = new ResponsesClientOptions
         {
             Transport = new HttpClientPipelineTransport(http),
@@ -78,6 +97,12 @@ public sealed class ResponsesClient : IModelClient
         deadline.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds));
         try
         {
+            if (_history is not null)
+            {
+                var history = _history.Prepare(continuation?.Origin.Id ?? task.PreviousResponse, messages);
+                var reply = await _provider.GetResponseAsync(history, options, deadline.Token);
+                return _history.Complete(history, reply);
+            }
             var response = await _provider.GetResponseAsync(messages, options, deadline.Token);
             return ResearchTurn.FromResponse(response, options.ResponseFormat is ChatResponseFormatJson);
         }
@@ -92,6 +117,8 @@ public sealed class ResponsesClient : IModelClient
     }
 
     internal static Uri Endpoint { get; } = new("https://api.openai.com/v1/responses");
+    private const string LOOPBACK_KEY = "local";
+    private readonly LocalChatHistory? _history;
     private readonly TimeProvider _timeProvider;
     private readonly IChatClient _provider;
     private readonly OpenAiOptions _options;

@@ -29,6 +29,10 @@ public sealed class TranscriptionClient : SimpleAgent.Abstractions.ITranscriptio
     public async Task<ToolExecution> TranscribeAsync(FunctionCall call, VoiceNote audio, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        if (_options.ChatEndpoint is not null)
+        {
+            return ToolExecution.Failed(call, "Transcription is unavailable for this provider.");
+        }
         using var request = new HttpRequestMessage(HttpMethod.Post, _endpoint);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
         using var form = new MultipartFormDataContent();

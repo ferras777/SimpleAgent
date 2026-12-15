@@ -15,12 +15,17 @@ internal static class ResponsesRequestBuilder
         TimeProvider timeProvider, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(task);
+        bool local = options.ChatEndpoint is not null;
+        if (local && task.Attachment?.Audio is not null)
+        {
+            throw new NotSupportedException("Audio transcription requires the Responses configuration.");
+        }
         bool directDocument = continuation is null && task.OffersBuiltInTool(ToolNames.OPEN_DOCUMENT)
             && _documentLink.IsMatch(task.Question);
         bool linkedPage = continuation is null && task.OffersBuiltInTool(ToolNames.READ_WEB_PAGE)
             && MentionsWebPage(task.Question);
         bool readingDocument = continuation?.Outputs.Any(result => result.DocumentSource is not null) == true;
-        bool canSearchWeb = task.OffersBuiltInTool(ToolNames.WEB)
+        bool canSearchWeb = !local && task.OffersBuiltInTool(ToolNames.WEB)
             && !(directDocument || linkedPage || readingDocument);
         var provider = new ResearchContextProvider(task, continuation, canSearchWeb, timeProvider);
         var prompt = await provider.ResolveAsync(token);
@@ -32,22 +37,27 @@ internal static class ResponsesRequestBuilder
         var chat = new ChatOptions
         {
             ModelId = options.Model,
-            ConversationId = continuation?.Origin.Id.Value ?? task.PreviousResponse?.Value,
+            ConversationId = local ? null : continuation?.Origin.Id.Value ?? task.PreviousResponse?.Value,
             Instructions = prompt.Instructions,
             MaxOutputTokens = MAX_OUTPUT_TOKENS,
             Tools = prompt.Tools?.ToList() ?? [],
             ToolMode = task.IsFinalTurn ? ChatToolMode.None
                 : directDocument ? ChatToolMode.RequireSpecific(ToolNames.OPEN_DOCUMENT) : null,
             AllowMultipleToolCalls = task.PreferSequentialOpens ? false : null,
-            AdditionalProperties = new() { [ResearchSettings.KEY] = settings }
+            AdditionalProperties = local ? null : new() { [ResearchSettings.KEY] = settings }
         };
-        if (task.IsFinalTurn && task.AnswerOnly && options.Model == OpenAiOptions.DEFAULT_MODEL)
+        if (!local && task.IsFinalTurn && task.AnswerOnly && options.Model == OpenAiOptions.DEFAULT_MODEL)
         {
             var format = JsonSerializer.SerializeToElement(EvaluationAnswerFormat.Text).GetProperty("format");
             chat.ResponseFormat = ChatResponseFormat.ForJsonSchema(
                 format.GetProperty("schema"), format.Required("name"));
         }
 
+        if (local && chat.Tools.Count == 0)
+        {
+            chat.Tools = null;
+            chat.ToolMode = null;
+        }
         if (continuation?.IsSearchRetry == true)
         {
             trace.Detail("Web search", "Retrying after a provider failure");
@@ -59,10 +69,11 @@ internal static class ResponsesRequestBuilder
 
         if (trace is IResponseDiagnostics diagnostics)
         {
-            var advertised = chat.Tools.Select(tool => tool is HostedWebSearchTool ? ToolNames.WEB : tool.Name);
+            var advertised = (chat.Tools ?? []).Select(tool => tool is HostedWebSearchTool ? ToolNames.WEB : tool.Name);
             string choice = task.IsFinalTurn ? "none" : directDocument ? ToolNames.OPEN_DOCUMENT : "auto";
             int outputs = continuation?.Outputs.Length ?? 0;
-            diagnostics.Trace("HTTP request", $"POST {ResponsesClient.Endpoint}\nModel: {options.Model} · " +
+            var endpoint = options.ChatEndpoint is { } uri ? new Uri(uri, "chat/completions") : ResponsesClient.Endpoint;
+            diagnostics.Trace("HTTP request", $"POST {endpoint}\nModel: {options.Model} · " +
                 $"timeout: {options.TimeoutSeconds}s · output limit: {MAX_OUTPUT_TOKENS} tokens\n" +
                 $"Previous response: {chat.ConversationId ?? "none"} · " +
                 $"tool results submitted: {outputs}\nTool choice: {choice}\nTools: {string.Join(", ", advertised)}");
@@ -72,7 +83,17 @@ internal static class ResponsesRequestBuilder
         if (continuation is { Outputs.IsEmpty: false })
         {
             messages.Add(new ChatMessage(ChatRole.Tool, continuation.Outputs.Select(result =>
-                (AIContent)new FunctionResultContent(result.Call.Id.Value, ToolOutput(result))).ToList()));
+                (AIContent)new FunctionResultContent(result.Call.Id.Value,
+                    local && result.Image is not null ? IMAGE_FOLLOWS : ToolOutput(result))).ToList()));
+            if (local)
+            {
+                foreach (var result in continuation.Outputs.Where(result => result.Image is not null))
+                {
+                    messages.Add(new ChatMessage(ChatRole.User, [
+                        new TextContent($"Image returned by tool call {result.Call.Id.Value}"),
+                        new DataContent(result.Image!.Jpeg.ToArray(), "image/jpeg")]));
+                }
+            }
         }
         return (messages, chat);
     }
@@ -107,6 +128,7 @@ internal static class ResponsesRequestBuilder
     private static readonly Regex _documentLink = new(
         """https://[^/\s<>"']+/[^\s<>"'?#]*\.(?:pdf|csv|xlsx)(?=[?#\s)\]>"',;!]|\.(?:\s|$)|$)""",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private const string IMAGE_FOLLOWS = "Image supplied after the tool results.";
     private const int MAX_OUTPUT_TOKENS = 1024;
     private const int REASONING_THRESHOLD = 2;
     private const int MAX_HOSTED_CALLS_PER_TURN = 3;
