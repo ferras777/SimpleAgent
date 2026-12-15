@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.50.0** reports the [paired live comparison](docs/autonomous-pilot.md#paired-follow-up-on-v2490) and calculator checks.
+
 **v2.49.0** checks [calculator use](docs/autonomous-pilot.md#calculator-verification) separately from answer quality.
 
 **v2.48.0** links [one decision to separate source rows](docs/autonomous-tasks.md#decisions-from-multiple-sources).
