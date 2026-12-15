@@ -58,7 +58,7 @@ internal static class ToolSchemaMapper
                 task.Documents?.HandlesFor(name, task.Attachment)),
             ToolNames.PDF_SEARCH or ToolNames.PDF_READ_PAGE => PdfFunctionsSchema.Definition(name,
                 task.Documents is null ? task.Attachment!.Pdf!.PageCount : null,
-                task.Documents?.HandlesFor(name, task.Attachment)),
+                task.Documents?.HandlesFor(name, task.Attachment), task.Attachment?.Pdf?.CurrentSignedPage),
             ToolNames.JSON_LIST => Function(name,
                 "List JSON record array paths, record counts and field names. Use the exact path as sheet in " +
                 "data_query and range=null for all records. Use table_read for sample values or further headers.",

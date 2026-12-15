@@ -452,6 +452,22 @@ public sealed class ToolExecution
         return copy;
     }
 
+    /// <summary>Reads a physical page and binds its version label to the resulting observation.</summary>
+    /// <param name="call">The page read requested by the model.</param>
+    /// <param name="pdf">Local text snapshot used for both page selection and extraction.</param>
+    /// <param name="page">One-based physical page number.</param>
+    /// <param name="offset">Character offset on that page.</param>
+    public static ToolExecution FromPage(FunctionCall call, PdfTextDocument pdf, int page, int offset)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        var result = FromPdf(call, pdf.ReadPage(page, offset));
+        result.CurrentSignedPage = call.Name == ToolNames.PDF_READ_PAGE && pdf.CurrentSignedPage == page;
+        return result;
+    }
+
+    /// <summary>Gets whether this read targeted the sole page labelled current and signed.</summary>
+    public bool CurrentSignedPage { get; private set; }
+
     /// <summary>Gets the exact input name, independent of punctuation in the page or sheet label.</summary>
     public string? DocumentName { get; private set; }
 

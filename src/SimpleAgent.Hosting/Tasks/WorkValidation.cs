@@ -85,6 +85,12 @@ internal static class WorkValidation
             {
                 return $"Missing evidence from {name}";
             }
+            if (name.EndsWith(PDF, StringComparison.OrdinalIgnoreCase)
+                && DocumentRecords.RequiresCurrentSignedPage(item.Goal)
+                && claims.Any(claim => !sources[claim.SourceId!].CurrentSignedPage))
+            {
+                return $"Read the unique current signed page of {name} with pdf_read_page";
+            }
             if (DocumentRecords.Position(item.Goal, name) >= 0)
             {
                 foreach (var claim in claims)
@@ -138,6 +144,7 @@ internal static class WorkValidation
     internal const string ENTITY_MISMATCH =
         "Cite complete rows with the same requested name in each name column or matching unlabelled field";
     internal const string INPUT_MISMATCH = "Cite the exact calculation inputs or review the formula";
+    private const string PDF = ".pdf";
     private const string NUMBER = @"[-+]?\d+(?:[.,]\d+)?";
     private const string CONFLICT = "Conflicting sources";
     internal const string ACCEPT = "accept";

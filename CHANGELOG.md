@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.76.0** requires evidence from the unique current signed PDF page for explicit version requests.
+
 **v2.75.0** preserves PDF lines and checks verbatim PDF and spreadsheet records against the observed boundaries.
 
 **v2.74.0** reports the [mixed document round](docs/autonomous-pilot.md#mixed-documents-on-v2730), tests stale PDF evidence
