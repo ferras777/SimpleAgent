@@ -42,19 +42,24 @@ internal sealed class WorkEngine : IWorkEngine
     /// <inheritdoc/>
     public Task<WorkItem> StartAsync(string name, string goal, string[] files, bool web, bool planOnly,
         Action<WorkItem>? progress, CancellationToken token) =>
-        StartCoreAsync(name, goal, files, web, planOnly, false, progress, token);
+        CreateAsync(name, goal, new WorkSetup { Files = files, Web = web, PlanOnly = planOnly }, progress, token);
 
     /// <inheritdoc/>
     public Task<WorkItem> StartValidatedAsync(string name, string goal, string[] files, bool web, bool planOnly,
         Action<WorkItem>? progress, CancellationToken token) =>
-        StartCoreAsync(name, goal, files, web, planOnly, true, progress, token);
+        CreateAsync(name, goal, new WorkSetup { Files = files, Web = web, PlanOnly = planOnly, Validate = true },
+            progress, token);
 
-    private async Task<WorkItem> StartCoreAsync(string name, string goal, string[] files, bool web, bool planOnly,
-        bool validate, Action<WorkItem>? progress, CancellationToken token)
+    /// <inheritdoc/>
+    public async Task<WorkItem> CreateAsync(string name, string goal, WorkSetup setup, Action<WorkItem>? progress,
+        CancellationToken token)
     {
         WorkItem.ValidateName(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(goal);
-        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(setup);
+        ArgumentNullException.ThrowIfNull(setup.Files);
+        ArgumentNullException.ThrowIfNull(setup.Knowledge);
+        var files = setup.Files.Concat(setup.Knowledge).ToArray();
         if (goal.Length > WorkItem.MAX_GOAL_LENGTH || files.Length > MAX_FILES
             || files.DistinctBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).Count() != files.Length)
         {
@@ -67,13 +72,29 @@ internal sealed class WorkEngine : IWorkEngine
         {
             inputs.Add(await WorkFile.CaptureAsync(path, token));
         }
+        string? skill = null;
+        if (setup.Skill is { } directory)
+        {
+            RequireFileAccess(1);
+            skill = await SelectedSkill.ResolveAsync(directory, setup.Preview ?? SelectedSkill.Preview(directory),
+                _provider, token);
+        }
+        IReadOnlyList<string> notes = [];
+        if (setup.Profile is { } profile)
+        {
+            var memory = new MemoryStore(_services.GetRequiredService<IOptions<MemoryOptions>>());
+            memory.SelectProfile(profile);
+            notes = memory.Recall(goal);
+        }
         var item = _store.Create(new WorkItem
         {
             Name = name, Goal = goal, Model = _model.Value.Model, Provider = Provider, Limits = _limits,
-            Validate = validate, UseWorkflow = _run.UseWorkflow, ReviewPlan = planOnly, Files = inputs.ToImmutable(), Web = web,
+            Validate = setup.Validate, UseWorkflow = _run.UseWorkflow, ReviewPlan = setup.PlanOnly,
+            Files = inputs.ToImmutable(), Web = setup.Web, KnowledgeCount = setup.Knowledge.Length,
+            Skill = skill, Notes = [.. notes],
             State = WorkState.Planning, Updated = DateTimeOffset.UtcNow
         });
-        return await ExecuteAsync(item, planOnly, progress, token);
+        return await ExecuteAsync(item, setup.PlanOnly, progress, token);
     }
 
     /// <inheritdoc/>
@@ -148,6 +169,10 @@ internal sealed class WorkEngine : IWorkEngine
                 files.Add(await AgentHost.LoadAttachmentAsync(file.Path, deadline.Token));
             }
             deadline.Token.ThrowIfCancellationRequested();
+            if (item.KnowledgeCount > 0)
+            {
+                work.Library = new KnowledgeBase(files.TakeLast(item.KnowledgeCount));
+            }
             if (item.State == WorkState.Planning)
             {
                 using var planner = new PlanningChatClient(_provider, _model);
@@ -275,6 +300,7 @@ internal sealed class WorkEngine : IWorkEngine
         {
             goal = item.Goal, current = item.Steps[item.Results.Length],
             final = item.Results.Length + 1 == item.Steps.Length,
+            preferences = item.Notes,
             rejected = item.PendingDraft,
             decisions = item.Replies,
             requireEvidence = item.Validate,
@@ -282,6 +308,14 @@ internal sealed class WorkEngine : IWorkEngine
         });
         string question = INSTRUCTIONS + WorkEvidence.FORMAT + "\n" + context;
         var task = files.Count == 0 ? new AgentTask(question, item.Web, null) : AgentTask.ForChat(question, files, null);
+        if (work.Library is { } library)
+        {
+            task = task.WithKnowledge(library, token);
+        }
+        if (item.Skill is { } skill)
+        {
+            task = task.WithSkill(skill);
+        }
         if (tools == 0)
         {
             task = task.RestrictTools(_ => false, 0);

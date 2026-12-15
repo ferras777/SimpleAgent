@@ -172,6 +172,43 @@ public sealed class WorkTests : IDisposable
         await host.StopAsync();
     }
 
+    [Fact]
+    public async Task AppliesApprovedKnowledgeSkillAndNotesAcrossThePlanAsync()
+    {
+        var skill = _root.CreateSubdirectory("review-metrics");
+        string path = Path.Combine(_root.FullName, "library.txt");
+        await File.WriteAllTextAsync(path, "Dispatch registry supply code BlueHarbor");
+        await File.WriteAllTextAsync(Path.Combine(skill.FullName, "SKILL.md"), """
+            ---
+            name: review-metrics
+            description: Analyze dispatches.
+            ---
+            Check the denominator twice.
+            """);
+        var handler = new ScriptedHandler(PLAN, Complete("one", Message("First")), Complete("two", Message("Final")));
+        using var host = Build(handler);
+        await host.StartAsync();
+        var memory = host.Services.GetRequiredService<IMemoryWorkspace>();
+        memory.SelectProfile("dispatch");
+        memory.Add("fact", "Dispatch registry requires SteelSummary");
+        memory.SelectProfile(null);
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        var item = await engine.CreateAsync("research", "Dispatch registry supply", new WorkSetup
+        {
+            Knowledge = [path], Skill = skill.FullName, Profile = "dispatch"
+        }, null, default);
+        Assert.Equal(WorkState.Completed, item.State);
+        Assert.Null(memory.ActiveProfile);
+        Assert.All(handler.Requests, request =>
+        {
+            Assert.Contains("SteelSummary", request.ToString());
+            Assert.Contains("denominator", request.ToString());
+            Assert.Contains("BlueHarbor", request.ToString());
+        });
+        Assert.DoesNotContain("SteelSummary", WorkCommand.Statistics(item));
+        await host.StopAsync();
+    }
+
     private static string Calculate() => Complete("calc", Call("calc", SimpleAgent.Models.Tools.ToolNames.CALCULATOR,
         """{"operation":"multiply","left":2,"right":3}"""));
 

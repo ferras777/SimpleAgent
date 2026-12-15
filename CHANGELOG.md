@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.29.0** connects [task resources](docs/autonomous-tasks.md#task-resources) to planning and execution.
+
 **v2.28.0** checks [quantities in prose](docs/autonomous-tasks.md#quantitative-checks) and records the selected document for each read.
 
 **v2.27.0** adds [offline task evaluation](docs/autonomous-tasks.md#offline-evaluation) to the CI report

@@ -1,0 +1,22 @@
+namespace SimpleAgent.Hosting;
+
+/// <summary>Explicit resources and permissions used to create a saved task.</summary>
+public sealed record WorkSetup
+{
+    /// <summary>Gets ordinary attachments.</summary>
+    public string[] Files { get; init; } = [];
+    /// <summary>Gets searchable documents to include in planning and step retrieval.</summary>
+    public string[] Knowledge { get; init; } = [];
+    /// <summary>Gets the directory of an explicitly selected skill.</summary>
+    public string? Skill { get; init; }
+    /// <summary>Gets the exact manifest approved in a desktop preview.</summary>
+    public string? Preview { get; init; }
+    /// <summary>Gets the explicitly permitted note profile.</summary>
+    public string? Profile { get; init; }
+    /// <summary>Gets whether web research is permitted.</summary>
+    public bool Web { get; init; }
+    /// <summary>Gets whether to stop after planning.</summary>
+    public bool PlanOnly { get; init; }
+    /// <summary>Gets whether to check each step before committing it.</summary>
+    public bool Validate { get; init; }
+}

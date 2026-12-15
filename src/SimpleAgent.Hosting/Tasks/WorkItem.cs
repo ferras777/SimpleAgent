@@ -69,6 +69,12 @@ public sealed record WorkItem
     public required WorkOptions Limits { get; init; }
     /// <summary>Gets the approved source files.</summary>
     public ImmutableArray<WorkFile> Files { get; init; } = [];
+    /// <summary>Gets the number of trailing attachments selected for knowledge retrieval.</summary>
+    public int KnowledgeCount { get; init; }
+    /// <summary>Gets the resolved instruction snapshot for this task only.</summary>
+    public string? Skill { get; init; }
+    /// <summary>Gets relevant notes explicitly copied into the task on creation.</summary>
+    public ImmutableArray<string> Notes { get; init; } = [];
     /// <summary>Gets whether planning must stop for review before executing a worker.</summary>
     public bool ReviewPlan { get; init; }
     /// <summary>Gets whether each step requires matched evidence and a complete response.</summary>

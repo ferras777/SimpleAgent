@@ -15,6 +15,7 @@ internal static class WorkFixture
             InitialData = new Dictionary<string, string?> { ["OPENAI_API_KEY"] = "fixture" }
         }, services =>
         {
+            services.AddSingleton<IOptions<MemoryOptions>>(Options.Create(new MemoryOptions { Root = root }));
             services.AddSingleton<IModelConnection>(_ => new ModelConnection(handler));
             services.AddSingleton<IOptions<WorkOptions>>(Options.Create(
                 new WorkOptions
