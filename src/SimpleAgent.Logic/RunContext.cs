@@ -48,7 +48,9 @@ internal sealed class RunContext : IAsyncDisposable
         _observer.ModelStarted(History.Count + 1);
         var available = _task.WithUserClarification(_dispatcher.CanClarify && Remaining > 1);
         var turn = _allowance.PrepareTurn(available).WithTurnBudget(Remaining, History.Count, History.PendingChecks);
-        var response = await _client.SendAsync(turn, History.Last, token);
+        var response = await AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL,
+            () => _client.SendAsync(turn, History.Last, token));
+        AgentTelemetry.RecordUsage(response.Tokens);
         _observer.ModelFinished(response);
         _budget.Record(response.Tokens);
         if (!response.Calls.IsEmpty)
@@ -66,7 +68,8 @@ internal sealed class RunContext : IAsyncDisposable
     internal async Task<ToolExecution> ExecuteAsync(AgentTask turn, FunctionCall call, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var execution = await _dispatcher.ExecuteAsync(turn, call, _allowance, _webSession, token);
+        var execution = await AgentTelemetry.MeasureAsync(AgentTelemetry.TOOL,
+            () => _dispatcher.ExecuteAsync(turn, call, _allowance, _webSession, token));
         if (execution.FileNumber is { } number)
         {
             if (_task.Files.Length > 1 && number > 0 && number <= _task.Files.Length)
@@ -86,6 +89,7 @@ internal sealed class RunContext : IAsyncDisposable
 
     internal void Finish(ToolExecution result)
     {
+        AgentTelemetry.RecordTool(result.Error is not null);
         _observer.ToolFinished(result);
         if (result.Checkpoint is { } check)
         {

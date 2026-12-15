@@ -20,7 +20,10 @@ public sealed class PlanRunner : IPlanRunner
     }
 
     /// <inheritdoc/>
-    public async Task<string> PlanAsync(string question, CancellationToken token)
+    public Task<string> PlanAsync(string question, CancellationToken token) =>
+        AgentTelemetry.MeasureAsync(AgentTelemetry.PLAN, () => PlanCoreAsync(question, token));
+
+    private async Task<string> PlanCoreAsync(string question, CancellationToken token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(question);
         token.ThrowIfCancellationRequested();
@@ -48,7 +51,9 @@ public sealed class PlanRunner : IPlanRunner
             {
                 history.Insert(0, new ChatMessage(ChatRole.User, question));
             }
-            var result = await next.GetResponseAsync(history, options, cancellation);
+            var result = await AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL,
+                () => next.GetResponseAsync(history, options, cancellation));
+            AgentTelemetry.RecordUsage(result.Usage?.TotalTokenCount);
             budget.Record(result.Usage?.TotalTokenCount);
             if (result.Messages.SelectMany(message => message.Contents).OfType<FunctionCallContent>().Any())
             {

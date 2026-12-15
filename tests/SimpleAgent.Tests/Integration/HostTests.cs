@@ -14,6 +14,16 @@ namespace SimpleAgent.Tests;
 public sealed class HostTests
 {
     [Fact]
+    public void RemotePlaintextTelemetryIsRejectedBeforeExport()
+    {
+        var config = new MemoryConfigurationSource
+        {
+            InitialData = new Dictionary<string, string?> { ["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://example.org" }
+        };
+        Assert.Throws<ArgumentException>(() => Composition.Build(Command.Parse(["demo"]), config));
+    }
+
+    [Fact]
     public void DesktopReusesItsObserversWithoutRegisteringTerminalServices()
     {
         var observer = new Scenario();

@@ -55,7 +55,11 @@ public sealed class AgentRunner : IAgentRunner
     /// <param name="token">Cancels model, tool and user exchanges.</param>
     /// <param name="externalTools">The connected session for the task's external tools.</param>
     /// <param name="clarification">The channel for a user reply when a question blocks progress.</param>
-    public async Task<RunResult> RunAsync(AgentTask task, CancellationToken token, IExternalTools? externalTools,
+    public Task<RunResult> RunAsync(AgentTask task, CancellationToken token, IExternalTools? externalTools,
+        IUserClarification? clarification) => AgentTelemetry.MeasureAsync(AgentTelemetry.RESEARCH,
+            () => RunCoreAsync(task, token, externalTools, clarification));
+
+    private async Task<RunResult> RunCoreAsync(AgentTask task, CancellationToken token, IExternalTools? externalTools,
         IUserClarification? clarification)
     {
         ArgumentNullException.ThrowIfNull(task);
@@ -126,6 +130,10 @@ public sealed class AgentRunner : IAgentRunner
         {
             token.ThrowIfCancellationRequested();
             var last = context.LastResponse.Messages.LastOrDefault()?.RawRepresentation;
+            if (last is ToolContinuation)
+            {
+                AgentTelemetry.RecordRecovery();
+            }
             return ValueTask.FromResult(last is ToolContinuation ? LoopEvaluation.Continue() : LoopEvaluation.Stop());
         })];
 #pragma warning restore MAAI001
