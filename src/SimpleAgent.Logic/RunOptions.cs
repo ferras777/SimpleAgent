@@ -7,7 +7,10 @@ public sealed class RunOptions
     public int MaxTurns { get; init; } = DEFAULT_TURNS;
 
     /// <summary>Gets whether the configured budget is within the supported range.</summary>
-    public bool IsValid => MaxTurns is >= 1 and <= MAX_TURNS;
+    public bool IsValid => MaxTurns is >= 1 and <= MAX_TURNS && MaxTokens is null or > 0;
+
+    /// <summary>Gets the optional total usage limit checked between requests.</summary>
+    public long? MaxTokens { get; init; }
 
     /// <summary>The largest supported turn budget.</summary>
     public const int MAX_TURNS = 20;

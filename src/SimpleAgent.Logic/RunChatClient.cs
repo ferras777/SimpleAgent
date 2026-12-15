@@ -9,7 +9,13 @@ namespace SimpleAgent.Logic;
 /// <summary>Adapts one task's provider turns and evidence to the framework's stateful chat protocol.</summary>
 internal sealed class RunChatClient : IChatClient
 {
-    internal RunChatClient(RunContext run) => _run = run;
+    internal RunChatClient(RunContext run)
+    {
+        _run = run;
+        Middleware = new ToolInvocationMiddleware(run);
+    }
+
+    internal ToolInvocationMiddleware Middleware { get; }
 
     internal List<AITool> Functions { get; } = [];
 

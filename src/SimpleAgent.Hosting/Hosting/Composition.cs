@@ -58,7 +58,8 @@ public static class AgentHost
 
         builder.Services.AddOptions<RunOptions>()
             .Bind(section)
-            .Validate(o => o.IsValid, $"SimpleAgent__MaxTurns must be between 1 and {RunOptions.MAX_TURNS}.")
+            .Validate(o => o.IsValid, $"SimpleAgent__MaxTurns must be between 1 and {RunOptions.MAX_TURNS}. " +
+                "SimpleAgent__MaxTokens must be positive when supplied.")
             .ValidateOnStart();
 
         if (mcpPath is not null)

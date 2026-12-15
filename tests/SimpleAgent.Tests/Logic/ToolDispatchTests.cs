@@ -12,6 +12,21 @@ namespace SimpleAgent.Tests;
 [Trait("Category", "Logic")]
 public sealed class ToolDispatchTests
 {
+    [Theory]
+    [InlineData(5)]
+    [InlineData(null)]
+    public async Task TokenBudgetStopsBeforeAnySideEffectAsync(int? tokens)
+    {
+        var remote = new RecordingExternalTools("send");
+        var task = new AgentTask("Send", false, null).WithExternalTools(remote.Definitions);
+        var call = new FunctionCall(new("a"), "send", "{}");
+        var scenario = new Scenario(new ModelTurn(new("first"), [call], "", [], tokens));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            scenario.CreateRunner(3, maxTokens: 5).RunAsync(task, default, remote));
+        Assert.Empty(remote.Calls);
+        Assert.Single(scenario.Turns);
+    }
+
     [Fact]
     public async Task DeniedOperationKeepsItsPositionAmongLocalResultsAsync()
     {
