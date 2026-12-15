@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.40.0** adds an [offline comparison of autonomous runs](docs/autonomous-pilot.md#compare-saved-rounds) and reports the v2.39.0 follow-up.
+
 **v2.39.0** replays the [three-mode pilot](docs/autonomous-pilot.md#regression-coverage) offline on every test run.
 
 **v2.38.0** separates [lookup completion](docs/autonomous-tasks.md#lookup-and-completion) from final delivery.

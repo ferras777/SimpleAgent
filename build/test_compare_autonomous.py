@@ -1,0 +1,74 @@
+"""Verify the comparison on synthetic reports without invoking a model."""
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+SPEC = importlib.util.spec_from_file_location("pilot", Path(__file__).with_name("compare_autonomous.py"))
+pilot = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(pilot)
+
+
+class ComparisonTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.old = Path(temp.name) / "old"
+        self.new = Path(temp.name) / "new"
+        self.rows = [dict(Id=case, Mode=mode, MODEL=pilot.MODEL, LIMIT=10, Status="Completed",
+                          Correct=True, Located=True, MissingUsage=False, Tokens=35, Milliseconds=120,
+                          Overlap=False, Calls=5, Rejected=0, Repairs=0, Answer="private")
+                     for case in pilot.CASES for mode in pilot.MODES]
+        for root in (self.old, self.new):
+            for case in pilot.CASES:
+                (root / case).mkdir(parents=True)
+                for name in ("west.txt", "east.txt"):
+                    (root / case / name).write_text(name, encoding="utf-8")
+            self.save(root, self.rows)
+
+    @staticmethod
+    def save(root, rows):
+        (root / "results.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+
+    def test_equal_totals_preserve_gains_and_losses(self):
+        self.save(self.old, [dict(self.rows[0], Located=False), *self.rows[1:]])
+        self.rows[3].update(Located=False)
+        self.save(self.new, self.rows[::-1])
+        result = pilot.compare(self.old, self.new)
+        self.assertEqual(["venue"], result["single"]["gains"])
+        self.assertEqual(["stock"], result["single"]["regressions"])
+        self.assertEqual(1, result["single"]["candidate"]["completed_failing_source_check"])
+        self.assertNotIn("private", json.dumps(result))
+
+    def test_keeps_stops_and_suppresses_partial_token_totals(self):
+        self.rows[2].update(Status="NeedsReview", Correct=False, Located=False, MissingUsage=True)
+        self.save(self.new, self.rows)
+        summary = pilot.compare(self.old, self.new)["parallel"]["candidate"]
+        self.assertEqual(3, summary["completed"])
+        self.assertEqual(1, summary["needs_review"])
+        self.assertEqual(0, summary["other_incomplete"])
+        self.assertEqual(20, summary["requests"])
+        self.assertEqual(1, summary["missing_usage"])
+        self.assertIsNone(summary["tokens"])
+
+    def test_rejects_missing_duplicate_or_inconsistent_attempts(self):
+        for rows in (self.rows[:-1], [self.rows[1], *self.rows[1:]]):
+            self.save(self.new, rows)
+            with self.assertRaises(ValueError):
+                pilot.compare(self.old, self.new)
+        for changes in (dict(MODEL="other"), dict(LIMIT=8), dict(Calls=11), dict(Calls=True),
+                        dict(Tokens=None), dict(Located=1), dict(Status="Failed")):
+            with self.subTest(changes=changes):
+                self.save(self.new, [dict(self.rows[0], **changes), *self.rows[1:]])
+                with self.assertRaises(ValueError):
+                    pilot.compare(self.old, self.new)
+
+    def test_rejects_changed_inputs(self):
+        (self.new / "venue" / "east.txt").write_text("different", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            pilot.compare(self.old, self.new)
+
+
+if __name__ == "__main__":
+    unittest.main()

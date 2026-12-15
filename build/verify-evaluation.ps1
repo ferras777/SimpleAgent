@@ -34,3 +34,5 @@ python -I "$PSScriptRoot/../examples/conflicting-evidence/build_fixtures.py" --c
 if ($LASTEXITCODE) { throw 'Invalid evidence pairs.' }
 python -I "$PSScriptRoot/test_team_pilot.py"
 if ($LASTEXITCODE) { throw 'Invalid paired evaluation.' }
+python -I "$PSScriptRoot/test_compare_autonomous.py"
+if ($LASTEXITCODE) { throw 'Invalid autonomous pilot comparison.' }
