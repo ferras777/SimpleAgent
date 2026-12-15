@@ -269,6 +269,22 @@ before **Allow once** or **Deny**. CLI users can inspect `task show NAME` and us
 executor and consumes task time. A crash after sending a request can leave its effects unknown.
 Check the remote system before approving a similar action again. Arguments may be stored locally.
 
+## Step documents
+
+Use the approved filename to bind a lookup in the plan editor or `task edit`. The planner can
+also generate these bindings. A bound step exposes only that attachment to file tools. The goal,
+previous findings and any separately selected knowledge remain available. Bindings survive edits
+to other steps, restarts and scheduled copies. The host rejects unknown filenames.
+
+```text
+[file:west.txt] Find the confirmed venue.
++ [file:east.txt] Find the confirmed venue.
+Compare the two records and quote both lines.
+```
+
+An unbound step naming exactly one approved file starts on it and can switch files.
+A step naming several files can use all of them. Use `+ ` only in a parallel plan.
+
 ## Parallel research
 
 Use `--parallel --plan-only` or select **Run independent steps together** and review the plan.

@@ -328,9 +328,14 @@ internal sealed class WorkEngine : IWorkEngine
         var client = new ResponsesClient(_provider, _model, _progress, TimeProvider.System);
         var runner = new AgentRunner(client, _tools, work, Options.Create(options),
             _services.GetRequiredService<ILogger<AgentRunner>>());
+        string step = item.Steps[index];
+        string? bound = WorkDocuments.Binding(item, step);
+        string? selected = bound ?? WorkDocuments.Preferred(item, step);
+        var available = bound is null ? files : files.Where(file => file.Name == bound).ToList();
         string context = JsonSerializer.Serialize(new
         {
-            goal = item.Goal, current = item.Steps[index],
+            goal = item.Goal, current = step, activeDocument = selected ?? available.FirstOrDefault()?.Name,
+            boundDocument = bound,
             final = index + 1 == item.Steps.Length,
             preferences = item.Notes,
             rejected = item.PendingDraft,
@@ -339,7 +344,12 @@ internal sealed class WorkEngine : IWorkEngine
             evidence = item.History()
         });
         string question = INSTRUCTIONS + WorkEvidence.FORMAT + "\n" + context;
-        var task = files.Count == 0 ? new AgentTask(question, item.Web, null) : AgentTask.ForChat(question, files, null);
+        var task = available.Count == 0 ? new AgentTask(question, item.Web, null)
+            : AgentTask.ForChat(question, available, null);
+        if (bound is null && selected is not null)
+        {
+            task = task.SelectFile(available.FindIndex(file => file.Name == selected) + 1);
+        }
         if (work.Library is { } library)
         {
             task = task.WithKnowledge(library, token);

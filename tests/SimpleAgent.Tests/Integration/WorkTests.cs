@@ -151,6 +151,35 @@ public sealed class WorkTests : IDisposable
         Assert.True(WorkQuantities.Covered("17 crates", [claim]));
     }
 
+    [Theory]
+    [InlineData("[file:east.txt] Read the record")]
+    [InlineData("Read EAST.txt.")]
+    public async Task StartsEachLookupOnItsAssignedFileAfterResumeAsync(string step)
+    {
+        string[] paths = ["west.txt", "east.txt"];
+        paths = paths.Select(name => Path.Combine(_root.FullName, name)).ToArray();
+        foreach (var path in paths)
+        {
+            await File.WriteAllTextAsync(path, Path.GetFileName(path));
+        }
+        var handler = new ScriptedHandler(PLAN, Complete("one", Call("read", "read_file", "{}")),
+            Complete("next", Message("East")), Complete("last", Message("Done")));
+        using var host = Build(handler);
+        await host.StartAsync();
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        var store = host.Services.GetRequiredService<IWorkStore>();
+        await engine.StartAsync("lookup", "Read both", paths, false, true, null, default);
+        Assert.Throws<InvalidDataException>(() => store.Edit("lookup", ["[file:../other.txt] Read"]));
+        Assert.Throws<InvalidDataException>(() => store.Edit("lookup", ["[file:east.txt] "]));
+        store.Edit("lookup", [step, "Summarize"]);
+        var result = await engine.ContinueAsync("lookup", false, null, default);
+        var read = Assert.Single(result.Evidence[0].Sources);
+        Assert.Equal("east.txt", read.Origin);
+        Assert.Contains("east.txt", read.Excerpt);
+        Assert.DoesNotContain("west.txt", read.Excerpt);
+        await host.StopAsync();
+    }
+
     [Fact]
     public async Task RecordsTheSelectedFileForEachReadAsync()
     {

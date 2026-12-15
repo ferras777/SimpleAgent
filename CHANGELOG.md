@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.35.0** binds individual plan steps to [selected documents](docs/autonomous-tasks.md#step-documents).
+
 **v2.34.0** adds a [bounded comparison of three execution modes](docs/autonomous-pilot.md),
 an offline budget check and a recovery test for scheduled tasks. The default agent stays unchanged.
 
