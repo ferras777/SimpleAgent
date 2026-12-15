@@ -116,7 +116,7 @@ internal static class WorkValidation
     }
 
     internal const string ENTITY_MISMATCH =
-        "Cite complete rows with the same requested name in the first or last column of each document";
+        "Cite complete rows with the same requested name in each name column or matching unlabelled field";
     internal const string INPUT_MISMATCH = "Cite the exact calculation inputs or review the formula";
     private const string NUMBER = @"[-+]?\d+(?:[.,]\d+)?";
     private const string CONFLICT = "Conflicting sources";
