@@ -18,6 +18,43 @@ public sealed class CodexProviderTests : IResponseProgress, IResearchMemory
 
     void IResponseProgress.Detail(string name, string detail) { }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task PlannerSeesOnlyBudgetedExecutionToolsAsync(int used)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var limits = new WorkOptions { Root = root.FullName, MaxTools = 1 };
+            IWorkStore store = new WorkStore(Options.Create(limits));
+            using var lease = store.Acquire("test");
+            var item = store.Create(new WorkItem
+            {
+                Name = "test", Goal = "Convert a temperature", Model = "m", Provider = "fixture",
+                Limits = limits, State = WorkState.Planning, Tools = used
+            });
+            using var output = new StringWriter();
+            var provider = new CodexProvider(() => Reply("""{"steps":["Convert"]}""", output));
+            using var planner = new PlanningChatClient(provider, Options.Create(new OpenAiOptions { UseCodex = true }));
+            await WorkPlanner.PlanAsync(planner, new WorkExecution(store, item, null), default);
+            var turn = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+                .Select(line => JsonSerializer.Deserialize<JsonElement>(line))
+                .Single(line => line.GetProperty("method").GetString() == "turn/start");
+            var input = turn.GetProperty("params").GetProperty("input")[0].GetProperty("text").GetString();
+            var prompt = JsonSerializer.Deserialize<JsonElement>(input!);
+            Assert.Empty(prompt.GetProperty("functions").EnumerateArray());
+            var context = JsonSerializer.Deserialize<JsonElement>(
+                prompt.GetProperty("history")[1].GetProperty("content").GetProperty("text").GetString()!);
+            var tools = context.GetProperty("executionTools").Deserialize<string[]>();
+            Assert.Equal(used == 0 ? new AgentTask(item.Goal, false, null).Tools.ToArray() : Array.Empty<string>(), tools);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
     [Fact]
     public async Task BackgroundTasksUseSubscriptionWithoutApiCredentialsAsync()
     {
@@ -210,6 +247,7 @@ public sealed class CodexProviderTests : IResponseProgress, IResearchMemory
             {"id":2,"result":{"account":{"type":"chatgpt","email":"a@example.org","planType":"plus"}}}
             {"id":3,"result":{"thread":{"id":"abc"}}}
             {"id":4,"result":{}}
+            {"method":"thread/tokenUsage/updated","params":{"tokenUsage":{"total":{"totalTokens":7},"last":{"totalTokens":7}}}}
             """;
         string item = JsonSerializer.Serialize(new
         {
