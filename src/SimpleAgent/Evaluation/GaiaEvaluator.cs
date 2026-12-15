@@ -10,8 +10,10 @@ namespace SimpleAgent.Evaluation;
 /// <param name="sequence">Reference attempt order, including hosted calls and retries.</param>
 /// <param name="arguments">Whether the local arguments matched their references.</param>
 /// <param name="sources">Whether the final citations included the requested URLs.</param>
+/// <param name="coverage">Fraction of distinct reference excerpts retrieved from successful local tools.</param>
+/// <param name="repeats">Successful local calls with identical name and serialized arguments after the first.</param>
 internal sealed class GaiaEvaluator(bool? correct, IReadOnlyList<ToolAttempt> calls, string[]? expectedTools,
-    string[]? sequence, bool? arguments, bool? sources)
+    string[]? sequence, bool? arguments, bool? sources, double? coverage = null, int repeats = 0)
     : IEvaluator
 {
     /// <inheritdoc/>
@@ -43,14 +45,24 @@ internal sealed class GaiaEvaluator(bool? correct, IReadOnlyList<ToolAttempt> ca
             new BooleanMetric(SEQUENCE, sequence is null ? null : calls.Select(c => c.Name).SequenceEqual(sequence)),
             new BooleanMetric(ARGUMENTS, arguments),
             new BooleanMetric(SOURCES, sources),
+            new NumericMetric(EVIDENCE, coverage),
+            new BooleanMetric(SUPPORTED, correct.HasValue && coverage.HasValue
+                ? correct.Value && coverage.Value == 1 && sources is not false : null),
+            new NumericMetric(ATTEMPTS, calls.Count),
+            new NumericMetric(REPEATS, repeats),
             new BooleanMetric(RECOVERY, failed ? pending.Count == 0 : null),
             new NumericMetric(TOOL_SUCCESS, success)));
     }
 
     /// <inheritdoc/>
     public IReadOnlyCollection<string> EvaluationMetricNames =>
-        [ANSWER_PRESENT, ANSWER_CORRECT, TOOL_SELECTION, TOOL_SUCCESS, SEQUENCE, ARGUMENTS, SOURCES, RECOVERY];
+        [ANSWER_PRESENT, ANSWER_CORRECT, TOOL_SELECTION, TOOL_SUCCESS, SEQUENCE, ARGUMENTS, SOURCES, RECOVERY,
+            EVIDENCE, SUPPORTED, ATTEMPTS, REPEATS];
 
+    private const string EVIDENCE = "evidence_coverage";
+    private const string SUPPORTED = "answer_with_reference_evidence";
+    private const string ATTEMPTS = "tool_attempts";
+    private const string REPEATS = "repeated_successful_calls";
     private const string SEQUENCE = "tool_sequence_exact";
     private const string ARGUMENTS = "tool_arguments_exact";
     private const string SOURCES = "expected_sources_present";

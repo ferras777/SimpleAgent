@@ -114,6 +114,11 @@ internal static class GaiaEvaluation
         var known = new HashSet<string>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
+            if (row.ExpectedEvidence is { } evidence &&
+                (evidence.Length == 0 || evidence.Any(string.IsNullOrWhiteSpace)))
+            {
+                throw new InvalidDataException("Expected evidence must contain nonempty excerpts.");
+            }
             if (string.IsNullOrWhiteSpace(row.Id) || string.IsNullOrWhiteSpace(row.Question) || !known.Add(row.Id))
             {
                 throw new InvalidDataException("Each GAIA row needs a unique task ID and a question.");

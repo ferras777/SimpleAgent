@@ -56,7 +56,7 @@ internal sealed class GaiaReport : IDisposable
         }
 
         IEvaluator evaluator = new GaiaEvaluator(correct, _observer.Calls, row.ExpectedTools, row.ExpectedSequence,
-            _observer.ArgumentsMatch, _observer.SourcesMatch);
+            _observer.ArgumentsMatch, _observer.SourcesMatch, _observer.EvidenceCoverage, _observer.RepeatedCalls);
         var response = new ChatResponse(new ChatMessage(ChatRole.Assistant, answer));
         var result = await evaluator.EvaluateAsync([], response, cancellationToken: token);
         if (_store is not null)
