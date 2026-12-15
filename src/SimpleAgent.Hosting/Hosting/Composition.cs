@@ -46,7 +46,7 @@ public static class AgentHost
         var apiKey = builder.Configuration[API_KEY_VARIABLE];
         RegisterMemory(builder);
         builder.Services.AddOptions<SessionOptions>().Bind(section)
-            .Validate(o => o.IsValid, "Use 1–64 ASCII letters, digits, hyphens or underscores for the session.")
+            .Validate(o => o.IsValid, "Use 1â€“64 ASCII letters, digits, hyphens or underscores for the session.")
             .ValidateOnStart();
         // Resetting the desktop conversation before host startup must not resolve live credentials.
         bool localHistory = !demo && !string.IsNullOrEmpty(section[nameof(OpenAiOptions.ChatEndpoint)]);
@@ -145,10 +145,17 @@ public static class AgentHost
     public static void RegisterMemory(HostApplicationBuilder builder)
     {
         builder.Services.AddOptions<MemoryOptions>().Bind(builder.Configuration.GetSection(SECTION))
-            .Validate(options => options.IsValid, "Use 1–64 ASCII letters, digits, hyphens or underscores for memory.")
+            .Validate(options => options.IsValid, "Use 1â€“64 ASCII letters, digits, hyphens or underscores for memory.")
             .ValidateOnStart();
         builder.Services.AddSingleton<IMemoryStore, MemoryStore>();
     }
+
+    /// <summary>Registers a stateless reviewer on the host's shared chat connection.</summary>
+    /// <param name="services">The host service collection.</param>
+    public static void RegisterReview(IServiceCollection services) =>
+        services.AddSingleton<IReviewAgent>(sp => new ReviewAgent(
+            new PlanningChatClient(sp.GetRequiredService<Microsoft.Extensions.AI.IChatClient>(),
+                sp.GetRequiredService<IOptions<OpenAiOptions>>())));
 
     /// <summary>Builds a host for a desktop conversation with a single progress sink.</summary>
     /// <param name="observer">Receives lifecycle notifications.</param>
@@ -157,6 +164,7 @@ public static class AgentHost
     {
         var builder = CreateBuilder();
         Register(builder, false, true, null, () => new HttpClientHandler { AllowAutoRedirect = false });
+        RegisterReview(builder.Services);
         builder.Services.AddSingleton(observer);
         builder.Services.AddSingleton(progress);
         return builder.Build();

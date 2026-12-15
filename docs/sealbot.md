@@ -9,6 +9,10 @@ It uses the same `SimpleAgent__*` settings as the CLI. The window keeps one conv
 in memory. Closing it clears the local chat. To continue the provider conversation after closing
 SealBot, opt in to a [named session](running-tasks.md#named-sessions).
 
+Choose [Single, Auto, Workflow or Team](routing.md) beside Attach before sending a question.
+The mode stays selected until you change it. Activity reports the decision for each question.
+Team follow-ups use the worker's draft. The reviewer's session is separate.
+
 Use the sun or moon button in the title bar to switch between light and dark themes. SealBot remembers the choice.
 Enter sends a message and Shift+Enter inserts a line break. Use **Attach** to attach documents. A follow-up
 can refer to the last set of attachments. The seal stays beside the composer throughout the conversation.

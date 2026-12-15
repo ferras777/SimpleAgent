@@ -27,6 +27,8 @@ internal sealed class RunContext : IAsyncDisposable
         _webSession = _allowance.WebDocumentsEnabled ? tools.StartWebSession() : null;
     }
 
+    internal int TurnLimit => _maxTurns;
+
     internal string Question => _task.Question;
 
     internal async Task<RunResult> ReviewAsync(IReviewAgent reviewer, RunResult draft, CancellationToken token)

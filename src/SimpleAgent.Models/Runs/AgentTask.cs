@@ -25,6 +25,22 @@ public sealed class AgentTask
         _tools = ToolAvailability.Initial(attachment, web, exportReport, allowWebDocuments);
     }
 
+    /// <summary>Gets the requested strategy or null for the host default.</summary>
+    public ResearchMode? Mode { get; private set; }
+
+    /// <summary>Requests a strategy without changing the original task.</summary>
+    /// <param name="mode">The mode chosen by the user.</param>
+    public AgentTask WithMode(ResearchMode mode)
+    {
+        if (!Enum.IsDefined(mode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode));
+        }
+        var copy = (AgentTask)MemberwiseClone();
+        copy.Mode = mode;
+        return copy;
+    }
+
     /// <summary>Prepares a task for one model request within the run's turn budget.</summary>
     /// <param name="remainingTurns">The number of model requests available, including this one.</param>
     public AgentTask WithRemainingTurns(int remainingTurns) =>
@@ -63,6 +79,7 @@ public sealed class AgentTask
         ArgumentOutOfRangeException.ThrowIfLessThan(number, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(number, Files.Length);
         var selected = ChatTask(Question, Files, Files[number - 1], PreviousResponse);
+        selected.Mode = Mode;
         return selected.WithExternalBindings(ExternalTools);
     }
 

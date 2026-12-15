@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.12.0** adds [local mode selection](docs/routing.md) in the CLI and SealBot.
+Inspect the selected strategy in Activity, recordings and evaluation reports.
+
 **v2.11.0** adds [evidence and efficiency metrics](docs/evaluation.md#evidence-and-efficiency)
 and [reports the first conflict pilot](docs/conflicting-evidence.md#first-pilot).
 

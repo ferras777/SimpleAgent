@@ -24,7 +24,7 @@ public sealed class ReviewAgent : IReviewAgent
         bool table = task.Attachment is { Sheets.IsEmpty: false };
         string role = table ? TABLE_REVIEWER : GENERAL_REVIEWER;
         string instructions = REVIEW + (table ? TABLE_CHECK : GENERAL_CHECK)
-            + (task.AnswerOnly ? EXACT_FORMAT : RESEARCH_FORMAT);
+            + (task.AnswerOnly ? EXACT_FORMAT : task.IsChat ? CHAT_FORMAT : RESEARCH_FORMAT);
         ChatResponse? reply = null;
         bool sent = false;
         using var bounded = _client.AsBuilder().Use(async (messages, options, next, cancellation) =>
@@ -100,6 +100,7 @@ public sealed class ReviewAgent : IReviewAgent
     private const string GENERAL_CHECK = "Check the reasoning, dates, calculations and requested format. ";
     private const string EXACT_FORMAT = "Return only the requested value, including requested precision and units. " +
         "Omit explanations, citations and surrounding punctuation.";
+    private const string CHAT_FORMAT = "Use the user's language. Preserve citations and valid desktop widget blocks.";
     private const string RESEARCH_FORMAT = "Respond concisely in English. Preserve relevant source URLs.";
     private readonly IChatClient _client;
 }

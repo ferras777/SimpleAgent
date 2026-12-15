@@ -167,6 +167,20 @@
                                     <TextBlock Text="Attach" Margin="8,0,0,0"/>
                                 </StackPanel>
                             </Button>
+                            <Border DockPanel.Dock="Left" VerticalAlignment="Center" CornerRadius="9" Padding="2"
+                                    Margin="8,0" Background="{DynamicResource Hover}" IsEnabled="{Binding Idle}">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Content="Single" IsChecked="{Binding SingleMode}" GroupName="Research"
+                                                 Style="{StaticResource DisplayOption}" ToolTip="Research with one agent"/>
+                                    <RadioButton Content="Auto" IsChecked="{Binding AutoMode}" GroupName="Research"
+                                                 Style="{StaticResource DisplayOption}" ToolTip="Choose locally for each question"/>
+                                    <RadioButton Content="Workflow" IsChecked="{Binding WorkflowMode}" GroupName="Research"
+                                                 Style="{StaticResource DisplayOption}" ToolTip="Require supporting evidence"/>
+                                    <RadioButton Content="Team" IsChecked="{Binding TeamMode}" GroupName="Research"
+                                                 Style="{StaticResource DisplayOption}"
+                                                 ToolTip="Experimental review. Follow-ups use the research draft."/>
+                                </StackPanel>
+                            </Border>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <Button x:Name="Stop" Content="■   Stop" Background="{DynamicResource Hover}"
                                         Command="{Binding Stop}" Visibility="{Binding Busy, Converter={StaticResource Visible}}" Margin="0,0,6,0"/>

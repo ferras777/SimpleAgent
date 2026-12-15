@@ -52,12 +52,7 @@ public sealed class AgentRunner : IAgentRunner
         ILogger<AgentRunner> logger, IReviewAgent reviewer) : this(client, tools, observer, options, logger)
     {
         ArgumentNullException.ThrowIfNull(reviewer);
-        if (_maxTurns < ReviewAgent.MIN_TURNS || _useWorkflow)
-        {
-            throw new ArgumentException("Review needs two turns without a workflow.", nameof(options));
-        }
         _reviewer = reviewer;
-        _maxTurns--;
     }
 
     /// <summary>Connects a single research invocation to its durable journal.</summary>
@@ -100,13 +95,27 @@ public sealed class AgentRunner : IAgentRunner
     {
         ArgumentNullException.ThrowIfNull(task);
         token.ThrowIfCancellationRequested();
+        var requested = task.Mode ?? (_useWorkflow ? ResearchMode.Workflow :
+            _reviewer is null || task.IsChat ? ResearchMode.Single : ResearchMode.Team);
+        var (mode, reason) = ResearchRouter.Choose(task, requested, _maxTurns, _reviewer is not null);
+        bool review = mode == ResearchMode.Team;
+        if (review && (_maxTurns < ReviewAgent.MIN_TURNS || _reviewer is null || _journal is not null))
+        {
+            throw new InvalidOperationException("Team mode needs a reviewer, two turns and no checkpoint.");
+        }
+        if (task.Mode.HasValue || mode != ResearchMode.Single)
+        {
+            _observer.RouteSelected(mode, reason);
+        }
+        System.Diagnostics.Activity.Current?.SetTag("agent.mode", mode.ToString());
+        int workerTurns = review ? _maxTurns - 1 : _maxTurns;
         await using var run = new RunContext(task, _client, _observer, _tools, externalTools, clarification,
-            _maxTurns, _maxTokens, _maxExternalTools, _policies, _journal);
-        var draft = _useWorkflow
+            workerTurns, _maxTokens, _maxExternalTools, _policies, _journal);
+        var draft = mode == ResearchMode.Workflow
             ? await ResearchWorkflow.ExecuteAsync(task, run, _maxTurns,
                 cancellation => RunHarnessAsync(run, clarification, cancellation), token)
             : await RunHarnessAsync(run, clarification, token);
-        var completed = _reviewer is null ? draft : await run.ReviewAsync(_reviewer, draft, token);
+        var completed = review ? await run.ReviewAsync(_reviewer!, draft, token) : draft;
         _logger.LogDebug("Run completed after {TurnCount} model turns", completed.Turns);
         return completed;
     }
@@ -115,7 +124,7 @@ public sealed class AgentRunner : IAgentRunner
         CancellationToken token)
     {
         var chat = new RunChatClient(run);
-        var agent = CreateHarness(chat, _maxTurns);
+        var agent = CreateHarness(chat, run.TurnLimit);
         using var telemetry = agent.GetService<OpenTelemetryAgent>();
         using var pipeline = agent.GetService<IChatClient>()
             ?? throw new InvalidOperationException("The agent harness requires a chat client.");
