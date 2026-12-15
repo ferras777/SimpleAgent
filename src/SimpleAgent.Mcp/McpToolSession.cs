@@ -182,7 +182,7 @@ public sealed class McpToolSession : IMcpSession
             var hints = tool.ProtocolTool.Annotations;
             bool approve = config.RequireApproval || hints?.ReadOnlyHint != true || hints.DestructiveHint == true;
             _definitions.Add(new ExternalToolDefinition(alias, tool.Description ?? $"Run {tool.Name} on {name}.",
-                tool.ProtocolTool.InputSchema.GetRawText(), approve));
+                tool.ProtocolTool.InputSchema.GetRawText()) { RequiresApproval = approve });
             _tools.Add(alias, new ConnectedTool(client, tool.Name));
         }
 

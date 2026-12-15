@@ -21,7 +21,15 @@ public sealed class ResponsesClient : IModelClient
     /// <param name="options">The validated credentials, model and deadline.</param>
     /// <param name="trace">The sink for visible protocol events.</param>
     public ResponsesClient(HttpClient http, IOptions<OpenAiOptions> options, IResponseProgress trace)
-        : this(CreateProvider(http, options, trace), options, trace, TimeProvider.System) { }
+        : this(http, options, trace, TimeProvider.System) { }
+
+    /// <summary>Creates a streaming client with a host-provided clock.</summary>
+    /// <param name="http">The session's HTTP transport.</param>
+    /// <param name="options">The validated credentials, model and deadline.</param>
+    /// <param name="trace">The sink for visible protocol events.</param>
+    /// <param name="timeProvider">The clock supplying the local date for each chat request.</param>
+    public ResponsesClient(HttpClient http, IOptions<OpenAiOptions> options, IResponseProgress trace,
+        TimeProvider timeProvider) : this(CreateProvider(http, options, trace), options, trace, timeProvider) { }
 
     /// <summary>Creates a streaming client for a single run.</summary>
     /// <param name="provider">The host's OpenAI Responses chat client.</param>

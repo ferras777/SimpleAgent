@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration.EnvironmentVariables;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Demo;
 using SimpleAgent.Evaluation;
@@ -76,6 +77,13 @@ internal static class Composition
         }
 
         builder.Services.AddSingleton<ITaskSession, ConsoleSession>();
+        if (command.Plan)
+        {
+            builder.Services.AddTransient<IPlanRunner>(sp => new PlanRunner(
+                new PlanningChatClient(sp.GetRequiredService<Microsoft.Extensions.AI.IChatClient>(),
+                    sp.GetRequiredService<IOptions<OpenAiOptions>>()),
+                sp.GetRequiredService<IOptions<RunOptions>>()));
+        }
         configure?.Invoke(builder.Services);
         return builder.Build();
     }

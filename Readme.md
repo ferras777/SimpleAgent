@@ -21,6 +21,20 @@ Install the .NET 10 SDK and run either command from the repository root. Set `OP
 | **SealBot UI** (Windows) | `dotnet run --project src/SealBot` | A WPF chat with file attachments, MCP connections and a live view of each step. |
 | **SimpleAgent CLI** | `dotnet run --project src/SimpleAgent -- demo` | An offline terminal demo. Use `ask "your question"` in place of `demo` for a live run. |
 
+## Plan a task
+
+```powershell
+dotnet run --project src/SimpleAgent -- plan "Plan a weekend migration of a .NET service. Include rollback checks."
+```
+
+`plan` uses OpenAI and a fresh Microsoft Harness session. The model can organize intermediate steps
+with the built-in todo tools. It has no access to the web, local files or MCP. The CLI prints the final
+plan. The command accepts a goal only and uses the same `SimpleAgent__MaxTurns` limit as research.
+
+The planner sends the current history with each request and sets `store: false`. Harness can remove
+older tool results and draft text when the history grows. The runner retains the original goal.
+For research across restarts, see [named sessions](#named-sessions).
+
 ## SealBot desktop chat
 
 You can also start the **SealBot** project in Visual Studio.
@@ -1058,8 +1072,9 @@ Playback reads only the recording and renders the events in order. It works offl
 | --- | --- |
 | `demo` | Runs the fixed offline example through the same HTTP response parser, tool dispatcher and terminal renderer as a live task. |
 | `ask "question"` | Starts a fresh live session. OpenAI chooses among the tools advertised for this run. |
+| `plan "goal"` | Uses native planning tools and a compactable in-memory conversation. |
 | `--session NAME` | Resumes the last successful response saved under this name for `ask`. |
-| `--clarify` | Lets the model ask one question and read the user's reply from stdin during `ask`. |
+| `--clarify` | Enables one clarification and per-call MCP approvals on stdin during `ask`. |
 | `--out file.md` | Enables `write_report` for this live task and selects the output filename. |
 | `--record run.jsonl` | Saves the visible trace of a completed live task. |
 | `replay run.jsonl [--plain]` | Plays a saved trace offline without a key. |
@@ -1168,7 +1183,8 @@ Provider retention and account access determine whether an old ID still works.
 
 | Environment variable | Default | Meaning |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | Required for `ask` | OpenAI project key. The demo uses an in-memory replay transport. |
+| `OPENAI_API_KEY` | Required for `ask`, `plan`, live evaluation and SealBot | OpenAI project key. The demo uses an in-memory replay transport. |
+| `SimpleAgent__SessionName` | Unset | Optional SealBot conversation name. CLI sessions require `--session`. |
 | `SimpleAgent__Model` | `gpt-5.4-mini` | Responses model ID. Live runs need function calling, image input for pictures and hosted web search when enabled. |
 | `SimpleAgent__TranscriptionModel` | `gpt-transcribe` | Audio model for a voice note. Uses the same project key. |
 | `SimpleAgent__MaxTurns` | `6` | Maximum model requests per task, from 1 to 20. The last request is reserved for the answer. |

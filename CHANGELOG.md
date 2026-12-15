@@ -2,6 +2,15 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v1.2.0** adds [planning](Readme.md#plan-a-task), [named sessions](Readme.md#named-sessions)
+and [evaluation metrics](Readme.md#inspect-a-gaia-evaluation-report). Both hosts share the OpenAI SDK
+provider. The research adapter keeps the original SSE fields for evidence and recovery.
+The CLI planner uses the experimental Harness context budget API with local history.
+
+**MCP upgrade note.** Calls without an explicit read-only hint and calls marked destructive now require
+approval. Use `ask --clarify` or SealBot to review each invocation. Unattended runs deny these calls.
+Set `requireApproval` on a server to review read-only calls as well.
+
 **v1.1.0** moves the CLI, SealBot and GAIA evaluator to [HarnessAgent](docs/agent-framework.md).
 The harness creates the function pipeline and resumes the same session for bounded search and evidence
 recovery. The loop evaluator uses an experimental API in Microsoft.Agents.AI.Harness 1.28.0.

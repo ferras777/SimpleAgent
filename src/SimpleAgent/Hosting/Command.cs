@@ -17,6 +17,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
     internal OutputFile? Report { get; init; }
     internal GaiaOptions? Evaluation { get; init; }
     internal bool Clarify { get; init; }
+    internal bool Plan { get; init; }
     internal string? SessionName { get; init; }
 
     internal static Command Parse(string[] args)
@@ -44,9 +45,19 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
             return new Command(string.Empty, false, null, evaluation.Web, evaluation.Plain) { Evaluation = evaluation };
         }
 
+        if (args is ["plan", .. var goal])
+        {
+            string text = string.Join(' ', goal).Trim();
+            if (text.Length == 0 || goal.Any(word => word.StartsWith("--", StringComparison.Ordinal)))
+            {
+                throw new ArgumentException("Use plan \"goal\" without research options.");
+            }
+            return new Command(text, false, null, false, true) { Plan = true };
+        }
+
         if (args.Length == 0 || args[0] is not ("demo" or "ask"))
         {
-            throw new ArgumentException("Choose 'demo', 'ask', 'replay' or 'eval gaia'. See --help for examples.");
+            throw new ArgumentException("Choose 'demo', 'ask', 'plan', 'replay' or 'eval gaia'. See --help.");
         }
 
         bool demo = args[0] == "demo";
