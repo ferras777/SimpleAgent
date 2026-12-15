@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.73.0** adds [four mixed document cases](docs/autonomous-pilot.md#mixed-document-fixtures)
+with file-aware scoring and offline replay. It also fixes skipped numbers inside PDF passages.
+
 **v2.72.0** Rehearse worker recovery across an isolated Linux guest reboot and verify that a second due job runs exactly once.
 
 **v2.71.0** resolves [saved document facts](docs/autonomous-tasks.md#document-citations-in-final-claims) in final claims.

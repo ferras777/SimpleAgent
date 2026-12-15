@@ -28,6 +28,7 @@ internal static class Program
             [CHECK or LIVE, _] => Case.All,
             [CHECK or LIVE, _, FRESH] => Case.Fresh,
             [CHECK or LIVE, _, HOLDOUT] => Case.Holdout,
+            [CHECK or LIVE, _, MIXED] => Case.Mixed,
             [CHECK or LIVE, _, STRUCTURED] => Case.Structured,
             _ => throw new ArgumentException("Use --check or --live, a new directory and optional suite flag.")
         };
@@ -46,9 +47,7 @@ internal static class Program
         foreach (var (index, sample) in cases.Index())
         {
             string source = Directory.CreateDirectory(Path.Combine(root, sample.Id)).FullName;
-            string[] paths = [Path.Combine(source, "west.txt"), Path.Combine(source, "east.txt")];
-            File.WriteAllText(paths[0], sample.West);
-            File.WriteAllText(paths[1], sample.East);
+            string[] paths = sample.WriteFiles(source);
             CheckKey(sample);
             foreach (int offset in Enumerable.Range(0, _modes.Length))
             {
@@ -121,9 +120,6 @@ internal static class Program
     {
         bool completed = failure is null && (run is not null || job?.State == WorkState.Completed);
         string answer = completed ? run?.Answer ?? job!.Results[^1] : string.Empty;
-        var readings = run?.Executions.Where(e => e.Error is null).Select(e => (e.Origin, e.Output))
-            ?? job?.Evidence.SelectMany(step => step.Sources).Where(s => s.Document)
-                .Select(s => ((string?)s.Origin, s.Excerpt)) ?? [];
         bool missing = (run?.Turns ?? job?.Requests) != meter.Calls
             || (job is null ? run?.Tokens is null : job.MissingUsage || job.Timeline.Any(r => r.Total is null));
         return JsonSerializer.Serialize(new
@@ -131,7 +127,7 @@ internal static class Program
             sample.Id, Mode = mode, Composition.MODEL, Composition.LIMIT, meter.Calls, meter.Overlap,
             Milliseconds = elapsed, Tokens = run?.Tokens ?? job?.Tokens, MissingUsage = missing,
             Status = failure ?? job?.State.ToString() ?? "Completed", Answer = answer,
-            Correct = completed && sample.Correct(answer), Located = completed && sample.Located(answer, readings),
+            Correct = completed && sample.Correct(answer), Located = completed && sample.Located(answer, run, job),
             RecoveredRows = job?.Evidence.Any(step => step.RecoveredRows) ?? false,
             CalculatorVerified = sample.CalculatorVerified(run, job),
             Rejected = job?.Rejections ?? 0, Repairs = job?.Repairs ?? 0, Graph = job?.Graph,
@@ -142,11 +138,11 @@ internal static class Program
 
     private static void CheckKey(Case sample)
     {
-        (string?, string)[] readings = [("west.txt", sample.West), ("east.txt", sample.East)];
+        (string?, string)[] readings = [(sample.WestName, sample.West), (sample.EastName, sample.East)];
         string key = $"Result: {sample.Expected}\n{sample.WestLine}\n{sample.EastLine}";
         if (!sample.Correct(key) || !sample.Located(key, readings)
             || sample.Correct(key.Replace(sample.Expected, "wrong", StringComparison.Ordinal))
-            || sample.Located(key, [("west.txt", sample.East), ("east.txt", sample.West)])
+            || sample.Located(key, [(sample.WestName, sample.East), (sample.EastName, sample.West)])
             || sample.Located(key, []) || sample.Located(key.Replace(sample.EastLine, "wrong"), readings))
         {
             throw new InvalidDataException(sample.Id);
@@ -187,6 +183,7 @@ internal static class Program
     private const string SINGLE = "single";
     private const string PARALLEL = "parallel";
     private const string CHECK = "--check";
+    private const string MIXED = "--mixed";
     private const string STRUCTURED = "--structured";
     private const string HOLDOUT = "--holdout";
     private const string FRESH = "--fresh";

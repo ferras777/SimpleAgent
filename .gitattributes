@@ -1,6 +1,7 @@
 * text=auto eol=lf
 *.gif binary
 *.pdf binary
+*.xlsx binary
 *.zip binary
 *.wav binary
 *.mp3 binary
