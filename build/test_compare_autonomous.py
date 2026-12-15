@@ -37,6 +37,8 @@ class ComparisonTests(unittest.TestCase):
         self.save(self.new, self.rows)
         result = pilot.compare(self.old, self.new)["single"]
         self.assertIsNone(result["baseline"]["passed_with_tools"])
+        self.assertIsNone(result["gains_with_tools"])
+        self.assertIsNone(result["regressions_with_tools"])
         self.assertEqual(4, result["candidate"]["passed"])
         self.assertEqual(3, result["candidate"]["passed_with_tools"])
         self.assertEqual(1, result["candidate"]["calculations_verified"])
@@ -44,6 +46,24 @@ class ComparisonTests(unittest.TestCase):
         self.save(self.new, self.rows)
         with self.assertRaises(ValueError):
             pilot.compare(self.old, self.new)
+
+    def test_reports_strict_changes_and_recovered_cases_without_exposing_rows(self):
+        for row in self.rows:
+            row["CalculatorVerified"] = row["Id"] == "stock" if row["Id"] in pilot.ARITHMETIC else None
+        self.save(self.old, self.rows)
+        for row in self.rows:
+            row["RecoveredRows"] = row["Id"] == "venue" and row["Mode"] == "parallel"
+            if row["Id"] in pilot.ARITHMETIC:
+                row["CalculatorVerified"] = not row["CalculatorVerified"]
+        self.save(self.new, self.rows)
+        result = pilot.compare(self.old, self.new)["parallel"]
+        self.assertEqual([], result["gains"])
+        self.assertEqual([], result["regressions"])
+        self.assertEqual(["margin"], result["gains_with_tools"])
+        self.assertEqual(["stock"], result["regressions_with_tools"])
+        self.assertIsNone(result["baseline"]["recovered_rows_cases"])
+        self.assertEqual(["venue"], result["candidate"]["recovered_rows_cases"])
+        self.assertNotIn("private", json.dumps(result))
 
     def test_equal_totals_preserve_gains_and_losses(self):
         self.save(self.old, [dict(self.rows[0], Located=False), *self.rows[1:]])
@@ -72,7 +92,7 @@ class ComparisonTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pilot.compare(self.old, self.new)
         for changes in (dict(MODEL="other"), dict(LIMIT=8), dict(Calls=11), dict(Calls=True),
-                        dict(Tokens=None), dict(Located=1), dict(Status="Failed")):
+                        dict(RecoveredRows=1), dict(Tokens=None), dict(Located=1), dict(Status="Failed")):
             with self.subTest(changes=changes):
                 self.save(self.new, [dict(self.rows[0], **changes), *self.rows[1:]])
                 with self.assertRaises(ValueError):

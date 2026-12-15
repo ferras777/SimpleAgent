@@ -33,6 +33,8 @@ def read_round(directory, cases):
             raise ValueError("Inconsistent pilot result")
         if not row["MissingUsage"] and (type(row["Tokens"]) is not int or row["Tokens"] < 0):
             raise ValueError("Invalid reported usage")
+        if "RecoveredRows" in row and type(row["RecoveredRows"]) is not bool:
+            raise ValueError("Invalid literal row recovery flag")
         if "CalculatorVerified" in row:
             verified = row["CalculatorVerified"]
             if (type(verified) is not bool if key[0] in ARITHMETIC else verified is not None):
@@ -47,6 +49,10 @@ def passed(row):
     return row["Status"] == "Completed" and row["Correct"] and row["Located"]
 
 
+def passed_with_tools(row):
+    return passed(row) and (row["Id"] not in ARITHMETIC or row.get("CalculatorVerified") is True)
+
+
 def summary(rows, mode, cases):
     group = [rows[case, mode] for case in cases]
     missing = sum(r["MissingUsage"] for r in group)
@@ -55,10 +61,12 @@ def summary(rows, mode, cases):
     waiting = sum(r["Status"] == "WaitingForInput" for r in group)
     arithmetic = [r for r in group if r["Id"] in ARITHMETIC]
     measured = all("CalculatorVerified" in r for r in arithmetic)
-    strict = sum(passed(r) and r.get("CalculatorVerified") is not False for r in group)
+    strict = sum(map(passed_with_tools, group))
+    recovered = [r["Id"] for r in group if r.get("RecoveredRows")]
     verified = sum(r.get("CalculatorVerified") is True for r in arithmetic)
     return dict(calculations_verified=verified if measured else None,
                 passed_with_tools=strict if measured else None,
+                recovered_rows_cases=recovered if all("RecoveredRows" in r for r in group) else None,
                 completed=completed, needs_review=review, waiting_for_input=waiting,
                 other_incomplete=len(group) - completed - review - waiting,
                 correct=sum(r["Correct"] for r in group),
@@ -82,9 +90,17 @@ def compare(baseline, candidate, cases=CASES):
     result = {}
     for mode in MODES:
         changed = [case for case in cases if passed(old[case, mode]) != passed(new[case, mode])]
-        result[mode] = dict(baseline=summary(old, mode, cases), candidate=summary(new, mode, cases),
-                            gains=[case for case in changed if passed(new[case, mode])],
-                            regressions=[case for case in changed if passed(old[case, mode])])
+        before, after = summary(old, mode, cases), summary(new, mode, cases)
+        comparable = before["passed_with_tools"] is not None and after["passed_with_tools"] is not None
+        strict_changes = [case for case in cases if comparable and
+                          passed_with_tools(old[case, mode]) != passed_with_tools(new[case, mode])]
+        result[mode] = dict(
+            baseline=before, candidate=after,
+            gains=[case for case in changed if passed(new[case, mode])],
+            regressions=[case for case in changed if passed(old[case, mode])],
+            gains_with_tools=[c for c in strict_changes if passed_with_tools(new[c, mode])] if comparable else None,
+            regressions_with_tools=[c for c in strict_changes if passed_with_tools(old[c, mode])] if comparable else None,
+        )
     return result
 
 
