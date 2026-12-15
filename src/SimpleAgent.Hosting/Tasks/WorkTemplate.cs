@@ -27,7 +27,9 @@ internal static class WorkTemplate
             {
                 return null;
             }
-            return Expand(item, field.GetString()!, evidence);
+            string template = field.GetString()!;
+            return template.Contains(OPEN) || template.Contains(CLOSE)
+                ? Expand(item, template, evidence) : RecoverRows(item, template, evidence);
         }
         catch (JsonException)
         {
@@ -44,8 +46,44 @@ internal static class WorkTemplate
         {
             return null;
         }
-        string line = decision.GetString()!.Trim();
-        if (line.Length == 0 || Invalid(line) || line.Any(char.IsControl))
+        if (ids.EnumerateArray().Any(id => id.ValueKind != JsonValueKind.String))
+        {
+            return null;
+        }
+        return BuildDecision(item, decision.GetString()!.Trim(), ids.EnumerateArray().Select(id => id.GetString()!),
+            evidence);
+    }
+
+    private static WorkDraft? RecoverRows(WorkItem item, string template, WorkEvidence evidence)
+    {
+        if (template.Length > WorkEngine.MAX_RESULT)
+        {
+            return null;
+        }
+        var lines = template.ReplaceLineEndings("\n").Split('\n');
+        int count = lines.Length - 1;
+        if (count is < MIN_SOURCES or > MAX_INSERTIONS)
+        {
+            return null;
+        }
+        var byQuote = item.Evidence.SelectMany(entry => entry.Facts)
+            .ToLookup(fact => fact.Quote, StringComparer.Ordinal);
+        var ids = new List<string>(count);
+        foreach (string row in lines.Skip(1))
+        {
+            var matches = byQuote[row];
+            if (matches.Count() != 1)
+            {
+                return null;
+            }
+            ids.Add(matches.Single().Id);
+        }
+        return BuildDecision(item, lines[0], ids, evidence with { RecoveredRows = true });
+    }
+
+    private static WorkDraft? BuildDecision(WorkItem item, string line, IEnumerable<string> ids, WorkEvidence evidence)
+    {
+        if (string.IsNullOrWhiteSpace(line) || Invalid(line) || line.Any(char.IsControl))
         {
             return null;
         }
@@ -54,9 +92,9 @@ internal static class WorkTemplate
         var used = new HashSet<string>();
         var claims = new List<WorkClaim>();
         var answer = new StringBuilder(line);
-        foreach (var id in ids.EnumerateArray())
+        foreach (string id in ids)
         {
-            if (id.ValueKind != JsonValueKind.String || !facts.TryGetValue(id.GetString()!, out var fact)
+            if (!facts.TryGetValue(id, out var fact)
                 || !sources.TryGetValue(fact.SourceId, out var source) || !source.Document || !used.Add(source.Id)
                 || !source.Excerpt.Contains(fact.Quote, StringComparison.Ordinal))
             {

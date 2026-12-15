@@ -390,6 +390,51 @@ public sealed class WorkTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Result: yes\r\nWest\r\nEast", "East", true)]
+    [InlineData("Result: yes\nWest\nEast", "West", false)]
+    [InlineData("Result: yes\nWest\nWest", "West", false)]
+    [InlineData("Result: yes\nWest\nWest", "East", false)]
+    [InlineData("Result: yes\nWest\nEast!", "East", false)]
+    [InlineData("Result: yes\nWest", "East", false)]
+    [InlineData("Result: 35\nWest\nEast", "East", false)]
+    [InlineData("Result: yes\nWest\nEast\nExtra", "East", false)]
+    public void RecoversOnlyUniqueExactRowsFromSeparateObservations(string template, string east, bool valid)
+    {
+        var item = new WorkItem
+        {
+            Name = "verify", Goal = "Use west.txt and east.txt", Model = "m", Provider = "local",
+            Limits = new WorkOptions(), Files = [new("west.txt", "w"), new("east.txt", "e")],
+            Validate = true, Steps = ["Read west", "Read east", "Decide"], Results = ["West", east],
+            Evidence =
+            [
+                new WorkEvidence
+                {
+                    Step = 1, Sources = [new("S1.1", "read_file", "west.txt", "West", "", true)],
+                    Facts = [new("F1.1", "S1.1", "West")]
+                },
+                new WorkEvidence
+                {
+                    Step = 2, Sources = [new("S2.1", "read_file", "east.txt", east, "", true)],
+                    Facts = [new("F2.1", "S2.1", east)]
+                }
+            ]
+        };
+        var evidence = new WorkEvidence { Step = 3 };
+        string response = JsonSerializer.Serialize(new { template, fulfilled = true });
+        var draft = WorkTemplate.Render(item, response, evidence);
+        Assert.Equal(valid, draft is not null);
+        if (draft is not null)
+        {
+            Assert.True(draft.Evidence.RecoveredRows);
+            Assert.Equal("accept", WorkValidation.Check(item, draft));
+            Assert.Equal("Missing evidence from extra.txt", WorkValidation.Check(item with
+            {
+                Files = [.. item.Files, new("extra.txt", "x")], Goal = item.Goal + " and extra.txt"
+            }, draft));
+        }
+    }
+
+    [Theory]
     [InlineData("Remaining: {F2.1} from {F1.1}", "accept")]
     [InlineData("From {F1.1} we have {F2.1} remaining.", "accept")]
     [InlineData("Remaining: {F2.1}", "Missing evidence from west.txt")]

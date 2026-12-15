@@ -336,6 +336,15 @@ The validator rejects repeated sources, missing files, invented IDs and numeric 
 Use the calculation template for numbers. Source matching cannot prove that the conclusion
 follows logically from the observations.
 
+### Recovering literal rows
+
+If a fulfilled template contains a nonnumeric decision followed by two or more copied
+rows, the host can restore their citations without another model call. Every row must
+match exactly one saved fact and each fact must come from a different document observation.
+The same source coverage and calculation checks still apply. The host rejects ambiguous
+matches, altered rows and repeated observations. A template with braces still goes through
+the placeholder parser. Inspect `RecoveredRows` on the final evidence to spot local recovery.
+
 ## Failure diagnostics
 
 After an exception, `task stats NAME` exposes `failure` with phase, step, last request when

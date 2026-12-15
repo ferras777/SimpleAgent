@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
 
@@ -125,6 +126,9 @@ public sealed record WorkEvidence
     public int Step { get; init; }
     /// <summary>Gets whether the step supplied a complete structured envelope.</summary>
     public bool Structured { get; init; }
+    /// <summary>Gets whether exact copied rows were resolved to saved fact IDs during local validation.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RecoveredRows { get; init; }
     /// <summary>Gets the worker's explicit completion assessment.</summary>
     public bool Fulfilled { get; init; }
     /// <summary>Gets whether the model explicitly flagged a missing lookup.</summary>
