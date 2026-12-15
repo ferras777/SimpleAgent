@@ -13,12 +13,17 @@ internal static class Program
 {
     private static async Task Main(string[] args)
     {
-        bool fresh = args is [CHECK or LIVE, _, FRESH];
-        var cases = fresh ? Case.Fresh : Case.All;
-        if ((!fresh && args is not [CHECK or LIVE, _]) || Directory.Exists(args[1])
+        var cases = args switch
+        {
+            [CHECK or LIVE, _] => Case.All,
+            [CHECK or LIVE, _, FRESH] => Case.Fresh,
+            [CHECK or LIVE, _, HOLDOUT] => Case.Holdout,
+            _ => throw new ArgumentException("Use --check or --live, a new directory and optional suite flag.")
+        };
+        if (Directory.Exists(args[1])
             || cases.Length * _modes.Length * Composition.LIMIT > Meter.CEILING)
         {
-            throw new ArgumentException("Expected --check or --live, a new output directory and optionally --fresh.");
+            throw new ArgumentException("Check the request ceiling and choose a new output directory.");
         }
         bool live = args[0] == LIVE;
         string root = Directory.CreateDirectory(args[1]).FullName;
@@ -171,6 +176,7 @@ internal static class Program
     private const string SINGLE = "single";
     private const string PARALLEL = "parallel";
     private const string CHECK = "--check";
+    private const string HOLDOUT = "--holdout";
     private const string FRESH = "--fresh";
     private const string LIVE = "--live";
     private static readonly string[] _modes = [SINGLE, "sequential", PARALLEL];

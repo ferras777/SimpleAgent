@@ -111,6 +111,22 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pilot.compare(self.old, self.new)
 
+    def test_third_suite_is_separate_and_checks_both_calculations(self):
+        for root in (self.old, self.new):
+            for original, case in zip(pilot.CASES, pilot.HOLDOUT, strict=True):
+                (root / original).rename(root / case)
+        for row in self.rows:
+            row["Id"] = pilot.HOLDOUT[pilot.CASES.index(row["Id"])]
+            row["CalculatorVerified"] = True if row["Id"] in ("balance", "registry") else None
+        self.save(self.old, self.rows)
+        self.save(self.new, self.rows)
+        values = pilot.compare(self.old, self.new, pilot.HOLDOUT)["single"]["candidate"]
+        self.assertEqual(4, values["passed_with_tools"])
+        self.assertEqual(2, values["calculations_verified"])
+        for cases in (pilot.FRESH, pilot.CASES):
+            with self.assertRaises(ValueError):
+                pilot.compare(self.old, self.new, cases)
+
     def test_rejects_changed_inputs(self):
         (self.new / "venue" / "east.txt").write_text("different", encoding="utf-8")
         with self.assertRaises(ValueError):

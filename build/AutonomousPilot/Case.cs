@@ -67,6 +67,33 @@ internal sealed record Case(string Id, string Question, string West, string East
     private const char FIELD = '|';
     private const char SPACE = ' ';
     private const string EQUALS = "=";
+    internal static readonly Case[] Holdout =
+    [
+        new("studio", "Which studio has west evening availability and an east certified recording booth? " +
+            "Give the studio name.",
+            "Elm | morning available | Lake\nPalm | evening available | Heath\nAsh | evening available | Vale",
+            "Root | booth expired | Vale\nVine | booth certified | Lake\nBud | booth certified | Heath",
+            "Heath", "Palm | evening available | Heath", "Bud | booth certified | Heath"),
+        new("balance", "What remains of the west research grant after deducting east paid expenses? " +
+            "Give a whole number.",
+            "Larch | proposed grant | 950\nFir | research grant | 830\nPear | reserve grant | 50",
+            "Rain | pending expenses | 90\nSnow | refunded expenses | 45\nWind | paid expenses | 265",
+            "565", "Fir | research grant | 830", "Wind | paid expenses | 265")
+            { Operation = ArithmeticOperation.Subtract },
+        new("access", "Does the volunteer have access? West training must be complete and the current " +
+            "east badge must be valid. Give yes or no.",
+            "Mint | application | accepted\nBasil | training | complete\nThyme | mentoring | pending",
+            "Red | former badge | valid\nGreen | current badge | revoked\nBlue | guest badge | valid",
+            "no", "Basil | training | complete", "Green | current badge | revoked"),
+        new("registry", "How many confirmed registrations are there across the west and east offices in total? " +
+            "Give a whole number.",
+            "Ant | unconfirmed registrations | 90\nBee | cancelled registrations | 12\n" +
+            "Fly | confirmed registrations | 76",
+            "Oak | pending registrations | 19\nYew | confirmed registrations | 58\nPine | waitlist | 31",
+            "134", "Fly | confirmed registrations | 76", "Yew | confirmed registrations | 58")
+            { Operation = ArithmeticOperation.Add }
+    ];
+
     internal static readonly Case[] Fresh =
     [
         new("route", "Which carrier is approved for the west night route and insured for east cold freight? " +

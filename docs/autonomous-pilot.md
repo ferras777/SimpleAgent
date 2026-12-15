@@ -236,7 +236,7 @@ schedule across a simulated UTC offset change. A real unattended OS restart rema
 ## Regression coverage
 
 The [pilot regression tests](../tests/SimpleAgent.Tests/Evaluation/PilotRegressionTests.cs)
-cover both sets of four document pairs and scoring keys across all three modes. They exercise the
+cover three sets of four document pairs and scoring keys across all three modes. They exercise the
 actual file readers, attachment selection, calculator and step validation with scripted provider
 responses. They check that both source rows were retrieved from the corresponding files.
 Two additional runs replay the exact duplicated west row from the live pilot. Both checked
@@ -263,7 +263,7 @@ locations. The original cases remain the default. Keep results from different se
 dotnet run --project build/AutonomousPilot -c Release -- --check obj/fresh-check --fresh
 ```
 
-The offline tests exercise all three modes on both sets. The checked cases also replay
+The offline tests exercise all three modes on all three sets. The checked cases also replay
 extraction, [local calculations](autonomous-tasks.md#local-arithmetic) and
 [template rendering](autonomous-tasks.md#answers-from-saved-facts). Scripted model outputs
 select the source rows and operations. These tests do not measure a model's ability to select them.
@@ -271,6 +271,21 @@ select the source rows and operations. These tests do not measure a model's abil
 For a paid run, replace `--check` with `--live` and choose a new output directory. The cap is
 120 requests per invocation across all three modes. To compare two saved rounds of this second
 set, append `--fresh` to the comparison command below. Mixed sets are rejected.
+
+## Third set of cases
+
+Use `--holdout` for four new pairs of synthetic files. The studio needs both evening availability
+and a certified booth. The grant balance excludes pending expenses and refunds. Access depends on
+training and the current badge. The registration total counts confirmed entries in both offices.
+The grader checks the exact source rows and verifies the subtraction and addition in the tool trace.
+
+```powershell
+dotnet run --project build/AutonomousPilot -c Release -- --check obj/third-check --holdout
+```
+
+The offline check exercises the request limits with a local transport. A paid `--live` invocation
+allows ten requests per attempt and 120 across all modes. Use `--holdout` when comparing two
+saved rounds on this set. Results from other sets cannot serve as a paired baseline.
 
 ## Calculator verification
 
