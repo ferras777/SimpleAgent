@@ -2,9 +2,56 @@
 
 [Evaluation guide](evaluation.md#autonomous-release-assessment) · [Cases and keys](../build/AutonomousPilot/Case.cs)
 
-**Keep Single as the default and defer v3.0.0.** Single and checked parallel execution each
-passed three of four new cases. Checked sequential execution passed two. All six arithmetic
-attempts used the right inputs and operation. No mode passed the studio selection task.
+**Checked parallel execution passed all four cases.** Single and checked sequential execution
+each passed three. Both checked modes chose the correct studio and completed planning without
+errors. Keep Single as the default until the result holds on independent inputs.
+
+## Paired follow-up on v2.61.0
+
+On 15 December 2026 we repeated the [v2.58.0 round](#independent-cases-on-v2580) once with
+`gpt-5.4-mini`. The questions, eight input files, order of attempts, scoring rules and limit
+of ten requests per attempt were unchanged. We counted all 12 attempts and reran none.
+The round used 64 of 120 requests and 222,793 reported tokens, up from 56 requests and
+178,950 tokens. Usage was complete in both rounds.
+
+| Mode | Completed | Answer and sources | With tools, v2.58 → v2.61 | Requests | Reported tokens | Total time | Rejections | Repairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Single | 4/4 | 3/4 | 3/4 → 3/4 | 10 | 33,675 | 17.422 s | 0 | 0 |
+| Checked sequential | 3/4 | 3/4 | 2/4 → 3/4 | 29 | 103,266 | 41.218 s | 4 | 3 |
+| Checked parallel | 4/4 | 4/4 | 3/4 → 4/4 | 25 | 85,852 | 25.570 s | 1 | 1 |
+
+| Case | Single | Checked sequential | Checked parallel |
+| --- | --- | --- | --- |
+| Studio selection | Wrong result (2) | Pass (6) | Pass (6) |
+| Grant balance | Pass (3) | Review (7) | Pass (7) |
+| Volunteer access | Pass (2) | Pass (8) | Pass (6) |
+| Confirmed registrations | Pass (3) | Pass (8) | Pass (6) |
+
+Only the “With tools” column compares both versions. All other figures refer to v2.61.0.
+A pass requires the correct answer and the two exact rows from successful file reads.
+Arithmetic also requires a matching calculator trace for the tool check. Numbers in
+parentheses count requests. Total time sums all attempts in a mode, including review stops.
+
+- **Parallel** preserved three passes and gained studio selection. All four attempts
+  showed overlapping requests. It used 25 requests compared with 10 for Single.
+- **Sequential** gained studio selection and volunteer access but lost the grant balance
+  pass. The calculator recorded 830 minus 265 as 565. The pending draft had that result
+  and both correct rows, but its result claim lacked a resolved source after one repair.
+  The host stopped for review. The draft did not count as a completed answer.
+- **Single** passed the same three cases. On the studio task it returned the west label
+  Palm and quoted rows for Heath and Lake. Both checked modes retained multiple candidates
+  from the east file and chose Heath. The [name check](autonomous-tasks.md#matching-names-across-files)
+  rejected the earlier mismatch in offline replay. Neither live studio decision needed repair.
+
+The number of full passes rose from 8 to 10. All six calculator traces matched in both
+rounds. The checked modes accepted no incorrect answers this time. The previous round
+recorded six JSON errors, including two failed repairs. This round recorded no planning
+errors. The [message boundary changes](autonomous-tasks.md#plan-recovery) and updated
+instructions shipped together. The old traces lack block counts, so the cause of the six
+errors remains unknown.
+
+The four cases informed these changes. Before a major release, replay the unresolved
+calculator citation offline and check the modes on new tasks with explicit column headers.
 
 ## Independent cases on v2.58.0
 

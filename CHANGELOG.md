@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.62.0** reports the [paired comparison](docs/autonomous-pilot.md#paired-follow-up-on-v2610) of v2.58.0 and v2.61.0.
+
 **v2.61.0** checks [names across cited rows](docs/autonomous-tasks.md#matching-names-across-files) before accepting decisions.
 
 **v2.60.0** preserves [planner message boundaries](docs/autonomous-tasks.md#plan-recovery) and records block counts.
