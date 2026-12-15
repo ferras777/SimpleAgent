@@ -22,6 +22,9 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         if (action == "start" && values.Length > 0 && !values[^1].StartsWith("--", StringComparison.Ordinal))
         {
             List<string> files = [];
+            List<string> knowledge = [];
+            string? skill = null;
+            string? profile = null;
             bool web = false;
             bool planOnly = false;
             bool validate = false;
@@ -30,13 +33,23 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
                 switch (values[i])
                 {
                     case "--validate" when !validate: validate = true; break;
+                    case "--knowledge" when i + 1 < values.Length - 1: knowledge.Add(values[++i]); break;
+                    case "--skill" when skill is null && i + 1 < values.Length - 1: skill = values[++i]; break;
+                    case "--profile" when profile is null && i + 1 < values.Length - 1: profile = values[++i]; break;
                     case "--web" when !web: web = true; break;
                     case "--plan-only" when !planOnly: planOnly = true; break;
                     case "--file" when i + 1 < values.Length - 1: files.Add(values[++i]); break;
                     default: throw new ArgumentException(USAGE);
                 }
             }
-            return new(action, name, [values[^1]]) { Files = [.. files], Web = web, PlanOnly = planOnly, Validate = validate };
+            return new(action, name, [values[^1]])
+            {
+                Setup = new WorkSetup
+                {
+                    Files = [.. files], Knowledge = [.. knowledge], Skill = skill, Profile = profile,
+                    Web = web, PlanOnly = planOnly, Validate = validate
+                }
+            };
         }
         return (action, values.Length) switch
         {
@@ -69,9 +82,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         }
         var item = Action switch
         {
-            "start" when Validate => await engine!.StartValidatedAsync(Name, Values.Single(), Files, Web,
-                PlanOnly, Observe, token),
-            "start" => await engine!.StartAsync(Name, Values.Single(), Files, Web, PlanOnly, Observe, token),
+            "start" => await engine!.CreateAsync(Name, Values.Single(), Setup, Observe, token),
             "resume" or "retry" => await engine!.ContinueAsync(Name, Action == "retry", Observe, token),
             "replan" => await engine!.ReplanAsync(Name, Observe, token),
             "answer" => store.Answer(store.Get(Name), Values.Single()),
@@ -143,9 +154,6 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         $"{item.Requests} requests · {item.Tools} tools · {item.Tokens} tokens · {item.Error}"));
 
     internal bool Live => Action is "start" or "resume" or "retry" or "replan";
-    private string[] Files { get; init; } = [];
-    private bool Web { get; init; }
-    private bool Validate { get; init; }
-    private bool PlanOnly { get; init; }
+    private WorkSetup Setup { get; init; } = new();
     private const string USAGE = "Use task start NAME [--web] [--file path] [--plan-only] GOAL or task list. See --help.";
 }

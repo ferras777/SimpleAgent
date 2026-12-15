@@ -15,6 +15,15 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         New = new ChatCommand(_ => Select(null), () => Idle);
         Refresh = new ChatCommand(_ => Reload(), () => Idle);
         Attach = new ChatCommand(_ => Pick(), () => Idle && Creating);
+        ChooseLibrary = new ChatCommand(_ =>
+        {
+            PickLibrary?.Invoke(_library?.Entry.Name, library =>
+            {
+                _library = library;
+                Update();
+                return true;
+            });
+        }, () => Idle && Creating);
         Clear = new ChatCommand(_ => ClearFiles(), () => Idle && Creating && _files.Length > 0);
         Start = new ChatCommand(_ => RunAsync(), () => Idle && Creating
             && !string.IsNullOrWhiteSpace(_goal) && MemoryOptions.IsProfileName(_name.Trim()));
@@ -116,6 +125,8 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         }
         _item = item;
         _name = item?.Name ?? string.Empty;
+        _library = null;
+        Profile = string.Empty;
         _goal = item?.Goal ?? string.Empty;
         _files = item?.Files.Select(file => file.Path).ToArray() ?? [];
         Web = item?.Web ?? false;
@@ -152,6 +163,14 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         bool web = Web;
         bool planOnly = PlanOnly;
         bool validate = Validate;
+        var selection = _library;
+        string? profile = string.IsNullOrWhiteSpace(Profile) ? null : Profile.Trim();
+        var setup = new WorkSetup
+        {
+            Files = files, Web = web, PlanOnly = planOnly, Validate = validate, Profile = profile,
+            Knowledge = selection?.Entry.Documents ?? [], Preview = selection?.Preview,
+            Skill = selection?.Entry.Skill is { } path ? Path.GetDirectoryName(path) : null
+        };
         var ui = SynchronizationContext.Current;
         using var stop = new CancellationTokenSource();
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -174,7 +193,9 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         try
         {
             var result = await _schedule(engine => selected is null
-                ? validate ? engine.StartValidatedAsync(name, goal, files, web, planOnly, Show, stop.Token)
+                ? selection is not null || profile is not null
+                    ? engine.CreateAsync(name, goal, setup, Show, stop.Token)
+                    : validate ? engine.StartValidatedAsync(name, goal, files, web, planOnly, Show, stop.Token)
                     : engine.StartAsync(name, goal, files, web, planOnly, Show, stop.Token)
                 : replan ? engine.ReplanAsync(name, Show, stop.Token)
                 : engine.ContinueAsync(name, selected.State == WorkState.Failed, Show, stop.Token), stop.Token);
@@ -222,7 +243,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     private void Update()
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
-        foreach (var command in new[] { New, Refresh, Attach, Clear, Start, Resume, Replan, Pause, Cancel,
+        foreach (var command in new[] { New, Refresh, Attach, ChooseLibrary, Clear, Start, Resume, Replan, Pause, Cancel,
                      Edit, Export, Answer, InspectSource, ClearFocus })
         {
             command.Refresh();
@@ -235,6 +256,10 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public ChatCommand New { get; }
     public ChatCommand Refresh { get; }
+    internal Action<string?, Func<ChatLibrary?, bool>>? PickLibrary { get; set; }
+    public ChatCommand ChooseLibrary { get; }
+    public string LibraryName => _library?.Entry.Name ?? "No library";
+    public string Profile { get; set; } = string.Empty;
     public ChatCommand Attach { get; }
     public ChatCommand Clear { get; }
     public ChatCommand Start { get; }
@@ -423,6 +448,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     private readonly IWorkStore _store;
     private readonly Func<Func<IWorkEngine, Task<WorkItem>>, CancellationToken, Task<WorkItem>> _schedule;
     private string _name = string.Empty;
+    private ChatLibrary? _library;
     private string _reply = string.Empty;
     private string _goal = string.Empty;
     private string[] _files = [];

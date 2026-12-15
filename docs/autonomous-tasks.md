@@ -113,7 +113,7 @@ A response can cross the limit. Missing usage stops the run. Unreported charges 
 the last checkpoint after a crash cannot be reconstructed. These limits cannot guarantee a price.
 
 Only the user selects files and enables web access. The planner has no tools. The worker has no
-MCP connections, report writer, chat history, memory profile or interactive approvals. Exporting is
+MCP connections, report writer, chat history, implicit chat memory or interactive approvals. Exporting is
 a separate user action. A provider may receive the goal, filenames, document evidence and prior
 results. The unencrypted database under `%LOCALAPPDATA%\SimpleAgent\tasks\tasks-v1.sqlite` contains
 goals, paths, digests, plans and responses. Treat it as sensitive and trusted local data.
@@ -236,3 +236,19 @@ and worksheet operations retain observed sheet and range information when availa
 
 These are conservative checks. They do not prove interpretation, identify every unit or establish
 coverage of qualitative statements. The worker's completion assertion is still a self-assessment.
+
+## Task resources
+
+Use **Choose library** when creating a SealBot task. Review the skill manifest and choose the
+documents for this task. Enter a memory profile only when those notes should be shared.
+The CLI accepts the same inputs separately.
+
+```powershell
+dotnet run --project src/SimpleAgent -- task start dispatch --plan-only --knowledge policy.txt --skill ./dispatch-review --profile audit "Check dispatch records"
+```
+
+Repeat `--knowledge` for searchable documents. Knowledge and ordinary attachments share the eight-file
+limit. Planning receives relevant passages and each step uses local retrieval. The task copies resolved
+skill instructions and matching notes from the named profile at creation, using local keyword recall.
+They remain in the unencrypted task store after profile changes and may be sent to the model on resume.
+The chat library and memory defaults are never inherited. Keep the approved source files unchanged.

@@ -9,6 +9,11 @@ internal partial class TasksWindow : Window
     internal TasksWindow(TasksViewModel model)
     {
         InitializeComponent();
+        model.PickLibrary = (active, apply) =>
+        {
+            var editor = new LibraryViewModel(LibraryCatalog.Local(), active, apply);
+            new LibraryWindow(editor) { Owner = this }.ShowDialog();
+        };
         model.PickFiles = () =>
         {
             var picker = new OpenFileDialog
@@ -28,6 +33,7 @@ internal partial class TasksWindow : Window
         DataContext = model;
         Closed += (_, _) =>
         {
+            model.PickLibrary = null;
             model.PickFiles = null;
             model.PickOutput = null;
             model.Confirm = null;

@@ -156,6 +156,7 @@ internal static class Program
           task start NAME [--web] [--file path] [--plan-only] "goal"   Run a saved research plan
           task list | task show NAME              Inspect saved tasks without a model
           task pause|resume|retry|cancel NAME     Control a saved task
+          task start NAME [--skill DIR] [--knowledge FILE] [--profile NAME] GOAL
           task start NAME --validate GOAL        Require evidence and allow bounded repair
           task answer NAME TEXT                  Save a clarification offline and pause
           task evidence NAME                     Inspect step sources and claims as JSON
