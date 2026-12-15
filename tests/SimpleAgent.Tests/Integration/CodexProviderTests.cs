@@ -19,6 +19,27 @@ public sealed class CodexProviderTests : IResponseProgress, IResearchMemory
     void IResponseProgress.Detail(string name, string detail) { }
 
     [Fact]
+    public async Task BackgroundTasksUseSubscriptionWithoutApiCredentialsAsync()
+    {
+        var command = Command.Parse(["chatgpt", "task", "resume", "example"]);
+        Assert.True(command.Subscription);
+        Assert.True(command.Work?.Live);
+        var provider = new CodexProvider();
+        using var host = AgentHost.DesktopTasks(this, provider);
+        await host.StartAsync();
+        try
+        {
+            Assert.Empty(host.Services.GetRequiredService<IOptions<OpenAiOptions>>().Value.ApiKey);
+            Assert.Same(provider, host.Services.GetRequiredService<IChatClient>());
+            Assert.NotNull(host.Services.GetRequiredService<IWorkEngine>());
+        }
+        finally
+        {
+            await host.StopAsync();
+        }
+    }
+
+    [Fact]
     public async Task DesktopAgentExecutesExternalToolAndKeepsFollowUpHistoryAsync()
     {
         using var output = new StringWriter();

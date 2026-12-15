@@ -2,6 +2,15 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.21.0** keeps a task running when the SealBot task window closes, recovers interrupted
+plans on pause and adds [evidence-based replanning](docs/autonomous-tasks.md#replanning).
+
+**v2.20.0** brings [task management to SealBot](docs/autonomous-tasks.md#sealbot) with a plan
+editor, saved step results and explicit Markdown export shared with the CLI.
+
+**v2.19.0** adds [autonomous research tasks](docs/autonomous-tasks.md) to the CLI, including
+structured plans, SQLite checkpoints, shared budgets and explicit Markdown export.
+
 **v2.18.0** adds [Library](docs/library.md) to SealBot. Save a selection of local documents,
 preview a trusted Agent Skill and reuse either or both across chats. Local search finds up to
 three passages with their source locations for each question.

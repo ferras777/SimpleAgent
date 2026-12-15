@@ -12,9 +12,11 @@
 | Command or flag | Behavior |
 | --- | --- |
 | `chatgpt [question] [options]` | [Run the same agent via Codex](sealbot.md#chatgpt-via-codex) with the usual `ask` options. Omit the question for interactive chat. Type `/exit` to quit. |
+| `chatgpt task` | Run or resume background tasks with the usual `task` arguments using Codex. |
 | `chatgpt plan`, `chatgpt eval gaia` | Use the same planning and evaluation arguments with a ChatGPT login. |
 | `demo` | Runs the fixed offline example through the same HTTP response parser, tool dispatcher and terminal renderer as a live task. |
 | `ask "question"` | Starts a fresh live session. OpenAI chooses among the tools advertised for this run. |
+| `task start NAME "goal"` | [Plan and execute a saved task](autonomous-tasks.md). Use `--plan-only` to stop for review. |
 | `plan "goal"` | Uses native planning tools and a compactable in-memory conversation. |
 | `--session NAME` | Resumes a research response ID for `ask` or a local Harness session for `plan`. |
 | `--clarify` | Enables one clarification and per-call MCP approvals on stdin during `ask`. |

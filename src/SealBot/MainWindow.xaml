@@ -127,6 +127,19 @@
                                          ToolTip="Inspect timed requests, tool calls and results"/>
                         </StackPanel>
                     </Border>
+                    <Button Command="{Binding ManageTasks}" ToolTip="Research tasks" Padding="8,8"
+                            AutomationProperties.Name="Research tasks" FontFamily="Segoe MDL2 Assets" Content="&#xE9D5;">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding BackgroundTask}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource Tint}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                     <Button Command="{Binding ManageMemory}" ToolTip="{Binding MemoryHint}" Padding="9,8"
                             AutomationProperties.Name="Manage memory" FontFamily="Segoe MDL2 Assets" Content="&#xE8F1;">
                         <Button.Style>

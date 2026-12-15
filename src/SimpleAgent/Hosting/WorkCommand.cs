@@ -1,0 +1,104 @@
+using Microsoft.Extensions.DependencyInjection;
+using SimpleAgent.Terminal;
+
+namespace SimpleAgent.Hosting;
+
+/// <summary>Parses and executes the explicit task management commands.</summary>
+/// <param name="Action">The requested operation.</param>
+/// <param name="Name">The local task name or an empty string for listing.</param>
+/// <param name="Values">Goal, pending steps or export destination.</param>
+internal sealed record WorkCommand(string Action, string Name, string[] Values)
+{
+    internal static WorkCommand Parse(string[] args)
+    {
+        if (args is ["list"])
+        {
+            return new("list", string.Empty, []);
+        }
+        if (args is not [var action, var name, .. var values] || !MemoryOptions.IsProfileName(name))
+        {
+            throw new ArgumentException(USAGE);
+        }
+        if (action == "start" && values.Length > 0 && !values[^1].StartsWith("--", StringComparison.Ordinal))
+        {
+            List<string> files = [];
+            bool web = false;
+            bool planOnly = false;
+            for (int i = 0; i < values.Length - 1; i++)
+            {
+                switch (values[i])
+                {
+                    case "--web" when !web: web = true; break;
+                    case "--plan-only" when !planOnly: planOnly = true; break;
+                    case "--file" when i + 1 < values.Length - 1: files.Add(values[++i]); break;
+                    default: throw new ArgumentException(USAGE);
+                }
+            }
+            return new(action, name, [values[^1]]) { Files = [.. files], Web = web, PlanOnly = planOnly };
+        }
+        return (action, values.Length) switch
+        {
+            ("show" or "pause" or "cancel" or "resume" or "retry" or "replan", 0) or ("edit", > 0) or ("export", 1)
+                => new(action, name, values),
+            _ => throw new ArgumentException(USAGE)
+        };
+    }
+
+    internal async Task<WorkState?> ExecuteAsync(IServiceProvider services, CancellationToken token)
+    {
+        var store = services.GetRequiredService<IWorkStore>();
+        if (Action == "list")
+        {
+            foreach (var task in store.List())
+            {
+                Print(task);
+            }
+            return null;
+        }
+        var engine = Live ? services.GetRequiredService<IWorkEngine>() : null;
+        int completed = -1;
+        void Observe(WorkItem snapshot)
+        {
+            if (completed != snapshot.Results.Length)
+            {
+                completed = snapshot.Results.Length;
+                Print(snapshot);
+            }
+        }
+        var item = Action switch
+        {
+            "start" => await engine!.StartAsync(Name, Values.Single(), Files, Web, PlanOnly, Observe, token),
+            "resume" or "retry" => await engine!.ContinueAsync(Name, Action == "retry", Observe, token),
+            "replan" => await engine!.ReplanAsync(Name, Observe, token),
+            "edit" => store.Edit(Name, Values),
+            "pause" => store.Pause(Name),
+            "cancel" => store.Cancel(Name),
+            _ => store.Get(Name)
+        };
+        if (Action == "export")
+        {
+            item.Export(Values.Single());
+        }
+        Print(item);
+        Console.WriteLine(RunTrace.Clean(item.Goal));
+        for (int index = 0; index < item.Steps.Length; index++)
+        {
+            Console.WriteLine(RunTrace.Clean($"{index + 1}. {item.Steps[index]}"));
+            if (index < item.Results.Length)
+            {
+                Console.WriteLine(RunTrace.Clean(item.Results[index]));
+            }
+        }
+        return item.State;
+    }
+
+    private static void Print(WorkItem item) => Console.WriteLine(RunTrace.Clean(
+        $"{item.Name} Â· {item.State} Â· {item.Results.Length}/{item.Steps.Length} steps Â· " +
+        $"{item.Requests} requests Â· {item.Tools} tools Â· {item.Tokens} tokens Â· {item.Error}"));
+
+    internal bool Live => Action is "start" or "resume" or "retry" or "replan";
+    private string[] Files { get; init; } = [];
+    private bool Web { get; init; }
+    private bool PlanOnly { get; init; }
+    private const string USAGE = "Use task start NAME [--web] [--file path] [--plan-only] GOAL or task list. See --help.";
+}

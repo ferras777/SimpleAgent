@@ -1,0 +1,99 @@
+using System.Collections.Immutable;
+using System.Text.Json.Serialization;
+
+namespace SimpleAgent.Hosting;
+
+/// <summary>Immutable task snapshot. Results form a completed prefix of the plan.</summary>
+public sealed record WorkItem
+{
+    /// <summary>Publishes the final result to a new Markdown file at the user's explicit request.</summary>
+    /// <param name="destination">The new file path chosen by the user.</param>
+    public void Export(string destination)
+    {
+        if (State != WorkState.Completed || Results.IsEmpty)
+        {
+            throw new InvalidOperationException("Complete the task before exporting.");
+        }
+        string output = Path.GetFullPath(destination);
+        if (!string.Equals(Path.GetExtension(output), ".md", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("Choose a new Markdown file.");
+        }
+        string temporary = Path.Combine(Path.GetDirectoryName(output)!, Path.GetRandomFileName());
+        using var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            using (var writer = new StreamWriter(stream))
+            {
+                writer.Write(Results[^1]);
+            }
+            File.Move(temporary, output);
+        }
+        finally
+        {
+            stream.Dispose();
+            File.Delete(temporary);
+        }
+    }
+
+    internal static void ValidateName(string name)
+    {
+        if (!MemoryOptions.IsProfileName(name))
+        {
+            throw new ArgumentException("Use 1–64 ASCII letters, digits, hyphens or underscores for the task name.");
+        }
+    }
+
+    internal static void ValidateSteps(ImmutableArray<string> steps)
+    {
+        if (steps.IsDefaultOrEmpty || steps.Length > MAX_STEPS
+            || steps.Any(step => string.IsNullOrWhiteSpace(step) || step.Length > MAX_STEP_LENGTH))
+        {
+            throw new ArgumentException($"A plan needs 1–{MAX_STEPS} steps of up to {MAX_STEP_LENGTH} characters.");
+        }
+    }
+
+    /// <summary>Gets the unique local task name.</summary>
+    public required string Name { get; init; }
+    /// <summary>Gets the original user goal.</summary>
+    public required string Goal { get; init; }
+    /// <summary>Gets whether the user authorized web research.</summary>
+    public bool Web { get; init; }
+    /// <summary>Gets whether each step uses the evidence workflow.</summary>
+    public bool UseWorkflow { get; init; }
+    /// <summary>Gets the selected model ID.</summary>
+    public required string Model { get; init; }
+    /// <summary>Gets the provider address for validation on resume.</summary>
+    public required string Provider { get; init; }
+    /// <summary>Gets the lifetime budget chosen at creation.</summary>
+    public required WorkOptions Limits { get; init; }
+    /// <summary>Gets the approved source files.</summary>
+    public ImmutableArray<WorkFile> Files { get; init; } = [];
+    /// <summary>Gets whether planning must stop for review before executing a worker.</summary>
+    public bool ReviewPlan { get; init; }
+    /// <summary>Gets the ordered plan.</summary>
+    public ImmutableArray<string> Steps { get; init; } = [];
+    /// <summary>Gets the committed step results.</summary>
+    public ImmutableArray<string> Results { get; init; } = [];
+    /// <summary>Gets the current lifecycle state.</summary>
+    public WorkState State { get; init; }
+    /// <summary>Gets a short failure category when applicable.</summary>
+    public string? Error { get; init; }
+    /// <summary>Gets the number of started model calls.</summary>
+    public int Requests { get; init; }
+    /// <summary>Gets the number of reported tokens.</summary>
+    public long Tokens { get; init; }
+    /// <summary>Gets the number of tool attempts.</summary>
+    public int Tools { get; init; }
+    /// <summary>Gets the cumulative active duration.</summary>
+    public TimeSpan Elapsed { get; init; }
+    /// <summary>Gets the last update in UTC.</summary>
+    public DateTimeOffset Updated { get; init; }
+    /// <summary>Gets whether an executor owns or last owned this task.</summary>
+    [JsonIgnore]
+    public bool Active => State is WorkState.Running or WorkState.Planning or WorkState.Pausing;
+
+    internal const int MAX_STEPS = 8;
+    internal const int MAX_STEP_LENGTH = 600;
+    internal const int MAX_GOAL_LENGTH = 4_000;
+}

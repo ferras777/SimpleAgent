@@ -55,7 +55,19 @@ internal static class Program
             var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
             try
             {
-                if (command.Memory is { } memory)
+                if (command.Work is { } work)
+                {
+                    var state = await work.ExecuteAsync(host.Services, lifetime.ApplicationStopping);
+                    if (work.Live && state == WorkState.Paused)
+                    {
+                        return PAUSED;
+                    }
+                    if (work.Live && state == WorkState.Cancelled)
+                    {
+                        return CANCELLED;
+                    }
+                }
+                else if (command.Memory is { } memory)
                 {
                     foreach (string line in memory.Run(host.Services.GetRequiredService<IMemoryWorkspace>()))
                     {
@@ -155,6 +167,12 @@ internal static class Program
                     [--max-requests N] [--no-web]   Default 8 model requests across the batch
                     [--report metrics.jsonl]       Save per-task scores, tool calls, errors, turns and tokens
                     [--evaluation-store folder]    Also store Microsoft evaluation results for this report
+          task start NAME [--web] [--file path] [--plan-only] "goal"   Run a saved research plan
+          task list | task show NAME              Inspect saved tasks without a model
+          task pause|resume|retry|cancel NAME     Control a saved task
+          task replan NAME                       Regenerate the pending plan for review
+          task edit NAME "step" ["step" ...]      Replace only the pending steps
+          task export NAME report.md              Save a completed answer to a new file
           memory PROFILE add fact|episode "text"  Save an explicit local note without a model
           memory PROFILE list|search "query"      Inspect local notes
           memory PROFILE edit ID "text"           Replace the text of one saved note

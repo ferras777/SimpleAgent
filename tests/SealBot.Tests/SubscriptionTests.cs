@@ -24,9 +24,14 @@ public sealed class SubscriptionTests
                 Assert.True(first.Connect.CanExecute(null));
                 Assert.Equal("default", first.Model?.Id);
                 first.ChooseModel(first.Models.Last(), "high");
+                var background = first.TaskProvider();
+                Assert.Equal("other", background?.Model);
+                Assert.Equal("high", background?.Effort);
                 first.Draft = "Keep this draft";
                 await first.SelectProvider.ExecuteAsync("ApiChoice");
                 Assert.True(first.ApiMode);
+                Assert.Null(first.TaskProvider());
+                Assert.Equal("other", background?.Model);
                 Assert.True(first.ManageLibrary.CanExecute(null));
                 Assert.Equal("Keep this draft", first.Draft);
                 await first.SelectProvider.ExecuteAsync("ChatChoice");

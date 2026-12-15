@@ -9,6 +9,9 @@ It uses the same `SimpleAgent__*` settings as the CLI. The window keeps one conv
 in memory. Closing it clears the local chat. To continue the provider conversation after closing
 SealBot, opt in to a [named session](running-tasks.md#named-sessions).
 
+Open the checklist in the title bar for [**Research tasks**](autonomous-tasks.md#sealbot).
+A saved task has its own files, progress, controls and Markdown export.
+
 Choose [**Library**](library.md) beside the research modes to save a set of documents,
 review a skill or use both together. The button shows the active library name.
 
@@ -122,6 +125,7 @@ Codex usage per window. Hover for reset times or click to refresh. A dash means 
 
 Both providers run the same SimpleAgent workflows. Attach files, use a library or memory profile,
 connect MCP servers and choose Single, Auto, Workflow or Team under the usual tool policies.
+Background tasks use the provider, model and reasoning effort selected when you start or resume them.
 SimpleAgent sends the active instructions, allowed function schemas, conversation and relevant tool
 results to Codex. The agent validates and executes requested functions. Codex handles hosted search
 when enabled. Audio and image support depends on the selected model and installed Codex CLI.

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OpenTelemetry.Metrics;
@@ -49,6 +50,8 @@ public static class AgentHost
         var section = builder.Configuration.GetSection(SECTION);
         var apiKey = builder.Configuration[API_KEY_VARIABLE];
         RegisterMemory(builder);
+        RegisterTasks(builder);
+        builder.Services.AddTransient<IWorkEngine, WorkEngine>();
         builder.Services.AddOptions<SessionOptions>().Bind(section)
             .Validate(o => o.IsValid, "Use 1â€“64 ASCII letters, digits, hyphens or underscores for the session.")
             .ValidateOnStart();
@@ -150,6 +153,30 @@ public static class AgentHost
                 reader is null ? null : sp.GetRequiredService<IEntityReader>());
         });
         builder.Services.AddSingleton<IAgentRunner, AgentRunner>();
+    }
+
+    /// <summary>Creates a separate desktop host for saved tasks without borrowing a chat session.</summary>
+    /// <param name="progress">Receives protocol events independently of the conversation transcript.</param>
+    public static IHost DesktopTasks(IResponseProgress progress) => DesktopTasks(progress, null);
+
+    internal static IHost DesktopTasks(IResponseProgress progress, CodexProvider? codex)
+    {
+        var builder = CreateBuilder();
+        Register(builder, false, true, null, () => new HttpClientHandler { AllowAutoRedirect = false },
+            TimeProvider.System, codex);
+        builder.Services.RemoveAll<IAgentRunner>();
+        builder.Services.AddSingleton(progress);
+        return builder.Build();
+    }
+
+    /// <summary>Registers offline task storage without resolving provider credentials.</summary>
+    /// <param name="builder">The host supplying task limits.</param>
+    public static void RegisterTasks(HostApplicationBuilder builder)
+    {
+        builder.Services.AddOptions<WorkOptions>().Bind(builder.Configuration.GetSection(TASK_SECTION))
+            .Validate(options => options.IsValid, "Use positive task limits and at most one day of active time.")
+            .ValidateOnStart();
+        builder.Services.AddSingleton<IWorkStore, WorkStore>();
     }
 
     /// <summary>Registers local note management independently of model credentials.</summary>
@@ -302,6 +329,7 @@ public static class AgentHost
 
     private const string EMBEDDING_CLIENT = "memory-embeddings";
     private const string SECTION = "SimpleAgent";
+    private const string TASK_SECTION = SECTION + ":Tasks";
     private const string OTLP_ENDPOINT = "OTEL_EXPORTER_OTLP_ENDPOINT";
     private const string OPERATIONS = "SimpleAgent.Operations";
     private const string API_KEY_VARIABLE = "OPENAI_API_KEY";

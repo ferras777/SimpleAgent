@@ -1,0 +1,143 @@
+<Window x:Class="SealBot.TasksWindow" x:ClassModifier="internal"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="SealBot · Research tasks" Icon="Assets/SealBot.ico" WindowStartupLocation="CenterOwner"
+    Width="850" Height="706" MinWidth="750" MinHeight="568" ShowInTaskbar="False"
+    Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}"
+    FontFamily="Segoe UI Variable, Segoe UI" FontSize="14">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Background" Value="{DynamicResource Surface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+            <Setter Property="Padding" Value="10,8"/>
+        </Style>
+    </Window.Resources>
+    <Border x:Name="Frame" Padding="24,18,24,16" Background="{DynamicResource Paper}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <DockPanel Margin="0,0,0,18">
+                <TextBlock Text="Research tasks" FontSize="25" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding Status}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                           Foreground="{DynamicResource Accent}" FontWeight="SemiBold"/>
+            </DockPanel>
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="188"/><ColumnDefinition/>
+                </Grid.ColumnDefinitions>
+                <DockPanel Margin="0,0,16,0" IsEnabled="{Binding Idle}">
+                    <Button DockPanel.Dock="Top" Content="+   New task" Command="{Binding New}" Margin="0,0,0,10"
+                            Background="{DynamicResource Tint}" Foreground="{DynamicResource Accent}"/>
+                    <Button DockPanel.Dock="Bottom" Content="Refresh" Command="{Binding Refresh}"/>
+                    <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}"
+                             Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             AutomationProperties.Name="Saved tasks">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border Padding="10" CornerRadius="7" Background="{TemplateBinding Background}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                                               Foreground="{TemplateBinding Foreground}"/>
+                                                    <TextBlock Text="{Binding State}" FontSize="12" Margin="0,3,0,0"
+                                                               Foreground="{DynamicResource Muted}"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource Hover}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource Hover}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                    </ListBox>
+                </DockPanel>
+                <ScrollViewer Grid.Column="1" IsEnabled="{Binding Idle}" VerticalScrollBarVisibility="Auto"
+                              Visibility="{Binding Creating, Converter={StaticResource Visible}}">
+                    <StackPanel>
+                    <TextBlock Text="Task name" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="64"
+                             AutomationProperties.Name="Task name"/>
+                    <TextBlock Text="Use letters A–Z, numbers, underscores or hyphens." Margin="0,4,0,15"
+                               FontSize="12" Foreground="{DynamicResource Muted}"/>
+                    <TextBlock Text="What should the agent deliver?" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBox Text="{Binding Goal, UpdateSourceTrigger=PropertyChanged}" MaxLength="4000" Height="128"
+                             AutomationProperties.Name="Task goal" AcceptsReturn="True" TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
+                    <DockPanel Margin="0,12,0,14">
+                        <Button Command="{Binding Attach}" Content="Choose files" Background="{DynamicResource Hover}"/>
+                        <Button Command="{Binding Clear}" Content="Clear" DockPanel.Dock="Right"/>
+                        <TextBlock Text="{Binding FileNames}" Margin="10,0" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding FileNames}"/>
+                    </DockPanel>
+                    <CheckBox Content="Allow web research" IsChecked="{Binding Web}" Foreground="{DynamicResource Ink}"/>
+                    <CheckBox Content="Pause for plan review before the first step" IsChecked="{Binding PlanOnly}"
+                              Foreground="{DynamicResource Ink}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Starting a task sends your goal and filenames to the model. Execution can send file content and previous results. Each model call may incur charges."
+                               Foreground="{DynamicResource Muted}" TextWrapping="Wrap" LineHeight="20"/>
+                    <TextBlock Text="Plans and results are saved locally without encryption. Closing this window keeps work running while SealBot stays open."
+                               Foreground="{DynamicResource Muted}" TextWrapping="Wrap" LineHeight="20" Margin="0,10"/>
+                    </StackPanel>
+                </ScrollViewer>
+                <Grid Grid.Column="1" Visibility="{Binding Inspecting, Converter={StaticResource Visible}}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Goal}" Margin="0,5" TextWrapping="Wrap" MaxHeight="64"
+                                   ToolTip="{Binding Goal}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Sources}" ToolTip="{Binding Sources}" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource Muted}"/>
+                        <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="1" Height="5" Margin="0,14,0,10"
+                                     Foreground="{DynamicResource Accent}" Background="{DynamicResource Hover}" BorderThickness="0"/>
+                        <TextBlock Text="{Binding Usage}" Foreground="{DynamicResource Muted}" Margin="0,0,0,12"/>
+                    </StackPanel>
+                    <TextBox Grid.Row="1" Text="{Binding Details, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                             VerticalContentAlignment="Top" Padding="16" AutomationProperties.Name="Plan and results"
+                             VerticalScrollBarVisibility="Auto"/>
+                    <StackPanel Grid.Row="2" Visibility="{Binding Editing, Converter={StaticResource Visible}}">
+                        <TextBlock Text="Pending steps · one per line" Margin="0,10,0,6"/>
+                        <TextBox Text="{Binding Pending, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                                 Height="110" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                                 AutomationProperties.Name="Pending steps" VerticalScrollBarVisibility="Auto"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+            <StackPanel Grid.Row="2" Margin="0,10,0,0">
+                <TextBlock Text="{Binding Message}" ToolTip="{Binding Message}" Foreground="{DynamicResource Muted}"
+                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="48" Margin="0,0,0,8"/>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Close" IsCancel="True" Margin="8,0,0,0"/>
+                    <Button DockPanel.Dock="Right" Content="Start task" Command="{Binding Start}" HorizontalAlignment="Right"
+                            Visibility="{Binding Creating, Converter={StaticResource Visible}}"
+                            Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"/>
+                    <DockPanel Visibility="{Binding Inspecting, Converter={StaticResource Visible}}">
+                        <Button Command="{Binding Cancel}" Content="Cancel task" Foreground="{DynamicResource Error}"/>
+                        <Button Command="{Binding Edit}" Content="{Binding EditLabel}"/>
+                        <Button Command="{Binding Replan}" Content="Replan" ToolTip="Replace pending steps with a new proposal"/>
+                        <Button Command="{Binding Export}" Content="Export Markdown"/>
+                        <Button Command="{Binding Pause}" Content="Pause"/>
+                        <Button Command="{Binding Resume}" Content="{Binding ResumeLabel}" HorizontalAlignment="Right"
+                                Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"/>
+                    </DockPanel>
+                </DockPanel>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

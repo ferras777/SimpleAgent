@@ -25,6 +25,7 @@ internal sealed partial class ConversationViewModel : INotifyPropertyChanged, IC
         Send = new ChatCommand(_ => SubmitAsync(), () => !_restoring && !ReadOnly && !string.IsNullOrWhiteSpace(Draft));
         Stop = new ChatCommand(_ => Cancel(), () => Busy && !_state.Stopping && !_closing);
         NewChat = new ChatCommand(_ => Reset(), () => Idle);
+        ManageTasks = new ChatCommand(_ => TasksRequested?.Invoke(), () => !_closing);
         ManageLibrary = new ChatCommand(_ => OpenLibrary(), () => Idle);
         ManageMemory = new ChatCommand(_ => OpenMemory(), () => Idle);
         Attach = new ChatCommand(_ => PickFiles(), () => Idle);
@@ -335,7 +336,7 @@ internal sealed partial class ConversationViewModel : INotifyPropertyChanged, IC
     private void Refresh()
     {
         Notify(null);
-        foreach (var command in new[] { Send, Stop, NewChat, ManageMemory, ManageLibrary, Attach, RemoveFile,
+        foreach (var command in new[] { Send, Stop, NewChat, ManageMemory, ManageLibrary, ManageTasks, Attach, RemoveFile,
                      UseExample, Connect, ToggleConnections, SwitchTheme, OpenProviders, OpenModels,
                      OpenEfforts, ReloadLimits, SelectProvider, ManageAccount })
         {
@@ -359,6 +360,20 @@ internal sealed partial class ConversationViewModel : INotifyPropertyChanged, IC
     internal event Action? DraftReset;
     internal event Action<MemoryViewModel>? MemoryRequested;
     internal event Action<LibraryViewModel>? LibraryRequested;
+    internal CodexProvider? TaskProvider() => ApiMode ? null : new CodexProvider(_createChat)
+    {
+        Model = Model?.Id, Effort = Effort
+    };
+
+    internal void SetTaskActivity(bool active)
+    {
+        BackgroundTask = active;
+        Notify(nameof(BackgroundTask));
+    }
+
+    public bool BackgroundTask { get; private set; }
+    internal event Action? TasksRequested;
+    public ChatCommand ManageTasks { get; }
     public ChatCommand ManageLibrary { get; }
     public bool LibraryActive => _session.Library is not null;
     public string LibraryLabel => _session.Library?.Entry.Name ?? "Library";
