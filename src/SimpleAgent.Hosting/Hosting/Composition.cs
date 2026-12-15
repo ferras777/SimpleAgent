@@ -44,6 +44,7 @@ public static class AgentHost
         ArgumentNullException.ThrowIfNull(timeProvider);
         var section = builder.Configuration.GetSection(SECTION);
         var apiKey = builder.Configuration[API_KEY_VARIABLE];
+        RegisterMemory(builder);
         builder.Services.AddOptions<SessionOptions>().Bind(section)
             .Validate(o => o.IsValid, "Use 1–64 ASCII letters, digits, hyphens or underscores for the session.")
             .ValidateOnStart();
@@ -117,7 +118,8 @@ public static class AgentHost
         builder.Services.AddSingleton<IModelClient>(sp => new ResponsesClient(
             sp.GetRequiredService<Microsoft.Extensions.AI.IChatClient>(),
             sp.GetRequiredService<IOptions<OpenAiOptions>>(),
-            sp.GetRequiredService<IResponseProgress>(), timeProvider));
+            sp.GetRequiredService<IResponseProgress>(), timeProvider,
+            sp.GetRequiredService<IMemoryStore>()));
         builder.Services.AddSingleton<IDownloadDecoder, DownloadDecoder>();
         builder.Services.AddSingleton<IWebReader>(sp => WebAdapters.Reader(sp.GetRequiredService<IDownloadDecoder>()));
         builder.Services.AddSingleton<IOcrReader>(OcrReader.Create);
@@ -135,6 +137,16 @@ public static class AgentHost
                 reader is null ? null : sp.GetRequiredService<IEntityReader>());
         });
         builder.Services.AddSingleton<IAgentRunner, AgentRunner>();
+    }
+
+    /// <summary>Registers local note management independently of model credentials.</summary>
+    /// <param name="builder">The host that supplies the optional profile.</param>
+    public static void RegisterMemory(HostApplicationBuilder builder)
+    {
+        builder.Services.AddOptions<MemoryOptions>().Bind(builder.Configuration.GetSection(SECTION))
+            .Validate(options => options.IsValid, "Use 1–64 ASCII letters, digits, hyphens or underscores for memory.")
+            .ValidateOnStart();
+        builder.Services.AddSingleton<IMemoryStore, MemoryStore>();
     }
 
     /// <summary>Builds a host for a desktop conversation with a single progress sink.</summary>

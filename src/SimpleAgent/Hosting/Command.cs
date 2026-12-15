@@ -17,11 +17,20 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
     internal OutputFile? Report { get; init; }
     internal GaiaOptions? Evaluation { get; init; }
     internal bool Clarify { get; init; }
+    internal string? MemoryProfile { get; init; }
+    internal MemoryCommand? Memory { get; init; }
     internal bool Plan { get; init; }
     internal string? SessionName { get; init; }
 
     internal static Command Parse(string[] args)
     {
+        if (args is ["memory", var profile, .. var operation])
+        {
+            return new Command(string.Empty, false, null, false, true)
+            {
+                MemoryProfile = profile, Memory = MemoryCommand.Parse(operation)
+            };
+        }
         if (args is ["replay", .. var replayArgs])
         {
             string path = replayArgs switch
@@ -71,6 +80,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
         bool web = true;
         bool plain = false;
         bool clarify = false;
+        string? memory = null;
         string? session = null;
         string? file = null;
         string? mcpConfigPath = null;
@@ -89,6 +99,11 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
                     break;
                 case "--clarify" when !demo:
                     clarify = true;
+                    break;
+                case "--memory" when !demo && memory is null && i + 1 < args.Length
+                    && !args[i + 1].StartsWith("--", StringComparison.Ordinal):
+                    memory = args[++i];
+                    ArgumentException.ThrowIfNullOrWhiteSpace(memory);
                     break;
                 case "--session" when !demo && session is null && i + 1 < args.Length
                     && !args[i + 1].StartsWith("--", StringComparison.Ordinal):
@@ -133,7 +148,7 @@ internal sealed record Command(string Question, bool Demo, string? File, bool We
         return new(question, demo, file, web, plain)
         {
             Report = report, Recording = recording, McpConfigPath = mcpConfigPath, Clarify = clarify,
-            SessionName = session
+            MemoryProfile = memory, SessionName = session
         };
     }
 

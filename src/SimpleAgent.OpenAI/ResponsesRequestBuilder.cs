@@ -12,7 +12,7 @@ internal static class ResponsesRequestBuilder
 {
     internal static async Task<(IList<ChatMessage> Messages, ChatOptions Options)> BuildAsync(
         AgentTask task, ToolContinuation? continuation, OpenAiOptions options, IResponseProgress trace,
-        TimeProvider timeProvider, CancellationToken token)
+        TimeProvider timeProvider, CancellationToken token, IReadOnlyList<string>? notes)
     {
         ArgumentNullException.ThrowIfNull(task);
         bool local = options.ChatEndpoint is not null;
@@ -27,7 +27,7 @@ internal static class ResponsesRequestBuilder
         bool readingDocument = continuation?.Outputs.Any(result => result.DocumentSource is not null) == true;
         bool canSearchWeb = !local && task.OffersBuiltInTool(ToolNames.WEB)
             && !(directDocument || linkedPage || readingDocument);
-        var provider = new ResearchContextProvider(task, continuation, canSearchWeb, timeProvider);
+        var provider = new ResearchContextProvider(task, continuation, canSearchWeb, timeProvider, notes);
         var prompt = await provider.ResolveAsync(token);
         var settings = new ResearchSettings(task.ExternalTools.Keys.ToHashSet(StringComparer.Ordinal),
             canSearchWeb && !task.IsFinalTurn && !directDocument ? MAX_HOSTED_CALLS_PER_TURN : null,

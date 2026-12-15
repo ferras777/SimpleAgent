@@ -7,6 +7,7 @@
     <ProjectReference Include="../SimpleAgent.Web/SimpleAgent.Web.csproj" />
     <ProjectReference Include="../SimpleAgent.Documents/SimpleAgent.Documents.csproj" />
     <ProjectReference Include="../SimpleAgent.Tools/SimpleAgent.Tools.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
