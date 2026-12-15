@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.79.0** adds stable PDF handles for batched reads with per-file page and revision hints.
+
 **v2.78.0** reports the [paired mixed round](docs/autonomous-pilot.md#mixed-documents-follow-up-on-v2770) and stops conflicting subject selections before a local calculation.
 
 **v2.77.0** combines local comparisons with synthesis and restores exact calculated results from committed inputs.

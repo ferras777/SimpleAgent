@@ -44,7 +44,7 @@ internal static class ToolSchemaMapper
         {
             ToolNames.SELECT_ATTACHMENT => Function(name,
                 $"Current file: {task.Attachment!.Name}. Select a file for readers that lack a document argument. " +
-                "For read_file and table tools use the listed handles directly when available. " +
+                "For PDF, text and table tools use the listed handles directly when available. " +
                 string.Join(", ", task.Files.Select((file, index) => $"{index + 1}: {file.Name}")),
                 new { number = new { type = "integer" } }, ["number"]),
             ToolNames.ASK_USER => Function(name,
@@ -56,9 +56,7 @@ internal static class ToolSchemaMapper
                 new { question = new { type = "string" } }, ["question"]),
             ToolNames.TABLE_LIST or ToolNames.TABLE_READ or ToolNames.TABLE_QUERY => TableFunctionsSchema.Definition(name,
                 task.Documents?.HandlesFor(name, task.Attachment)),
-            ToolNames.PDF_SEARCH or ToolNames.PDF_READ_PAGE => PdfFunctionsSchema.Definition(name,
-                task.Documents is null ? task.Attachment!.Pdf!.PageCount : null,
-                task.Documents?.HandlesFor(name, task.Attachment), task.Attachment?.Pdf?.CurrentSignedPage),
+            ToolNames.PDF_SEARCH or ToolNames.PDF_READ_PAGE => PdfFunctionsSchema.Definition(name, task),
             ToolNames.JSON_LIST => Function(name,
                 "List JSON record array paths, record counts and field names. Use the exact path as sheet in " +
                 "data_query and range=null for all records. Use table_read for sample values or further headers.",

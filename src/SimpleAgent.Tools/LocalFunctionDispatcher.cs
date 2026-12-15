@@ -88,7 +88,7 @@ internal sealed class LocalFunctionDispatcher
             if (archivedText || call.Name is ToolNames.PDF_SEARCH or ToolNames.PDF_READ_PAGE or ToolNames.TABLE_LIST
                 or ToolNames.TABLE_READ or ToolNames.TABLE_QUERY or ToolNames.JSON_LIST)
             {
-                attachment = SelectDocument(args, attachment, catalog);
+                attachment = SelectDocument(call.Name, args, attachment, catalog);
             }
 
             if ((archivedText && attachment is { Sheets.IsEmpty: false, Json: null }) ||
@@ -162,17 +162,26 @@ internal sealed class LocalFunctionDispatcher
         return result.WithCheckpoint(TaskCheckpoint.ForText(marker, source, text));
     }
 
-    private static Attachment? SelectDocument(JsonElement args, Attachment? local, DocumentCatalog? catalog)
+    private static Attachment? SelectDocument(string tool, JsonElement args, Attachment? local,
+        DocumentCatalog? catalog)
     {
+        var allowed = tool is ToolNames.PDF_SEARCH or ToolNames.PDF_READ_PAGE
+            ? catalog?.HandlesFor(tool, local) : null;
         if (!args.TryGetProperty(DOCUMENT, out var selected))
         {
-            return catalog is { Count: > 0 } or { MemberCount: > 0 }
+            return allowed?.Any(handle => handle.IsAttachment) == true
+                || catalog is { Count: > 0 } or { MemberCount: > 0 }
                 ? throw new FormatException("Choose a document handle from the available tools.")
                 : local;
         }
 
         string name = selected.GetString() ?? throw new FormatException("Expected a document handle.");
         var handle = DocumentHandle.Parse(name);
+        if (allowed is not null && (handle.IsAttachment || handle == DocumentHandle.Local)
+            && !allowed.Contains(handle))
+        {
+            throw new FormatException("Choose a PDF handle listed for this turn.");
+        }
         return handle == DocumentHandle.Local ? local :
             catalog?.ResolveFile(handle) ?? throw new FormatException("Unknown web document handle.");
     }

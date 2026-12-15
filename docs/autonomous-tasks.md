@@ -362,6 +362,14 @@ the template. The host still checks every required file and the result of a calc
 immediately before synthesis. A template cannot establish the truth of surrounding prose.
 Tasks needing other formats or user decisions can use the regular claims envelope.
 
+### PDF attachment handles
+
+With multiple attachments, `pdf_search` and `pdf_read_page` use the original attachment
+number, for example `file2` for a PDF following a text file. The tool lists eligible handles,
+names, page counts and unique current signed labels. Independent reads can share one turn.
+Missing or unlisted handles fail without reading the active file. A single local PDF still
+works without a handle. The run shares one PDF excerpt budget across all files.
+
 ### Current signed PDF pages
 
 To request a version explicitly, ask for "the exact record from credit.pdf using the current signed page".

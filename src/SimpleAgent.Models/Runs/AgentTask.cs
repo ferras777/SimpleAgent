@@ -276,7 +276,7 @@ public sealed class AgentTask
     public AgentTask WithDocuments(DocumentCatalog documents)
     {
         ArgumentNullException.ThrowIfNull(documents);
-        if (!documents.HasAttachedTables && !documents.HasAttachedText
+        if (!documents.HasAttachedPdfs && !documents.HasAttachedTables && !documents.HasAttachedText
             && (documents.Count == 0 || !OffersBuiltInTool(ToolNames.OPEN_DOCUMENT)) &&
             (documents.MemberCount == 0 || Attachment?.Archive is null))
         {
@@ -287,6 +287,10 @@ public sealed class AgentTask
         turn.Documents = documents;
         var builtIns = ExternalTools.IsEmpty ? Tools : Tools.RemoveAll(ExternalTools.ContainsKey);
         turn._tools = ToolAvailability.WithDocuments(builtIns, Attachment, documents);
+        if (documents.HasAttachedPdfs && Files.All(file => file is { Pdf: not null, Ocr: null, Image: null }))
+        {
+            turn._tools = turn._tools.Remove(ToolNames.SELECT_ATTACHMENT);
+        }
         return turn.WithExternalBindings(ExternalTools);
     }
 
