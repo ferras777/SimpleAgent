@@ -59,7 +59,7 @@ counterbalanced schedule for the next comparison. Its offline checks do not meas
 
 ## Reproduce the comparison
 
-Use the [evaluation setup](../Readme.md#evaluate-a-gaia-split) to prepare the official scorer and activate the Python environment.
+Use the [evaluation setup](gaia.md#evaluate-a-gaia-split) to prepare the official scorer and activate the Python environment.
 The first two commands below build the CLI and validate the inputs offline after dependency restore.
 The third sends up to 32 paid provider requests using `OPENAI_API_KEY`.
 

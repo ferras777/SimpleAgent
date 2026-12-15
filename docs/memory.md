@@ -18,7 +18,7 @@ dotnet run --project src/SimpleAgent -- memory travel forget 1
 Set `SimpleAgent__MemoryProfile=travel` before starting SealBot to recall the same notes. Without a profile
 there is no database access. The CLI ignores this environment setting and requires an explicit `--memory`.
 Demo, planning, replay and GAIA do not use research memory. Working state stays in the current run.
-[Named conversations](../Readme.md#named-sessions) and planning sessions have separate storage.
+[Named conversations](running-tasks.md#named-sessions) and planning sessions have separate storage.
 
 ## Selection and privacy
 

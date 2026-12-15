@@ -1,6 +1,6 @@
 # Managing context
 
-[Settings](../Readme.md#configuration-and-limits) · [Providers](providers.md) · [Tests](../tests/SimpleAgent.Tests/OpenAI/ResearchWindowTests.cs)
+[Settings](cli-reference.md#configuration-and-limits) · [Providers](providers.md) · [Tests](../tests/SimpleAgent.Tests/OpenAI/ResearchWindowTests.cs)
 
 The model context is the input and answer space for one request. The run budget (`SimpleAgent__MaxTokens`)
 uses provider-reported usage across requests and stops subsequent work after the threshold is reached.

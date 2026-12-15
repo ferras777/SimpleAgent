@@ -10,7 +10,7 @@ dotnet run --project src/SimpleAgent -- ask --workflow --no-web --file examples/
 dotnet run --project src/SimpleAgent -- eval gaia --workflow --no-web --dataset examples/docx/metadata.jsonl --output obj/docx-answers.jsonl --report obj/docx-report.jsonl
 ```
 
-Complete the [evaluation setup](../Readme.md#evaluate-a-gaia-split) before the second command.
+Complete the [evaluation setup](gaia.md#evaluate-a-gaia-split) before the second command.
 Both examples use live inference.
 
 ```mermaid
