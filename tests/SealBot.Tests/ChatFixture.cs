@@ -4,6 +4,7 @@ namespace SealBot.Tests;
 
 internal sealed class ChatFixture : IChatSession
 {
+    public SimpleAgent.Hosting.IMemoryWorkspace Memory { get; } = new MemoryFixture();
     public ResearchMode Mode { get; set; }
 
     internal ConversationViewModel CreateModel(DesktopFixture desktop) => new(feedback =>

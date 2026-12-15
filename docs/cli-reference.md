@@ -24,6 +24,7 @@
 | `--workflow` | [Check for evidence and allow one repair](workflows.md) in `ask` or `eval gaia`. |
 | `--team` | [Reserve one request for independent review](team-review.md) in `ask` or `eval gaia`. |
 | `--checkpoint NAME`, `--resume NAME`, `--pause-after N` | [Pause or resume research](durable-execution.md). |
+| `memory PROFILE` | [Manage notes offline](memory.md) with `add fact\|episode TEXT`, `list`, `search QUERY`, `edit ID TEXT` or `forget ID`. |
 | `--memory PROFILE` | [Recall local notes](memory.md) during research. |
 | `--mcp-config PATH` | [Load tool servers](mcp.md) from a configuration file. |
 | `eval gaia --dataset PATH` | [Evaluate a dataset](gaia.md) with an optional report. |
@@ -41,6 +42,9 @@
 | `OPENAI_API_KEY` | Required for `ask`, `plan`, live evaluation and SealBot | OpenAI project key. The demo uses an in-memory replay transport. |
 | `SimpleAgent__SessionName` | Unset | Optional SealBot conversation name. CLI sessions require `--session`. |
 | `SimpleAgent__AgentPolicies__*` | task defaults | [Consent rules and tool call budget](policies.md) for all research hosts. |
+| `SimpleAgent__MemoryEmbeddingEndpoint` | unset | Optional loopback base URL for [local embeddings](memory.md#semantic-recall). |
+| `SimpleAgent__MemoryEmbeddingModel` | unset | Local model served by the configured endpoint. Set both together. |
+| `SimpleAgent__MemoryMinSimilarity` | 0.65 | Minimum cosine similarity for adding a semantic match, greater than zero and at most one. |
 | `SimpleAgent__MemoryProfile` | unset | Optional SealBot profile for explicit [memory](memory.md). The CLI uses `ask --memory PROFILE`. |
 | `SimpleAgent__ChatEndpoint` | unset | Optional Chat Completions base URI including the trailing slash. |
 | `SimpleAgent__ChatApiKey` | unset | Dedicated chat credential, optional on loopback. |

@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 namespace SimpleAgent.Hosting;
 
 /// <summary>Stores bounded local notes with parameterized SQLite queries and profile-scoped deletion.</summary>
-internal sealed class MemoryStore : IMemoryStore
+internal sealed class MemoryStore : IMemoryWorkspace
 {
     /// <summary>Captures the profile without opening the database until the first operation.</summary>
     /// <param name="options">Validated memory settings for the current host.</param>
@@ -13,15 +13,51 @@ internal sealed class MemoryStore : IMemoryStore
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options.Value;
+        ActiveProfile = _options.MemoryProfile;
+    }
+
+    internal MemoryStore(IOptions<MemoryOptions> options, SemanticIndex index) : this(options) => _index = index;
+
+    /// <inheritdoc/>
+    public string? ActiveProfile { get; private set; }
+
+    /// <inheritdoc/>
+    public bool SemanticEnabled => _index is not null;
+
+    /// <inheritdoc/>
+    public void SelectProfile(string? profile)
+    {
+        if (profile is not null && !MemoryOptions.IsProfileName(profile))
+        {
+            throw new ArgumentException("Choose a valid profile name.", nameof(profile));
+        }
+        ActiveProfile = profile;
+    }
+
+    /// <inheritdoc/>
+    public bool Edit(long id, string text)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        if (text.Length > MemoryOptions.MAX_TEXT_LENGTH)
+        {
+            throw new ArgumentException($"Supply at most {MemoryOptions.MAX_TEXT_LENGTH} characters.", nameof(text));
+        }
+        return Execute(command =>
+        {
+            command.CommandText = "UPDATE notes SET body=$text WHERE profile=$profile AND id=$id";
+            command.Parameters.AddWithValue("$text", text);
+            command.Parameters.AddWithValue("$id", id);
+            return command.ExecuteNonQuery() != 0;
+        });
     }
 
     /// <inheritdoc/>
     public long Add(string kind, string text)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        if (kind is not ("fact" or "episode") || text.Length > MAX_LENGTH)
+        if (kind is not ("fact" or "episode") || text.Length > MemoryOptions.MAX_TEXT_LENGTH)
         {
-            throw new ArgumentException($"Choose fact or episode and supply at most {MAX_LENGTH} characters.");
+            throw new ArgumentException($"Choose fact or episode and supply at most {MemoryOptions.MAX_TEXT_LENGTH} characters.");
         }
         return Execute(command =>
         {
@@ -48,19 +84,49 @@ internal sealed class MemoryStore : IMemoryStore
     });
 
     /// <inheritdoc/>
-    public IReadOnlyList<string> List(string? query) => Read()
+    public IReadOnlyList<string> List(string? query) => Notes()
         .Where(note => query is null || note.Text.Contains(query, StringComparison.OrdinalIgnoreCase))
         .Select(note => $"{note.Id} [{note.Kind}] {note.Text}").ToArray();
 
     /// <inheritdoc/>
     public IReadOnlyList<string> Recall(string question)
     {
-        if (_options.MemoryProfile is null)
+        if (ActiveProfile is null)
         {
             return [];
         }
+        return Rank(question, Notes(), null);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<string>> RecallAsync(string question, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (ActiveProfile is not { } profile || _index is null)
+        {
+            return Recall(question);
+        }
+        var notes = Notes();
+        if (notes.Count == 0)
+        {
+            return [];
+        }
+        var matches = await _index.SearchAsync(profile, notes, question, token);
+        token.ThrowIfCancellationRequested();
+        if (profile != ActiveProfile)
+        {
+            return [];
+        }
+        var current = Notes().ToHashSet();
+        return Rank(question, notes.Where(current.Contains), matches);
+    }
+
+    private static IReadOnlyList<string> Rank(string question, IEnumerable<MemoryNote> notes,
+        IReadOnlyDictionary<long, float>? matches)
+    {
         var words = Terms(question);
-        return Read().Select(note => (note, score: Terms(note.Text).Count(words.Contains)))
+        return notes.Select(note => (note, score: Terms(note.Text).Count(words.Contains)
+                + (matches?.GetValueOrDefault(note.Id) ?? 0)))
             .Where(item => item.score > 0)
             .OrderByDescending(item => item.score)
             .ThenByDescending(item => item.note.Id)
@@ -71,54 +137,28 @@ internal sealed class MemoryStore : IMemoryStore
     private static HashSet<string> Terms(string text) => _terms.Matches(text).Select(m => m.Value)
         .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    private List<(long Id, string Kind, string Text)> Read() => Execute(command =>
+    /// <inheritdoc/>
+    public IReadOnlyList<MemoryNote> Notes() => Execute(command =>
     {
         command.CommandText = "SELECT id,kind,body FROM notes WHERE profile=$profile ORDER BY id DESC LIMIT $capacity";
         command.Parameters.AddWithValue("$capacity", CAPACITY);
         using var rows = command.ExecuteReader();
-        var result = new List<(long, string, string)>();
+        var result = new List<MemoryNote>();
         while (rows.Read())
         {
-            result.Add((rows.GetInt64(0), rows.GetString(1), rows.GetString(BODY_COLUMN)));
+            result.Add(new MemoryNote(rows.GetInt64(0), rows.GetString(1), rows.GetString(BODY_COLUMN)));
         }
         return result;
     });
 
-    private T Execute<T>(Func<SqliteCommand, T> operation)
-    {
-        string profile = _options.MemoryProfile ?? throw new InvalidOperationException("Select a memory profile.");
-        Directory.CreateDirectory(_options.Root);
-        var settings = new SqliteConnectionStringBuilder
-        {
-            DataSource = Path.Combine(_options.Root, DATABASE), Pooling = false
-        };
-        try
-        {
-            using var db = new SqliteConnection(settings.ConnectionString);
-            db.Open();
-            using var command = db.CreateCommand();
-            command.CommandText = """
-                PRAGMA secure_delete=ON;
-                CREATE TABLE IF NOT EXISTS notes(
-                    id INTEGER PRIMARY KEY AUTOINCREMENT, profile TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS profile_notes ON notes(profile,id);
-                """;
-            command.ExecuteNonQuery();
-            command.Parameters.AddWithValue("$profile", profile);
-            return operation(command);
-        }
-        catch (SqliteException error)
-        {
-            throw new IOException("Cannot access the local memory database.", error);
-        }
-    }
+    private T Execute<T>(Func<SqliteCommand, T> operation) =>
+        MemoryDatabase.Execute(_options,
+            ActiveProfile ?? throw new InvalidOperationException("Select a memory profile."), operation);
 
-    private const string DATABASE = "notes-v1.sqlite";
     private const int BODY_COLUMN = 2;
-    private const int MAX_LENGTH = 512;
     private const int CAPACITY = 1_000;
     private const int RECALL_LIMIT = 4;
     private static readonly Regex _terms = new(@"[\p{L}\p{N}]{3,}", RegexOptions.NonBacktracking);
     private readonly MemoryOptions _options;
+    private readonly SemanticIndex? _index;
 }

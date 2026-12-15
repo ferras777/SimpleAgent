@@ -36,6 +36,10 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
         _connections = new ChatConnections(feedback, connect);
     }
 
+    public IMemoryWorkspace Memory => Host.Services.GetRequiredService<IMemoryWorkspace>();
+
+    private IHost Host => _host ??= AgentHost.Desktop(this, this, Answers.AnswerView.ValidateReview);
+
     public ResearchMode Mode { get; set; }
 
     /// <inheritdoc/>
@@ -47,7 +51,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     /// <inheritdoc/>
     public void ResetConversation()
     {
-        var host = _host ??= AgentHost.Desktop(this, this, Answers.AnswerView.ValidateReview);
+        var host = Host;
         host.Services.GetRequiredService<IConversationStore>().Reset();
         ClearContext();
     }
@@ -67,7 +71,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     public async Task<string> SendAsync(string text, string[] paths, CancellationToken token)
     {
         _usage = new RunUsage();
-        var host = _host ??= AgentHost.Desktop(this, this, Answers.AnswerView.ValidateReview);
+        var host = Host;
         if (!_started)
         {
             await host.StartAsync(token);

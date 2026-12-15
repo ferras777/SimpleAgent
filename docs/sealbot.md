@@ -9,6 +9,10 @@ It uses the same `SimpleAgent__*` settings as the CLI. The window keeps one conv
 in memory. Closing it clears the local chat. To continue the provider conversation after closing
 SealBot, opt in to a [named session](running-tasks.md#named-sessions).
 
+Open **Manage memory** beside MCP to [save or edit notes](memory.md) for future chats.
+Memory starts off unless you configure a profile. Switching profiles or turning memory off
+asks for confirmation before starting a fresh chat.
+
 Choose [Single, Auto, Workflow or Team](routing.md) beside Attach before sending a question.
 The mode stays selected until you change it. Activity reports the decision for each question.
 When a review changes the answer, SealBot includes the displayed answer in the next message
