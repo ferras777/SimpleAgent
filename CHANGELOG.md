@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.20.0** brings [task management to SealBot](docs/autonomous-tasks.md#sealbot) with a plan
+editor, saved step results and explicit Markdown export shared with the CLI.
+
 **v2.19.0** adds [autonomous research tasks](docs/autonomous-tasks.md) to the CLI, including
 structured plans, SQLite checkpoints, shared budgets and explicit Markdown export.
 

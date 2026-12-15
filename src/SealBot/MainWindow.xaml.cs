@@ -17,8 +17,23 @@ internal partial class MainWindow : Window
         conversation.DraftReset += ResetEditor;
         conversation.MemoryRequested += model => new MemoryWindow(model) { Owner = this }.ShowDialog();
         conversation.LibraryRequested += model => new LibraryWindow(model) { Owner = this }.ShowDialog();
+        conversation.TasksRequested += OpenTasks;
         StateChanged += (_, _) => UpdateWindowButtons();
         Loaded += (_, _) => Composer.Focus();
+    }
+
+    private async void OpenTasks()
+    {
+        try
+        {
+            await using var desk = new TaskDesk();
+            var dialog = new TasksWindow(desk.Model) { Owner = this };
+            dialog.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Research tasks", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void FocusComposer(bool selectAll)

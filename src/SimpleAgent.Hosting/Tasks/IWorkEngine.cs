@@ -1,13 +1,3 @@
-using System.Collections.Immutable;
-using System.Text.Json;
-using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Logging;
-using SimpleAgent.Abstractions;
-using SimpleAgent.Logic;
-using SimpleAgent.Models.Documents;
-using SimpleAgent.Models.Runs;
-using SimpleAgent.OpenAI;
-
 namespace SimpleAgent.Hosting;
 
 /// <summary>Runs a saved research plan with a fresh harness session for each pending step.</summary>

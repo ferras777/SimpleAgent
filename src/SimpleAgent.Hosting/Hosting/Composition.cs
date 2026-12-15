@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OpenTelemetry.Metrics;
@@ -140,6 +141,17 @@ public static class AgentHost
                 reader is null ? null : sp.GetRequiredService<IEntityReader>());
         });
         builder.Services.AddSingleton<IAgentRunner, AgentRunner>();
+    }
+
+    /// <summary>Creates a separate desktop host for saved tasks without borrowing a chat session.</summary>
+    /// <param name="progress">Receives protocol events independently of the conversation transcript.</param>
+    public static IHost DesktopTasks(IResponseProgress progress)
+    {
+        var builder = CreateBuilder();
+        Register(builder, false, true, null, () => new HttpClientHandler { AllowAutoRedirect = false });
+        builder.Services.RemoveAll<IAgentRunner>();
+        builder.Services.AddSingleton(progress);
+        return builder.Build();
     }
 
     /// <summary>Registers offline task storage without resolving provider credentials.</summary>

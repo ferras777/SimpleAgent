@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using SimpleAgent.Storage;
 using SimpleAgent.Terminal;
 
 namespace SimpleAgent.Hosting;
@@ -77,15 +76,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         };
         if (Action == "export")
         {
-            if (item.State != WorkState.Completed)
-            {
-                throw new InvalidOperationException("Complete the task before exporting.");
-            }
-            new OutputFile(Values.Single(), ".md").Write(stream =>
-            {
-                using var writer = new StreamWriter(stream);
-                writer.Write(item.Results[^1]);
-            });
+            item.Export(Values.Single());
         }
         Print(item);
         Console.WriteLine(RunTrace.Clean(item.Goal));
@@ -101,8 +92,8 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
     }
 
     private static void Print(WorkItem item) => Console.WriteLine(RunTrace.Clean(
-        $"{item.Name} · {item.State} · {item.Results.Length}/{item.Steps.Length} steps · " +
-        $"{item.Requests} requests · {item.Tools} tools · {item.Tokens} tokens · {item.Error}"));
+        $"{item.Name} Â· {item.State} Â· {item.Results.Length}/{item.Steps.Length} steps Â· " +
+        $"{item.Requests} requests Â· {item.Tools} tools Â· {item.Tokens} tokens Â· {item.Error}"));
 
     internal bool Live => Action is "start" or "resume" or "retry";
     private string[] Files { get; init; } = [];

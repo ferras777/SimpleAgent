@@ -6,6 +6,36 @@ namespace SimpleAgent.Hosting;
 /// <summary>Immutable task snapshot. Results form a completed prefix of the plan.</summary>
 public sealed record WorkItem
 {
+    /// <summary>Publishes the final result to a new Markdown file at the user's explicit request.</summary>
+    /// <param name="destination">The new file path chosen by the user.</param>
+    public void Export(string destination)
+    {
+        if (State != WorkState.Completed || Results.IsEmpty)
+        {
+            throw new InvalidOperationException("Complete the task before exporting.");
+        }
+        string output = Path.GetFullPath(destination);
+        if (!string.Equals(Path.GetExtension(output), ".md", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("Choose a new Markdown file.");
+        }
+        string temporary = Path.Combine(Path.GetDirectoryName(output)!, Path.GetRandomFileName());
+        using var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            using (var writer = new StreamWriter(stream))
+            {
+                writer.Write(Results[^1]);
+            }
+            File.Move(temporary, output);
+        }
+        finally
+        {
+            stream.Dispose();
+            File.Delete(temporary);
+        }
+    }
+
     internal static void ValidateName(string name)
     {
         if (!MemoryOptions.IsProfileName(name))
