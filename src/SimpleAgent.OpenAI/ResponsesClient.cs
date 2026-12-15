@@ -135,7 +135,7 @@ public sealed class ResponsesClient : IModelClient
             }
             deadline.Token.ThrowIfCancellationRequested();
             var response = await _provider.GetResponseAsync(messages, options, deadline.Token);
-            return ResearchTurn.FromResponse(response, options.ResponseFormat is ChatResponseFormatJson);
+            return ResearchTurn.FromResponse(response, ResponsesRequestBuilder.IsEvaluation(options));
         }
         catch (ClientResultException ex) when (ex.Status > 0)
         {

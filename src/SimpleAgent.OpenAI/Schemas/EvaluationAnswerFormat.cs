@@ -26,6 +26,7 @@ internal static class EvaluationAnswerFormat
         throw new InvalidDataException(INVALID_ANSWER);
     }
 
+    internal const string NAME = "evaluation_answer";
     private const string ANSWER = "answer";
     private const string INVALID_ANSWER = "Expected one nonempty answer string in the evaluation response.";
     internal static readonly object Text = new
@@ -33,7 +34,7 @@ internal static class EvaluationAnswerFormat
         format = new
         {
             type = "json_schema",
-            name = "evaluation_answer",
+            name = NAME,
             strict = true,
             schema = new
             {

@@ -17,7 +17,11 @@ public sealed record WorkEvidence
         if (item.Validate && step < item.Steps.Length
             && WorkDocuments.Binding(item, item.Steps[step - 1]) is { } document)
         {
-            var facts = WorkFact.Extract(result.Answer, evidence, document);
+            var facts = WorkFact.Extract(result.Answer, evidence, document, out var blocked);
+            if (blocked is not null)
+            {
+                return (blocked.Questions.FirstOrDefault() ?? blocked.Conflicts[0], blocked);
+            }
             if (!facts.IsEmpty)
             {
                 return (string.Join(Environment.NewLine, facts.Select(fact => fact.Quote)), evidence with

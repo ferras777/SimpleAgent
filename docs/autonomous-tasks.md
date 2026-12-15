@@ -279,12 +279,22 @@ This recovery never answers on the user's behalf. It is disabled for web and MCP
 
 ## Extracted facts
 
-A checked intermediate step bound to one file can return `{"facts":["Pine | sealed | 47"]}`.
+A checked intermediate read bound to a file runs in a separate session. Its input contains
+the local instruction, filename, user decisions and any repair reason. The planner must include
+all local filters in that instruction. Earlier results, the rejected draft body and the final
+answer format stay outside the lookup. The file reader has no calculator, web or external tools.
+The final step receives the goal and committed evidence.
+
+The Responses adapter requests a strict `document_facts` object. A successful response contains
+`facts`, empty `question` and `conflict` strings and `needsLookup: false`. A blocked read returns
+no facts and supplies a question or conflict. Local providers use the same instructions and host
+validation. Older one-field responses such as `{"facts":["Pine | sealed | 47"]}` remain readable.
+
 The host verifies each passage against a unique observed read of that input. It saves the
 verbatim lines as the step result and assigns stable identifiers such as `F1.1`, meaning
 the first fact from step one. Inspect these under `Facts` in `task evidence NAME`.
-An unknown, duplicate or ambiguous quote invalidates the extraction. A question or conflict
-still uses the regular step envelope. Previously saved plans and claim envelopes remain supported.
+An unknown, duplicate or ambiguous quote invalidates the extraction. Previously saved plans
+and claim envelopes remain supported.
 
 ## Local arithmetic
 

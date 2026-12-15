@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.67.0** isolates [checked file extraction](docs/autonomous-tasks.md#extracted-facts) from final synthesis.
+
 **v2.66.0** reports the [structured records benchmark](docs/autonomous-pilot.md#structured-records-on-v2650) on v2.65.0.
 
 **v2.65.0** adds [four structured document cases](docs/autonomous-pilot.md#records-with-explicit-headers) to the pilot.
