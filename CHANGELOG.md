@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.14.0** adds [explicit local Agent Skills](docs/skills.md) to `ask`, `plan` and `eval gaia`
+with samples for table analysis and evidence checks.
+
 **v2.13.0** preserves relevant passages inside long tool results and ranks
 [review evidence](docs/context.md#review) within the existing handoff limit.
 

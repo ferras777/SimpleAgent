@@ -27,6 +27,10 @@ internal sealed class RunContext : IAsyncDisposable
         _webSession = _allowance.WebDocumentsEnabled ? tools.StartWebSession() : null;
     }
 
+    internal void ActivateSkill(string instructions) => _task = _task.WithSkill(instructions);
+
+    internal bool HasSkill => _task.SkillInstructions is not null;
+
     internal int TurnLimit => _maxTurns;
 
     internal string Question => _task.Question;

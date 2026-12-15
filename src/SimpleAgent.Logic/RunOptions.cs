@@ -3,6 +3,17 @@ namespace SimpleAgent.Logic;
 /// <summary>Limits the number of model requests in one run.</summary>
 public sealed class RunOptions
 {
+    /// <summary>Selects one trusted skill explicitly for this invocation.</summary>
+    /// <param name="directory">The directory containing the requested SKILL.md.</param>
+    public void SelectSkill(string directory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        SkillDirectory = Path.GetFullPath(directory);
+    }
+
+    /// <summary>Gets the requested skill directory, independent of host configuration binding.</summary>
+    public string? SkillDirectory { get; private set; }
+
     /// <summary>Gets restrictions shared by research, evaluation and desktop runs.</summary>
     public AgentPolicies AgentPolicies { get; init; } = new();
 

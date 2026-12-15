@@ -34,6 +34,7 @@ public sealed class AgentRunner : IAgentRunner
         _tools = tools;
         _observer = observer;
         _useWorkflow = options.Value.UseWorkflow;
+        _skillDirectory = options.Value.SkillDirectory;
         _maxTurns = options.Value.MaxTurns;
         _maxTokens = options.Value.MaxTokens;
         _maxExternalTools = options.Value.MaxExternalTools;
@@ -129,6 +130,10 @@ public sealed class AgentRunner : IAgentRunner
         using var pipeline = agent.GetService<IChatClient>()
             ?? throw new InvalidOperationException("The agent harness requires a chat client.");
         var session = await agent.CreateSessionAsync(token);
+        if (_skillDirectory is not null && !run.HasSkill)
+        {
+            run.ActivateSkill(await SelectedSkill.LoadAsync(_skillDirectory, agent, session, token));
+        }
         var response = await agent.RunAsync(run.Question, session, cancellationToken: token);
         while (response.Messages.SelectMany(message => message.Contents)
             .OfType<ToolApprovalRequestContent>().ToArray() is { Length: > 0 } requests)
@@ -200,6 +205,7 @@ public sealed class AgentRunner : IAgentRunner
     private readonly IRunObserver _observer;
     private readonly IReviewAgent? _reviewer;
     private readonly bool _useWorkflow;
+    private readonly string? _skillDirectory;
     private readonly int _maxTurns;
     private readonly long? _maxTokens;
     private readonly AgentPolicies _policies;
