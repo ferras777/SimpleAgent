@@ -362,6 +362,15 @@ the template. The host still checks every required file and the result of a calc
 immediately before synthesis. A template cannot establish the truth of surrounding prose.
 Tasks needing other formats or user decisions can use the regular claims envelope.
 
+### Record boundaries
+
+For requests such as `the exact record from credit.pdf`, quote one whole line read with
+`pdf_read_page`. A search snippet alone is insufficient. Search still ignores line breaks
+and reports offsets in the same character space as page reads. For an exact spreadsheet
+record, read the cell that holds the record with `table_read`. Neither a substring nor
+text joined across cells qualifies. Use a smaller range when the saved excerpt cuts off
+the table. The checks establish record boundaries. Relevance still needs a separate check.
+
 ### Document citations in final claims
 
 The `source` field of a final claim may point to a saved fact, for example `F1.2`. Quote the
