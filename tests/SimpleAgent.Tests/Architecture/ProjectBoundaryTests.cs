@@ -84,7 +84,7 @@ public sealed class ProjectBoundaryTests
         ["SimpleAgent.Models"] = [],
         ["SimpleAgent.OpenAI"] = ["NAudio.Core", "Microsoft.Extensions.Options", "Microsoft.Extensions.AI.OpenAI"],
         ["SimpleAgent.Presentation"] = [],
-        ["SimpleAgent.Tools"] = [],
+        ["SimpleAgent.Tools"] = ["Microsoft.Extensions.AI.Abstractions"],
         ["SimpleAgent.Web"] = ["Microsoft.Playwright", "AngleSharp"],
     };
 }

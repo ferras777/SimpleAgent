@@ -1,7 +1,6 @@
 using System.Text.Json;
 using SimpleAgent.Abstractions;
 using SimpleAgent.Models.Documents;
-using SimpleAgent.Models.Measurements;
 using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
@@ -35,12 +34,9 @@ internal sealed class LocalFunctionDispatcher
             [ToolNames.EVIDENCE_FIND] = input => ToolExecution.FromEvidence(input.Call,
                 (input.Catalog ?? new DocumentCatalog()).FindEvidence(input.Arguments.Required("query"),
                     input.File, input.Token)),
-            [ToolNames.UNIT_CONVERT] = input => ToolExecution.FromConversion(input.Call, UnitConversion.Convert(
-                input.Arguments.GetProperty("value").GetDecimal(), input.Arguments.Required("from"),
-                input.Arguments.Required("to"))),
+            [ToolNames.UNIT_CONVERT] = NativeFunctions.Invoke,
             [ToolNames.DATE_MATH] = input => DateMathFunction.Execute(input.Call, input.Arguments),
-            [ToolNames.CALCULATOR] = input => ToolExecution.FromCalculation(input.Call,
-                CalculatorRequest.Parse(input.Arguments).Evaluate()),
+            [ToolNames.CALCULATOR] = NativeFunctions.Invoke,
             [ToolNames.READ_FILE] = input => input.File is { HasText: true } file
                 ? ToolExecution.FromText(input.Call, file.Content) : throw Unavailable(),
             [ToolNames.TABLE_LIST] = ReadTable,
