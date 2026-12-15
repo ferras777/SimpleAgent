@@ -2,6 +2,9 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.13.0** preserves relevant passages inside long tool results and ranks
+[review evidence](docs/context.md#review) within the existing handoff limit.
+
 **v2.12.0** adds [local mode selection](docs/routing.md) in the CLI and SealBot.
 Inspect the selected strategy in Activity, recordings and evaluation reports.
 

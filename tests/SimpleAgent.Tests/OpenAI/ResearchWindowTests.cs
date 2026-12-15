@@ -15,6 +15,17 @@ namespace SimpleAgent.Tests;
 public sealed class ResearchWindowTests
 {
     [Fact]
+    public void FocusesInsideOneLongLine()
+    {
+        string padding = string.Concat(Enumerable.Repeat(" unrelated ", 1000));
+        string text = "Header " + padding + " Elm Quay 17 " + padding + "Footer";
+        string output = ResearchWindow.Excerpt(text, "Elm Quay", 128);
+        Assert.StartsWith("Header", output);
+        Assert.Contains("Elm Quay 17", output);
+        Assert.EndsWith("Footer", output);
+    }
+
+    [Fact]
     public void CompactionKeepsGoalAndLastBatchTogether()
     {
         var large = string.Concat(Enumerable.Repeat("very long data ", 400));

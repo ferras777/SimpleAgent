@@ -20,8 +20,11 @@ dotnet run --project src/SimpleAgent -- ask --team --no-web --file examples/data
    response ID. The Responses provider disables storage on this call.
 3. The reviewer receives the escaped question, draft, source URLs and successful tool arguments and outputs.
    The handoff is limited to 32,768 UTF-16 code units. An oversized question and draft stop the review.
-   Only whole source and tool entries that fit are included, with the most recent tool results considered
-   first. Treat these inputs as untrusted. The reviewer may miss evidence or accept a false premise.
+   When tools returned evidence, URLs get up to a quarter of the remaining space. Identical results
+   with the same tool name and arguments appear once. [Question overlap](context.md#review) ranks
+   passages, with newer results first on ties. If the results overflow, space is shared across up to
+   four high-ranked results at a time. Marked excerpts keep complete tool arguments. Entries can be
+   skipped when even the arguments are too large. Treat this partial evidence as untrusted.
 4. The reviewer returns the final answer in one request. A failed review fails the task.
    The result retains research receipts and sources. Turns and reported token counts include both agents.
    [Local diagnostics](developer-experience.md) show the review request under `agent.review`.
