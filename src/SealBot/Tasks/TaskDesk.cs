@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using SimpleAgent.Hosting;
@@ -5,29 +6,57 @@ using SimpleAgent.OpenAI;
 
 namespace SealBot;
 
-/// <summary>Keeps task provider state and diagnostics separate from the open conversation.</summary>
-internal sealed class TaskDesk : IAsyncDisposable, IResponseProgress
+/// <summary>Runs a single research worker for the lifetime of the app, independent of the task window.</summary>
+internal sealed class TaskDesk : BackgroundService, IAsyncDisposable, IResponseProgress
 {
-    internal TaskDesk()
+    internal TaskDesk() : this(AgentHost.DesktopTasks) { }
+
+    internal TaskDesk(Func<IResponseProgress, IHost> create)
     {
-        _host = AgentHost.DesktopTasks(this);
-        Model = new TasksViewModel(_host.Services.GetRequiredService<IWorkStore>(), GetEngineAsync);
+        _host = create(this);
+        Model = new TasksViewModel(_host.Services.GetRequiredService<IWorkStore>(), ScheduleAsync);
     }
 
-    private async Task<IWorkEngine> GetEngineAsync(CancellationToken token)
+    private async Task<WorkItem> ScheduleAsync(Func<IWorkEngine, Task<WorkItem>> action, CancellationToken token)
     {
-        if (!_started)
+        var ready = new TaskCompletionSource<WorkItem>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await _queue.Writer.WriteAsync(async () =>
         {
-            await _host.StartAsync(token);
-            _started = true;
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                if (!_started)
+                {
+                    await _host.StartAsync(token);
+                    _started = true;
+                }
+                ready.TrySetResult(await action(_host.Services.GetRequiredService<IWorkEngine>()));
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                ready.TrySetCanceled(token);
+            }
+            catch (Exception ex)
+            {
+                ready.TrySetException(ex);
+            }
+        }, token);
+        return await ready.Task;
+    }
+
+    /// <inheritdoc/>
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        await foreach (var execute in _queue.Reader.ReadAllAsync(stoppingToken))
+        {
+            await execute();
         }
-        return _host.Services.GetRequiredService<IWorkEngine>();
     }
 
     /// <inheritdoc/>
     public void Detail(string name, string detail)
     {
-        // Only committed task updates belong in the task panel.
+        // Only committed snapshots are displayed. Protocol content stays out of the chat transcript.
     }
 
     /// <inheritdoc/>
@@ -36,6 +65,9 @@ internal sealed class TaskDesk : IAsyncDisposable, IResponseProgress
         using (_host)
         {
             await Model.StopAsync();
+            _queue.Writer.TryComplete();
+            await StopAsync(CancellationToken.None);
+            Dispose();
             if (_started)
             {
                 await _host.StopAsync();
@@ -44,6 +76,7 @@ internal sealed class TaskDesk : IAsyncDisposable, IResponseProgress
     }
 
     internal TasksViewModel Model { get; }
+    private readonly Channel<Func<Task>> _queue = Channel.CreateBounded<Func<Task>>(1);
     private readonly IHost _host;
     private bool _started;
 }

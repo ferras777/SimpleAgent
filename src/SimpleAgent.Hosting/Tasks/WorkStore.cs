@@ -17,7 +17,9 @@ internal sealed class WorkStore : IWorkStore
     }
 
     /// <inheritdoc/>
-    public IReadOnlyList<WorkItem> List() => Execute(command =>
+    public IReadOnlyList<WorkItem> List() => ReadAll().Select(Recover).ToArray();
+
+    private List<WorkItem> ReadAll() => Execute(command =>
     {
         command.CommandText = "SELECT body FROM jobs ORDER BY updated DESC";
         using var rows = command.ExecuteReader();
@@ -30,7 +32,29 @@ internal sealed class WorkStore : IWorkStore
     });
 
     /// <inheritdoc/>
-    public WorkItem Get(string name) => Execute(command => Read(command, name));
+    public WorkItem Get(string name) => Recover(Execute(command => Read(command, name)));
+
+    private WorkItem Recover(WorkItem snapshot)
+    {
+        if (!snapshot.Active)
+        {
+            return snapshot;
+        }
+        FileStream lease;
+        try
+        {
+            lease = Acquire(snapshot.Name);
+        }
+        catch (InvalidOperationException)
+        {
+            return snapshot;
+        }
+        using (lease)
+        {
+            return Change(snapshot.Name, current => current.Active
+                ? current with { State = WorkState.Paused, Error = "Interrupted" } : current);
+        }
+    }
 
     /// <inheritdoc/>
     public WorkItem Pause(string name) => Change(name, item => item.Active
@@ -44,7 +68,7 @@ internal sealed class WorkStore : IWorkStore
     public WorkItem Edit(string name, IEnumerable<string> pending)
     {
         ArgumentNullException.ThrowIfNull(pending);
-        using var lease = ((IWorkStore)this).Acquire(name);
+        using var lease = Acquire(name);
         return Change(name, item =>
         {
             var steps = item.Steps.Take(item.Results.Length).Concat(pending).ToImmutableArray();
@@ -53,11 +77,13 @@ internal sealed class WorkStore : IWorkStore
             {
                 throw new InvalidOperationException("Edit a stopped task with at least one pending step.");
             }
-            return item with { Steps = steps, State = WorkState.Paused, Error = null };
+            return item with { Steps = steps, State = WorkState.Paused, ReviewPlan = false, Error = null };
         });
     }
 
-    FileStream IWorkStore.Acquire(string name)
+    FileStream IWorkStore.Acquire(string name) => Acquire(name);
+
+    private FileStream Acquire(string name)
     {
         WorkItem.ValidateName(name);
         Directory.CreateDirectory(_root);

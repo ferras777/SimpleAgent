@@ -26,5 +26,12 @@ internal partial class TasksWindow : Window
         model.Confirm = message => MessageBox.Show(this, message, Title, MessageBoxButton.YesNo,
             MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
         DataContext = model;
+        Closed += (_, _) =>
+        {
+            model.PickFiles = null;
+            model.PickOutput = null;
+            model.Confirm = null;
+            DataContext = null;
+        };
     }
 }

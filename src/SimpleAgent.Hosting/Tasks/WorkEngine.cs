@@ -61,20 +61,28 @@ internal sealed class WorkEngine : IWorkEngine
         var item = _store.Create(new WorkItem
         {
             Name = name, Goal = goal, Model = _model.Value.Model, Provider = Provider, Limits = _limits,
-            UseWorkflow = _run.UseWorkflow, Files = inputs.ToImmutable(), Web = web,
+            UseWorkflow = _run.UseWorkflow, ReviewPlan = planOnly, Files = inputs.ToImmutable(), Web = web,
             State = WorkState.Planning, Updated = DateTimeOffset.UtcNow
         });
         return await ExecuteAsync(item, planOnly, progress, token);
     }
 
     /// <inheritdoc/>
-    public async Task<WorkItem> ContinueAsync(string name, bool retry, Action<WorkItem>? progress,
+    public Task<WorkItem> ContinueAsync(string name, bool retry, Action<WorkItem>? progress,
+        CancellationToken token) => RestartAsync(name, retry, false, progress, token);
+
+    /// <inheritdoc/>
+    public Task<WorkItem> ReplanAsync(string name, Action<WorkItem>? progress, CancellationToken token) =>
+        RestartAsync(name, false, true, progress, token);
+
+    private async Task<WorkItem> RestartAsync(string name, bool retry, bool replan, Action<WorkItem>? progress,
         CancellationToken token)
     {
         using var lease = _store.Acquire(name);
         var item = _store.Change(name, saved =>
         {
-            if (saved.State is WorkState.Completed or WorkState.Cancelled || retry != (saved.State == WorkState.Failed))
+            if (saved.State is WorkState.Completed or WorkState.Cancelled
+                || !replan && retry != (saved.State == WorkState.Failed))
             {
                 throw new InvalidOperationException("Use retry for a failed task or resume for an unfinished task.");
             }
@@ -83,9 +91,11 @@ internal sealed class WorkEngine : IWorkEngine
                 throw new InvalidOperationException("Restore the original task provider and model.");
             }
             RequireFileAccess(saved.Files.Length);
-            return saved with { State = saved.Steps.IsEmpty ? WorkState.Planning : WorkState.Running, Error = null };
+            var state = replan || saved.ReviewPlan || saved.Steps.IsEmpty
+                ? WorkState.Planning : WorkState.Running;
+            return saved with { State = state, ReviewPlan = replan || saved.ReviewPlan, Error = null };
         });
-        return await ExecuteAsync(item, false, progress, token);
+        return await ExecuteAsync(item, item.ReviewPlan, progress, token);
     }
 
     private void RequireFileAccess(int count)
@@ -121,12 +131,14 @@ internal sealed class WorkEngine : IWorkEngine
                 files.Add(await AgentHost.LoadAttachmentAsync(file.Path, deadline.Token));
             }
             deadline.Token.ThrowIfCancellationRequested();
-            if (item.Steps.IsEmpty)
+            if (item.State == WorkState.Planning)
             {
                 using var planner = new PlanningChatClient(_provider, _model);
                 var steps = await WorkPlanner.PlanAsync(planner, work, deadline.Token);
-                work.Save(work.Item with { Steps = steps, State = planOnly ? WorkState.Paused : WorkState.Running },
-                    boundary: true);
+                work.Save(work.Item with
+                {
+                    Steps = steps, ReviewPlan = false, State = planOnly ? WorkState.Paused : WorkState.Running
+                }, boundary: true);
             }
             while (work.Item.Active)
             {

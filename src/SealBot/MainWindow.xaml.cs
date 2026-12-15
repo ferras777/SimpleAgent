@@ -26,8 +26,17 @@ internal partial class MainWindow : Window
     {
         try
         {
-            await using var desk = new TaskDesk();
-            var dialog = new TasksWindow(desk.Model) { Owner = this };
+            if (_desk is null)
+            {
+                _desk = new TaskDesk();
+                await _desk.StartAsync(CancellationToken.None);
+                _desk.Model.PropertyChanged += (_, _) => _conversation.SetTaskActivity(!_desk.Model.Idle);
+            }
+            else if (_desk.Model.Idle && !_desk.Model.Editing)
+            {
+                await _desk.Model.Refresh.ExecuteAsync();
+            }
+            var dialog = new TasksWindow(_desk.Model) { Owner = this };
             dialog.ShowDialog();
         }
         catch (Exception ex)
@@ -102,7 +111,17 @@ internal partial class MainWindow : Window
         IsEnabled = false;
         try
         {
-            await _conversation.DisposeAsync();
+            try
+            {
+                if (_desk is not null)
+                {
+                    await _desk.DisposeAsync();
+                }
+            }
+            finally
+            {
+                await _conversation.DisposeAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -118,6 +137,7 @@ internal partial class MainWindow : Window
     private const string MAXIMIZE_GLYPH = "\uE922";
     private const string RESTORE_GLYPH = "\uE923";
     private readonly ConversationViewModel _conversation;
+    private TaskDesk? _desk;
     private bool _disposing;
     private bool _disposed;
 }

@@ -139,6 +139,53 @@ public sealed class WorkTests : IDisposable
     public void RejectsUnsupportedCommands(params string[] args) =>
         Assert.Throws<ArgumentException>(() => Command.Parse(["task", .. args]));
 
+    [Fact]
+    public async Task ReplanIncludesCompletedEvidenceAndWaitsForReviewAsync()
+    {
+        var scripted = new ScriptedHandler(PLAN, Complete("one", Message("Evidence 42")),
+            PLAN.Replace("Compute", "Inspect"));
+        using var host = Build(scripted);
+        await host.StartAsync();
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        var store = host.Services.GetRequiredService<IWorkStore>();
+        await engine.StartAsync("guide", "Goal", [], false, false, item =>
+        {
+            if (item.Requests == 2 && item.State == WorkState.Running && item.Results.Length == 0)
+            {
+                store.Pause(item.Name);
+            }
+        }, default);
+        var replanned = await engine.ReplanAsync("guide", null, default);
+        Assert.Equal(WorkState.Paused, replanned.State);
+        Assert.Equal(["Compute", "Inspect", "Explain"], replanned.Steps.ToArray());
+        Assert.Equal("Evidence 42", Assert.Single(replanned.Results));
+        Assert.Contains("Evidence 42", scripted.Requests[^1].ToString());
+        Assert.Equal(3, scripted.Requests.Count);
+        Assert.Equal(3, replanned.Requests);
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public void RecoveryWaitsForTheExecutorLockWithoutCallingTheProvider()
+    {
+        IWorkStore store = new WorkStore(Options.Create(new WorkOptions { Root = _root.FullName }));
+        using (store.Acquire("test"))
+        {
+            store.Create(new WorkItem
+            {
+                Name = "test", Goal = "Test", Provider = "responses", Model = "fixture",
+                Steps = ["Read", "Write"], Results = ["First"], Limits = new WorkOptions(), Requests = 2,
+                State = WorkState.Running
+            });
+            Assert.Equal(WorkState.Running, Assert.Single(store.List()).State);
+        }
+        var interrupted = store.Get("test");
+        Assert.Equal(WorkState.Paused, interrupted.State);
+        Assert.Equal("Interrupted", interrupted.Error);
+        Assert.Equal(2, interrupted.Requests);
+        Assert.Equal("First", Assert.Single(interrupted.Results));
+    }
+
     private IHost Build(ScriptedHandler handler, int requests = 24) =>
         Composition.Build(Command.Parse(["task", "start", "job", "Goal"]), new MemoryConfigurationSource
         {

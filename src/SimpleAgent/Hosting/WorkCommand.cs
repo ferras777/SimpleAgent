@@ -38,7 +38,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         }
         return (action, values.Length) switch
         {
-            ("show" or "pause" or "cancel" or "resume" or "retry", 0) or ("edit", > 0) or ("export", 1)
+            ("show" or "pause" or "cancel" or "resume" or "retry" or "replan", 0) or ("edit", > 0) or ("export", 1)
                 => new(action, name, values),
             _ => throw new ArgumentException(USAGE)
         };
@@ -69,6 +69,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         {
             "start" => await engine!.StartAsync(Name, Values.Single(), Files, Web, PlanOnly, Observe, token),
             "resume" or "retry" => await engine!.ContinueAsync(Name, Action == "retry", Observe, token),
+            "replan" => await engine!.ReplanAsync(Name, Observe, token),
             "edit" => store.Edit(Name, Values),
             "pause" => store.Pause(Name),
             "cancel" => store.Cancel(Name),
@@ -95,7 +96,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         $"{item.Name} Â· {item.State} Â· {item.Results.Length}/{item.Steps.Length} steps Â· " +
         $"{item.Requests} requests Â· {item.Tools} tools Â· {item.Tokens} tokens Â· {item.Error}"));
 
-    internal bool Live => Action is "start" or "resume" or "retry";
+    internal bool Live => Action is "start" or "resume" or "retry" or "replan";
     private string[] Files { get; init; } = [];
     private bool Web { get; init; }
     private bool PlanOnly { get; init; }

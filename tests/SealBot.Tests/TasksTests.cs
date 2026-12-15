@@ -1,5 +1,7 @@
 using System.IO;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using SimpleAgent.Hosting;
 using Xunit;
 
@@ -12,7 +14,7 @@ public sealed class TasksTests : IDisposable
     {
         IWorkStore store = new WorkStore(Options.Create(new WorkOptions { Root = _root.FullName }));
         store.Create(Example());
-        var panel = new TasksViewModel(store, _ => throw new InvalidOperationException());
+        var panel = new TasksViewModel(store, (_, _) => throw new InvalidOperationException());
         Assert.True(panel.Creating);
         panel.Selected = Assert.Single(panel.Items);
         Assert.Equal(0.5, panel.Progress);
@@ -40,7 +42,7 @@ public sealed class TasksTests : IDisposable
         IWorkStore store = new WorkStore(Options.Create(new WorkOptions { Root = _root.FullName }));
         store.Create(Example() with { State = WorkState.Completed, Results = ["Receipt", "Final"] });
         string path = Path.Combine(_root.FullName, "answer.md");
-        var panel = new TasksViewModel(store, _ => throw new InvalidOperationException()) { PickOutput = () => path };
+        var panel = new TasksViewModel(store, (_, _) => throw new InvalidOperationException()) { PickOutput = () => path };
         panel.Selected = Assert.Single(panel.Items);
         await panel.Export.ExecuteAsync();
         Assert.Equal("Final", File.ReadAllText(path));
@@ -56,6 +58,28 @@ public sealed class TasksTests : IDisposable
         panel.Goal = "Summarize";
         Assert.True(panel.Start.CanExecute(null));
         Assert.False(panel.Export.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ClosingTheDeskCancelsItsWorkerAndWaitsForShutdownAsync()
+    {
+        IWorkStore store = new WorkStore(Options.Create(new WorkOptions { Root = _root.FullName }));
+        var worker = new WaitingWorker();
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        builder.Services.AddSingleton(store);
+        builder.Services.AddSingleton<IWorkEngine>(worker);
+        var desk = new TaskDesk(_ => builder.Build());
+        await desk.StartAsync(default);
+        desk.Model.Name = "study";
+        desk.Model.Goal = "Compare";
+        var run = desk.Model.Start.ExecuteAsync();
+        await worker.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(desk.Model.Idle);
+        Assert.False(desk.Model.Start.CanExecute(null));
+        await desk.DisposeAsync();
+        await run;
+        Assert.True(desk.Model.Idle);
+        Assert.True(worker.Cancelled);
     }
 
     private static WorkItem Example() => new()
