@@ -186,6 +186,19 @@ For a paid run, replace `--check` with `--live` and choose a new output director
 120 requests per invocation across all three modes. To compare two saved rounds of this second
 set, append `--fresh` to the comparison command below. Mixed sets are rejected.
 
+## Calculator verification
+
+From v2.49.0, `CalculatorVerified` records whether a successful calculator observation or
+committed local formula matches the expected operation, operands and result. Reversed inputs
+are valid for addition and multiplication. A copied answer or unrelated equation earns no
+tool credit. The field is null on tasks without arithmetic. Interrupted runs can lose tool
+observations, so a false value means the report lacks matching evidence.
+
+The offline comparison keeps the original `passed` measure for paired comparisons.
+`calculations_verified` counts arithmetic attempts with matching evidence.
+`passed_with_tools` additionally requires that evidence for an arithmetic pass.
+Both extra metrics are null for older reports without tool measurements.
+
 ## Compare saved rounds
 
 Run the [offline comparison](../build/compare_autonomous.py) on two pilot output directories.

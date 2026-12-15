@@ -41,6 +41,7 @@ public sealed class PilotRegressionTests : IDisposable
                 var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
                 var run = await host.Services.GetRequiredService<IAgentRunner>()
                     .RunAsync(AgentTask.ForChat(sample.Goal, files, null), default);
+                Assert.Equal(sample.Operation.HasValue ? true : (bool?)null, sample.CalculatorVerified(run, null));
                 Assert.True(sample.Correct(run.Answer));
                 Assert.True(sample.Located(run.Answer, run.Executions.Select(e => (e.Origin, e.Output))));
             }
@@ -67,6 +68,7 @@ public sealed class PilotRegressionTests : IDisposable
                 }
                 Assert.Equal(handler.Requests.Count, job.Requests);
                 Assert.Equal(0, job.Rejections);
+                Assert.Equal(sample.Operation.HasValue ? true : (bool?)null, sample.CalculatorVerified(null, job));
                 Assert.True(sample.Correct(job.Results[^1]));
                 Assert.True(sample.Located(job.Results[^1], job.Evidence.SelectMany(e => e.Sources)
                     .Select(s => ((string?)s.Origin, s.Excerpt))));
@@ -76,6 +78,21 @@ public sealed class PilotRegressionTests : IDisposable
             Assert.InRange(handler.Requests.Count, 1, 10);
             await host.StopAsync();
         }
+    }
+
+    [Fact]
+    public void RequiresObservedOperationsAndMatchingInputsEvenWhenTheAnswerIsCorrect()
+    {
+        var invoice = PilotCase.Fresh.Single(c => c.Id == "invoice");
+        var operation = invoice.Operation!.Value;
+        Assert.False(invoice.CalculatorVerified(null, null));
+        Assert.False(invoice.Matches("21 × 18 = 378", operation));
+        Assert.False(invoice.Matches("27 + 14 = 378", operation));
+        Assert.False(invoice.Matches("27 × 14 = 31", operation));
+        Assert.True(invoice.Matches("14.0 × 27 = 378", operation));
+        var share = PilotCase.Fresh.Single(c => c.Id == "allocation");
+        Assert.False(share.Matches("9 ÷ 315 = 35", share.Operation!.Value));
+        Assert.True(share.Matches("315 ÷ 9 = 35", share.Operation.Value));
     }
 
     [Theory]

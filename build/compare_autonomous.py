@@ -6,6 +6,7 @@ from pathlib import Path
 CASES = ("venue", "stock", "transfer", "margin")
 FRESH = ("route", "invoice", "release", "allocation")
 MODES = ("single", "sequential", "parallel")
+ARITHMETIC = {"stock", "margin", "invoice", "allocation"}
 LIMIT = 10
 MODEL = "gpt-5.4-mini"
 
@@ -32,6 +33,10 @@ def read_round(directory, cases):
             raise ValueError("Inconsistent pilot result")
         if not row["MissingUsage"] and (type(row["Tokens"]) is not int or row["Tokens"] < 0):
             raise ValueError("Invalid reported usage")
+        if "CalculatorVerified" in row:
+            verified = row["CalculatorVerified"]
+            if (type(verified) is not bool if key[0] in ARITHMETIC else verified is not None):
+                raise ValueError("Invalid calculator observation")
         rows[key] = row
     if len(rows) != len(cases) * len(MODES):
         raise ValueError("A round must contain every case in all three modes")
@@ -48,7 +53,13 @@ def summary(rows, mode, cases):
     completed = sum(r["Status"] == "Completed" for r in group)
     review = sum(r["Status"] == "NeedsReview" for r in group)
     waiting = sum(r["Status"] == "WaitingForInput" for r in group)
-    return dict(completed=completed, needs_review=review, waiting_for_input=waiting,
+    arithmetic = [r for r in group if r["Id"] in ARITHMETIC]
+    measured = all("CalculatorVerified" in r for r in arithmetic)
+    strict = sum(passed(r) and r.get("CalculatorVerified") is not False for r in group)
+    verified = sum(r.get("CalculatorVerified") is True for r in arithmetic)
+    return dict(calculations_verified=verified if measured else None,
+                passed_with_tools=strict if measured else None,
+                completed=completed, needs_review=review, waiting_for_input=waiting,
                 other_incomplete=len(group) - completed - review - waiting,
                 correct=sum(r["Correct"] for r in group),
                 passed=sum(map(passed, group)),
