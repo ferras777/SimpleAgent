@@ -120,13 +120,16 @@ public sealed class PilotRegressionTests : IDisposable
     {
         if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
         {
-            string prefix = mode == "parallel" ? "+ " : "";
-            List<string> steps = ["[file:west.txt] Read", prefix + "[file:east.txt] Read"];
+            List<object> steps =
+            [
+                new { kind = "read", file = "west.txt", instruction = "Read", parallel = false },
+                new { kind = "read", file = "east.txt", instruction = "Read", parallel = mode == "parallel" }
+            ];
             if (facts && Operation(sample) is { } operation)
             {
-                steps.Add($"[calc:{operation} F1.1 F2.1]");
+                steps.Add(new { kind = "calculate", operation, left = "F1.1", right = "F2.1" });
             }
-            steps.Add("Compare");
+            steps.Add(new { kind = "answer", instruction = "Compare" });
             var plan = JsonNode.Parse(WorkFixture.PLAN)!;
             plan["output"]![0]!["content"]![0]!["text"] = JsonSerializer.Serialize(new { steps });
             return plan.ToJsonString();

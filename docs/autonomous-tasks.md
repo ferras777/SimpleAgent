@@ -331,6 +331,27 @@ its own branch. SealBot shows the phase and category. Retrying clears this diagn
 The diagnostic omits filenames, checkpoint text, exception messages and document contents.
 The task database and private pilot reports still contain task content.
 
+## Typed plans
+
+The planning client requests Structured Outputs with four step types. A `read` selects one
+approved file, `research` handles other intermediate work, `calculate` combines two saved
+facts and `answer` ends the plan. For example, a parallel checked task can return
+
+```json
+{
+  "steps": [
+    {"kind":"read","file":"west.txt","instruction":"Extract delivered units","parallel":false},
+    {"kind":"read","file":"east.txt","instruction":"Extract the unit price","parallel":true},
+    {"kind":"calculate","operation":"multiply","left":"F1.1","right":"F2.1"},
+    {"kind":"answer","instruction":"Report the total and quote both input rows"}
+  ]
+}
+```
+
+The host checks field names, allowed files, concurrency and references, then converts the
+steps to the same editable plan used by SealBot, CLI and saved jobs. Existing string plans
+remain readable. A structurally valid plan can still choose the wrong operation or inputs.
+
 ## Plan recovery
 
 The planner requests a strict JSON object. The host checks the full response, including the step
