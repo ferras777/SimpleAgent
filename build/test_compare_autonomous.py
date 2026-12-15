@@ -65,6 +65,21 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(["venue"], result["candidate"]["recovered_rows_cases"])
         self.assertNotIn("private", json.dumps(result))
 
+    def test_mixed_suite_requires_identical_binary_inputs(self):
+        rows = [dict(self.rows[0], Id=case, Mode=mode, CalculatorVerified=True if case in pilot.ARITHMETIC else None)
+                for case in pilot.MIXED for mode in pilot.MODES]
+        for root in (self.old, self.new):
+            for case, files in pilot.MIXED_FILES.items():
+                (root / case).mkdir()
+                for name in files:
+                    (root / case / name).write_bytes(b"\xff")
+            self.save(root, rows)
+        result = pilot.compare(self.old, self.new, pilot.MIXED)
+        self.assertEqual(4, result["parallel"]["candidate"]["passed_with_tools"])
+        (self.new / "refund" / "east.xlsx").write_bytes(b"\xfe")
+        with self.assertRaisesRegex(ValueError, "Changed input for refund"):
+            pilot.compare(self.old, self.new, pilot.MIXED)
+
     def test_equal_totals_preserve_gains_and_losses(self):
         self.save(self.old, [dict(self.rows[0], Located=False), *self.rows[1:]])
         self.rows[3].update(Located=False)

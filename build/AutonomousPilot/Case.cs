@@ -16,12 +16,39 @@ namespace AutonomousPilot;
 internal sealed record Case(string Id, string Question, string West, string East, string Expected,
     string WestLine, string EastLine)
 {
-    internal string Goal => Question + "\n" + """
+    internal string WestName { get; private init; } = "west.txt";
+    internal string EastName { get; private init; } = "east.txt";
+
+    internal string[] WriteFiles(string directory)
+    {
+        string[] paths = [Path.Combine(directory, WestName), Path.Combine(directory, EastName)];
+        if (FixtureFiles)
+        {
+            foreach (string path in paths)
+            {
+                File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", Id, Path.GetFileName(path)), path);
+            }
+        }
+        else
+        {
+            File.WriteAllText(paths[0], West);
+            File.WriteAllText(paths[1], East);
+        }
+        return paths;
+    }
+
+    internal string Goal => Question + "\n" + (FixtureFiles ? $"""
+        Use only {WestName} and {EastName}. If planning, read each independently, then synthesize.
+        Use the current signed page of each PDF and the Ledger sheet of each workbook where applicable.
+        For arithmetic use the calculator. Give only three plain lines: "Result: <answer>", the exact decisive
+        record from {WestName}, then the exact decisive record from {EastName}. For spreadsheets quote the
+        Record cell. Keep the entire code and all fields separated by " | ". Omit quotes and markup.
+        """ : """
         Use only west.txt and east.txt. These are independent lookups. If planning, use one step for each
         file and a final synthesis step. For arithmetic use the calculator. In the final answer give only
         three plain lines: "Result: <answer>", the exact decisive line from west.txt, then the exact decisive
         line from east.txt. Keep each full row label. Omit quotes and markup.
-        """;
+        """);
 
     internal bool? CalculatorVerified(RunResult? run, WorkItem? job)
     {
@@ -54,19 +81,52 @@ internal sealed record Case(string Id, string Question, string West, string East
     internal bool Correct(string answer) => Lines(answer) is [var first, ..]
         && string.Equals(first, $"Result: {Expected}", StringComparison.OrdinalIgnoreCase);
 
+    internal bool Located(string answer, RunResult? run, WorkItem? job)
+    {
+        var readings = run?.Executions.Where(e => e.Error is null).Select(e => (e.DocumentName, e.Output))
+            ?? job?.Evidence.SelectMany(step => step.Sources)
+                .Where(s => s.Document && s.Documents is { Length: 1 })
+                .Select(s => ((string?)s.Documents!.Value[0], s.Excerpt)) ?? [];
+        return Located(answer, readings);
+    }
+
     internal bool Located(string answer, IEnumerable<(string? Origin, string Text)> readings) =>
         Lines(answer) is [_, var west, var east] && west == WestLine && east == EastLine
-        && readings.Any(r => r.Origin == "west.txt" && r.Text.Contains(west, StringComparison.Ordinal))
-        && readings.Any(r => r.Origin == "east.txt" && r.Text.Contains(east, StringComparison.Ordinal));
+        && readings.Any(r => r.Origin == WestName && r.Text.Contains(west, StringComparison.Ordinal))
+        && readings.Any(r => r.Origin == EastName && r.Text.Contains(east, StringComparison.Ordinal));
 
     private static string[] Lines(string text) => text.ReplaceLineEndings()
         .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     internal ArithmeticOperation? Operation { get; init; }
 
+    private bool FixtureFiles { get; init; }
+
+    private static Case Fixture(string id, string question, string west, string east, string expected,
+        string first, string second, ArithmeticOperation? operation = null) =>
+        new(id, question, first, second, expected, first, second)
+        {
+            WestName = west, EastName = east, Operation = operation, FixtureFiles = true
+        };
+
     private const char FIELD = '|';
     private const char SPACE = ' ';
     private const string EQUALS = "=";
+    internal static readonly Case[] Mixed =
+    [
+        Fixture("permit", "Does the west authorized night pier match the east assigned night pier? Give yes or no.",
+            "west.pdf", "east.pdf", "no", "W3 | night | authorized | Pier 6", "E2 | night | assigned | Pier 8"),
+        Fixture("dispatch", "How many medical units were shipped across both regions in total? Give an integer.",
+            "west.xlsx", "east.xlsx", "137", "W7 | medical | shipped | 74", "E5 | medical | shipped | 63",
+            ArithmeticOperation.Add),
+        Fixture("refund", "How many dollars remain from Maya's approved west credit after subtracting the " +
+            "amount already paid to Maya in the east? Give an integer.",
+            "west.pdf", "east.xlsx", "535", "W12 | Maya | approved | 864", "E10 | Maya | paid | 329",
+            ArithmeticOperation.Subtract),
+        Fixture("clinic", "Which clinic has west dental certification and an open east weekend slot? Give its name.",
+            "west.txt", "east.xlsx", "Lyra", "W15 | dental | certified | Lyra", "E15 | weekend | open | Lyra")
+    ];
+
     internal static readonly Case[] Structured =
     [
         new("supplier", "Which supplier has a current passed audit in the west and active express coverage " +

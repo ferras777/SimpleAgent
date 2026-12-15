@@ -419,7 +419,7 @@ after an OS reboot remains untested.
 ## Regression coverage
 
 The [pilot regression tests](../tests/SimpleAgent.Tests/Evaluation/PilotRegressionTests.cs)
-cover four sets of four document pairs and scoring keys across all three modes. They exercise the
+cover five sets of four document pairs and scoring keys across all three modes. They exercise the
 actual file readers, attachment selection, calculator and step validation with scripted provider
 responses. They check that both source rows were retrieved from the corresponding files.
 Two additional runs replay the exact duplicated west row from the live pilot. Both checked
@@ -446,7 +446,7 @@ locations. The original cases remain the default. Keep results from different se
 dotnet run --project build/AutonomousPilot -c Release -- --check obj/fresh-check --fresh
 ```
 
-The offline tests exercise all three modes on all four sets. The checked cases also replay
+The offline tests exercise all three modes on all five sets. The checked cases also replay
 extraction, [local calculations](autonomous-tasks.md#local-arithmetic) and
 [template rendering](autonomous-tasks.md#answers-from-saved-facts). Scripted model outputs
 select the source rows and operations. These tests do not measure a model's ability to select them.
@@ -485,6 +485,26 @@ dotnet run --project build/AutonomousPilot -c Release -- --check obj/structured-
 This command uses a local transport. For a paid run, use `--live` and a new directory.
 The same shared 120-request limit applies. Compare only rounds using these same records,
 with `--structured` on the comparison command.
+
+## Mixed document fixtures
+
+The fifth suite uses [eight synthetic files](../build/AutonomousPilot/Fixtures) and separate answer keys.
+`permit` checks the current night allocation in two PDFs with superseded pages. `dispatch` adds
+shipped medical units across two workbooks. `refund` subtracts a paid amount in Excel from approved
+credit in a PDF. `clinic` intersects a text roster with weekend availability in Excel.
+
+Spreadsheets include a verbatim `Record` column alongside the individual fields so the exact
+citation check is the same across formats. The scorer uses the file identity recorded by the
+reader. A display label may also include a page or range. A multi-file query alone cannot
+attribute a particular row to a single file. These fixtures exercise small text PDFs and
+single-sheet workbooks. Scans, OCR and large datasets are outside this suite.
+
+```powershell
+dotnet run --project build/AutonomousPilot -c Release -- --check obj/mixed-check --mixed
+```
+
+Run the regression tests above to exercise actual readers. Use `--mixed` with the comparison
+script only for paired runs on these exact files. Changing any input byte invalidates the pair.
 
 ## Calculator verification
 

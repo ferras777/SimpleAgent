@@ -25,6 +25,9 @@ public sealed class PilotRegressionTests : IDisposable
     [InlineData("single", "holdout", false)]
     [InlineData("sequential", "holdout", true)]
     [InlineData("parallel", "holdout", true)]
+    [InlineData("single", "mixed", false)]
+    [InlineData("sequential", "mixed", true)]
+    [InlineData("parallel", "mixed", true)]
     [InlineData("single", "structured", false)]
     [InlineData("sequential", "structured", true)]
     [InlineData("parallel", "structured", true)]
@@ -35,15 +38,14 @@ public sealed class PilotRegressionTests : IDisposable
             "original" => PilotCase.All,
             "fresh" => PilotCase.Fresh,
             "holdout" => PilotCase.Holdout,
+            "mixed" => PilotCase.Mixed,
             "structured" => PilotCase.Structured,
             _ => throw new ArgumentOutOfRangeException(nameof(suite))
         };
         foreach (var sample in cases)
         {
             string root = _directory.CreateSubdirectory(sample.Id).FullName;
-            string[] paths = [Path.Combine(root, "west.txt"), Path.Combine(root, "east.txt")];
-            await File.WriteAllTextAsync(paths[0], sample.West);
-            await File.WriteAllTextAsync(paths[1], sample.East);
+            string[] paths = sample.WriteFiles(root);
             var handler = new ScriptedHandler
             {
                 Respond = request => Reply(sample, mode, request, facts: facts)
@@ -57,14 +59,15 @@ public sealed class PilotRegressionTests : IDisposable
                     .RunAsync(AgentTask.ForChat(sample.Goal, files, null), default);
                 Assert.Equal(sample.Operation.HasValue ? true : (bool?)null, sample.CalculatorVerified(run, null));
                 Assert.True(sample.Correct(run.Answer));
-                Assert.True(sample.Located(run.Answer, run.Executions.Select(e => (e.Origin, e.Output))));
+                Assert.True(sample.Located(run.Answer, run, null),
+                    string.Join("\n", run.Executions.Select(e => $"{e.DocumentName}: {e.Output}")));
             }
             else
             {
                 var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
                 var job = await host.Services.GetRequiredService<IWorkEngine>()
                     .CreateAsync(sample.Id, sample.Goal, setup, null, default);
-                Assert.Equal(WorkState.Completed, job.State);
+                Assert.True(job.State == WorkState.Completed, $"{sample.Id}: {job.State} {job.Error}");
                 bool local = facts && Operation(sample) is not null;
                 string graph = setup.Parallel ? "1 + 2 → 3" : "1 → 2 → 3";
                 Assert.Equal(local ? graph + " → 4" : graph, job.Graph);
@@ -84,10 +87,9 @@ public sealed class PilotRegressionTests : IDisposable
                 Assert.Equal(0, job.Rejections);
                 Assert.Equal(sample.Operation.HasValue ? true : (bool?)null, sample.CalculatorVerified(null, job));
                 Assert.True(sample.Correct(job.Results[^1]));
-                Assert.True(sample.Located(job.Results[^1], job.Evidence.SelectMany(e => e.Sources)
-                    .Select(s => ((string?)s.Origin, s.Excerpt))));
+                Assert.True(sample.Located(job.Results[^1], null, job));
                 var repeated = job.Results[^1].Replace(sample.EastLine, sample.WestLine);
-                Assert.False(sample.Located(repeated, [("west.txt", sample.West), ("east.txt", sample.East)]));
+                Assert.False(sample.Located(repeated, null, job));
             }
             Assert.InRange(handler.Requests.Count, 1, 10);
             await host.StopAsync();
@@ -362,12 +364,21 @@ public sealed class PilotRegressionTests : IDisposable
 
     private static string? Operation(PilotCase sample) => sample.Id switch
     {
-        "stock" or "registry" => "add",
-        "margin" or "balance" => "subtract",
+        "stock" or "registry" or "dispatch" => "add",
+        "margin" or "balance" or "refund" => "subtract",
         "invoice" or "packing" => "multiply",
         "allocation" or "stipend" => "divide",
         _ => null
     };
+
+    private static object Read(string id, string file, string? document = null) =>
+        Path.GetExtension(file) switch
+        {
+            ".pdf" => Call(id, "pdf_read_page", """{"page":2,"offset":0}"""),
+            ".xlsx" => Call(id, "table_read", """{"sheet":"Ledger","range":"A1:E5"}"""),
+            _ => Call(id, "read_file", document is null ? "{}" :
+                JsonSerializer.Serialize(new { document, expected_text = (string?)null }))
+        };
 
     private static string Reply(PilotCase sample, string mode, JsonElement request, bool duplicate = false,
         bool facts = false, bool literal = false, string? invoiceOperand = null, string? calculationSource = null,
@@ -377,8 +388,8 @@ public sealed class PilotRegressionTests : IDisposable
         {
             List<object> steps =
             [
-                new { kind = "read", file = "west.txt", instruction = "Read", parallel = false },
-                new { kind = "read", file = "east.txt", instruction = "Read", parallel = mode == "parallel" }
+                new { kind = "read", file = sample.WestName, instruction = "Read", parallel = false },
+                new { kind = "read", file = sample.EastName, instruction = "Read", parallel = mode == "parallel" }
             ];
             if (facts && Operation(sample) is { } operation)
             {
@@ -397,11 +408,9 @@ public sealed class PilotRegressionTests : IDisposable
             {
                 if (PilotCase.Holdout.Contains(sample) || PilotCase.Structured.Contains(sample))
                 {
-                    return Complete("pair",
-                        Call("a", "read_file", """{"document":"file1","expected_text":null}"""),
-                        Call("b", "read_file", """{"document":"file2","expected_text":null}"""));
+                    return Complete("pair", Read("a", sample.WestName, "file1"), Read("b", sample.EastName, "file2"));
                 }
-                return Complete("first", Call("a", "read_file", "{}"),
+                return Complete("first", Read("a", sample.WestName),
                     Call("switch", "select_attachment", """{"number":2}"""));
             }
             var input = request.GetProperty("input");
@@ -410,25 +419,25 @@ public sealed class PilotRegressionTests : IDisposable
             using var context = JsonDocument.Parse(text.Split('\n')[^1]);
             if (context.RootElement.GetProperty("boundDocument").GetString() is { } file)
             {
-                return Complete(file, Call("read", "read_file", "{}"));
+                return Complete(file, Read("read", file));
             }
         }
         if (previous == "first")
         {
-            return Complete("second", Call("b", "read_file", "{}"));
+            return Complete("second", Read("b", sample.EastName));
         }
-        if (previous is "west.txt" or "east.txt")
+        if (previous == sample.WestName || previous == sample.EastName)
         {
-            string line = previous == "west.txt" ? sample.WestLine : sample.EastLine;
+            string line = previous == sample.WestName ? sample.WestLine : sample.EastLine;
             Assert.Contains(line, request.GetProperty("input")[0].GetProperty("output").GetString());
             if (supplier.HasValue)
             {
-                string other = previous == "west.txt"
+                string other = previous == sample.WestName
                     ? "Dew | Opal | passed | current" : "express | active | Coral | Wood";
                 return Complete("row", Message(JsonSerializer.Serialize(new { facts = new[] { other, line } })));
             }
             string[] rows = invoiceOperand is null ? [line]
-                : (previous == "west.txt" ? sample.West : sample.East).Split('\n');
+                : (previous == sample.WestName ? sample.West : sample.East).Split('\n');
             return facts ? Complete("row", Message(JsonSerializer.Serialize(new { facts = rows })))
                 : Submit(line, [(line, "read_file", line)], false);
         }
@@ -464,6 +473,8 @@ public sealed class PilotRegressionTests : IDisposable
         }
         string? calculation = sample.Id switch
         {
+            "dispatch" => """{"operation":"add","left":74,"right":63}""",
+            "refund" => """{"operation":"subtract","left":864,"right":329}""",
             "packing" => """{"operation":"multiply","left":38,"right":17}""",
             "stipend" => """{"operation":"divide","left":936,"right":12}""",
             "balance" => """{"operation":"subtract","left":830,"right":265}""",
