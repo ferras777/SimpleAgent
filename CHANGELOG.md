@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.39.0** replays the [three-mode pilot](docs/autonomous-pilot.md#regression-coverage) offline on every test run.
+
 **v2.38.0** separates [lookup completion](docs/autonomous-tasks.md#lookup-and-completion) from final delivery.
 
 **v2.37.0** adds [bounded recovery](docs/autonomous-tasks.md#plan-recovery) for malformed checked plans.
