@@ -352,6 +352,36 @@ public sealed class WorkConstraintTests
         Assert.Equal("number", schemas[1].Sheets[0].Columns[0].Type);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ResolvesSwappedConditionsWithoutCrossingReadBoundaries(bool parallel)
+    {
+        var item = TaskFor("Does the programmed signal for tower B match its required signal? Give yes or no.\n" +
+            "Give three plain lines: Result: <answer>, exact row from a.txt and exact row from b.txt") with { Parallel = parallel };
+        var first = Attachment.FromUtf8("a.txt", "G4 | tower B | programmed | steady"u8);
+        var second = Attachment.FromUtf8("b.txt", "X3 | tower B | required | slow"u8);
+        var schemas = WorkSchema.Discover(item, [first, second]);
+        var intent = WorkIntent.Create(item, schemas);
+        Assert.NotNull(intent);
+        string plan = $$"""
+            {"steps":[{"kind":"read","file":"a.txt","instruction":"Find required","parallel":false},
+            {"kind":"read","file":"b.txt","instruction":"Find programmed","parallel":{{(parallel ? "true" : "false")}} },
+            {"kind":"answer","instruction":"Compare"}]}
+            """;
+        var compiled = WorkPlanner.Parse(item, plan, intent);
+        Assert.Contains("tower B | programmed", compiled[0]);
+        Assert.DoesNotContain("required", compiled[0]);
+        Assert.Contains("tower B | required", compiled[1]);
+        Assert.DoesNotContain("programmed", compiled[1]);
+        Assert.Equal(parallel, WorkGraph.Concurrent(compiled[1]));
+        Assert.Null(WorkIntent.Create(item with { FixedOperands = true }, schemas));
+        Assert.Null(WorkIntent.Create(item with { Web = true }, schemas));
+        var ambiguous = Attachment.FromUtf8("a.txt",
+            "G4 | tower B | programmed | steady\nG5 | tower B | required | slow"u8);
+        Assert.Null(WorkIntent.Create(item, WorkSchema.Discover(item, [ambiguous, second])));
+    }
+
     private static WorkItem TaskFor(string goal) => new()
     {
         Name = "typed", Goal = goal, Model = "m", Provider = "local", Limits = new WorkOptions(),

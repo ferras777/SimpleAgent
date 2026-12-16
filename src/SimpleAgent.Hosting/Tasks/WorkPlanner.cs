@@ -13,10 +13,11 @@ internal static class WorkPlanner
         CancellationToken token)
     {
         var item = work.Item;
+        var intent = WorkIntent.Create(item, work.Schemas);
         string context = JsonSerializer.Serialize(new
         {
             constraints = WorkConstraints.Read(item),
-            documentSchemas = work.Schemas,
+            documentSchemas = work.Schemas, intent,
             goal = item.Goal, skill = item.Skill, preferences = item.Notes,
             passages = work.Library?.Search(item.Goal, token),
             files = item.Files.Select(file => Path.GetFileName(file.Path)),
@@ -39,7 +40,7 @@ internal static class WorkPlanner
                 {
                     throw WorkPlanIssue.Invalid(MESSAGES, "Expected one unambiguous final plan.");
                 }
-                return Parse(item, response.Text);
+                return Parse(item, response.Text, intent);
             }
             catch (Exception error) when (response.Text is not null && error is JsonException or InvalidDataException
                 or ArgumentException || error.Data[typeof(WorkPlanIssue)] is WorkPlanIssue)
@@ -133,7 +134,7 @@ internal static class WorkPlanner
             ? text[FENCE.Length..^FENCE.Length].Trim() : text;
     }
 
-    internal static ImmutableArray<string> Parse(WorkItem item, string answer)
+    internal static ImmutableArray<string> Parse(WorkItem item, string answer, WorkIntent? intent = null)
     {
         using var json = JsonDocument.Parse(Normalize(answer), _json);
         var root = json.RootElement;
@@ -152,6 +153,10 @@ internal static class WorkPlanner
             : steps.Deserialize<ImmutableArray<string>>(_legacy);
         WorkItem.ValidateSteps(pending);
         var plan = item.Steps.Take(item.Results.Length).Concat(pending).ToImmutableArray();
+        if (intent is not null && count > 0 && steps[0].ValueKind == JsonValueKind.Object)
+        {
+            plan = intent.Bind(item, plan);
+        }
         WorkItem.ValidateSteps(plan);
         WorkGraph.Validate(item, plan);
         WorkConstraints.Validate(item, plan);

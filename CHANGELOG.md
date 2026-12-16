@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.103.0** binds paired reader instructions to unique question fields in their own documents.
+
 **v2.102.0** provides bounded document structure and question-matched fields to the checked planner.
 
 **v2.101.0** compiles named two-file arithmetic expressions and resolves explicit intermediate dividends locally.
