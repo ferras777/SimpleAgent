@@ -18,6 +18,9 @@ On 16 December 2026 the two rounds used the same [v2.113.0 build](https://github
 and [guest reboot recovery](https://github.com/ntulenev/SimpleAgent/actions/runs/49798230412) passed.
 The 24 files were new to this evaluation. They now belong to the regression set.
 
+The [subsequent real Adaptive run](routed-evaluation.md) used the same twelve cases and
+executed the routing decision in the task engine.
+
 ## Results
 
 All 72 attempts count, including failures and review. Together they used **401 of 720 requests**

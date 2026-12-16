@@ -35,6 +35,9 @@ Windows login startup and sudden power loss remain untested.
 
 ## Measure actual Adaptive execution
 
+[Results on v2.117.0](routed-evaluation.md) cover 24 real Adaptive attempts. They include
+one rejected report and the offline regression check for its correction.
+
 The [qualification projection](qualification-evaluation.md) selected scores from three separate
 runs per case. The routed regression runs each original goal once through the autonomous task
 engine with `Adaptive = true`. It records the initial and final strategies and any fallback.
