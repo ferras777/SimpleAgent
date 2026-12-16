@@ -858,6 +858,37 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StopAsync();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResumesTheAdaptiveCheckedStrategyWithoutAnExtraDecisionCallAsync(bool parallel)
+    {
+        var sample = PilotCase.Mixed.Single(row => row.Id == "refund");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var goal = parallel ? sample.Goal : sample.Goal.Replace("read each independently", "read sequentially");
+        var handler = new ScriptedHandler
+        {
+            Respond = request => Reply(sample, parallel ? "parallel" : "sequential", request, facts: true)
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        var plan = await engine.CreateAsync(sample.Id, goal,
+            new WorkSetup { Files = paths, Adaptive = true, PlanOnly = true }, null, default);
+        Assert.Equal(WorkState.Paused, plan.State);
+        Assert.True(plan.Validate);
+        Assert.Equal(parallel, plan.Parallel);
+        Assert.Equal(parallel ? WorkStrategy.CheckedParallel : WorkStrategy.CheckedSequential, plan.Route!.Strategy);
+        Assert.Single(handler.Requests);
+        var result = await engine.ContinueAsync(sample.Id, false, null, default);
+        Assert.Equal(WorkState.Completed, result.State);
+        Assert.Equal(plan.Route, result.Route);
+        Assert.Equal(6, handler.Requests.Count);
+        Assert.True(sample.Correct(result.Results[^1]));
+        Assert.True(sample.CalculatorVerified(null, result));
+        await host.StopAsync();
+    }
+
     private static async Task<Dictionary<string, object>> ReleaseReadsAsync(string[] paths)
     {
         var reads = new Dictionary<string, object>();

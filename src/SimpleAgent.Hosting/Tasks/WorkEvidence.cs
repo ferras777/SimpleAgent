@@ -14,6 +14,11 @@ public sealed record WorkEvidence
         int step = number ?? item.Results.Length + 1;
         var sources = ObserveSources(item, result, step);
         var evidence = new WorkEvidence { Step = step, Sources = sources };
+        if (item.Route?.Strategy == WorkStrategy.Single)
+        {
+            // The direct answer can itself be JSON. It is never a host control envelope.
+            return (result.Answer, evidence with { Fulfilled = true });
+        }
         if (item.Validate && step < item.Steps.Length
             && WorkDocuments.Binding(item, item.Steps[step - 1]) is { } document)
         {

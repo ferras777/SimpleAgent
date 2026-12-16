@@ -157,6 +157,7 @@ internal static class Program
           task list | task show NAME              Inspect saved tasks without a model
           task pause|resume|retry|cancel NAME     Control a saved task
           task start NAME [--skill DIR] [--knowledge FILE] [--profile NAME] GOAL
+          task start NAME --adaptive GOAL        Select Single or a checked plan for local files
           task start NAME --validate GOAL        Require evidence and allow bounded repair
           task start NAME --parallel GOAL        Run independent reads together
           task start NAME --mcp GOAL             Connect task-specific MCP tools
