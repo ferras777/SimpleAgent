@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.107.0** normalizes complete document observations and deduplicates repeated evidence without losing source history.
+
 **v2.106.0** adds opt-in pilot trace recording and strict offline replay with tool and outcome checks.
 
 **v2.105.1** reports the [evidence evaluation](docs/evidence-evaluation.md) and addresses repeated PDF hits and missing measurements in offline regressions.

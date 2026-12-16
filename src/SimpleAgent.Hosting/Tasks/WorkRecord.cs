@@ -11,20 +11,8 @@ internal sealed record WorkRecord(string Category, string Condition, string Valu
     internal static WorkRecord? Parse(string quote) => CodedRecord.Parse(quote) is { } row
         ? new(row.Category, row.Condition, row.Value) : null;
 
-    internal static IEnumerable<string> Lines(WorkSource source)
-    {
-        if (source.Tool == ToolNames.TABLE_READ)
-        {
-            return source.Cells;
-        }
-        IEnumerable<string> lines = source.Tool switch
-        {
-            ToolNames.PDF_READ_PAGE => DocumentRecords.Read(source.Tool, source.Excerpt),
-            ToolNames.READ_FILE => source.Excerpt.ReplaceLineEndings("\n").Split('\n'),
-            _ => []
-        };
-        return source.Truncated ? lines.SkipLast(1) : lines;
-    }
+    internal static IEnumerable<string> Lines(WorkSource source) =>
+        DocumentRecords.Complete(source.Tool, source.Excerpt, source.Cells, source.Truncated);
 
     internal static bool Eligible(WorkConstraints constraints, WorkSource source, string quote)
     {

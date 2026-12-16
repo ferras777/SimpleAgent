@@ -37,10 +37,28 @@ public static class DocumentRecords
         return [];
     }
 
+    /// <summary>Returns complete lines or cells without search snippets or partial tails.</summary>
+    /// <param name="tool">Reader that observed the document.</param>
+    /// <param name="text">Bounded output of the successful read.</param>
+    /// <param name="cells">Complete cells retained by the workbook reader.</param>
+    /// <param name="truncated">Whether the host clipped the output.</param>
+    public static IEnumerable<string> Complete(string tool, string text, IEnumerable<string> cells, bool truncated)
+    {
+        if (tool == ToolNames.TABLE_READ)
+        {
+            return cells;
+        }
+        IEnumerable<string> lines = tool == ToolNames.READ_FILE
+            ? text.ReplaceLineEndings(LF).Split(LINE_END) : Read(tool, text);
+        return truncated ? lines.SkipLast(1) : lines;
+    }
+
     /// <summary>Checks for an explicit restriction to the current signed PDF version.</summary>
     /// <param name="question">Original request, before decomposition into individual reads.</param>
     public static bool RequiresCurrentSignedPage(string question) => _current.IsMatch(question);
 
+    private const string LF = "\n";
+    private const char LINE_END = '\n';
     private const int CONTINUATION_START = 2;
     private const string FIRST_OFFSET = "offset=0 ";
     private const string END = "end of page";

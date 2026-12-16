@@ -413,7 +413,7 @@ public sealed class WorkConstraintTests
         var fact = Assert.Single(WorkFact.Extract(response, evidence, document, out _, out _, signedPage: true));
         Assert.Equal("S1.2", fact.SourceId);
         Assert.Equal(quote, fact.Quote);
-        Assert.Empty(WorkFact.Extract(response, evidence, document, out _, out _));
+        Assert.Equal(page.Id, Assert.Single(WorkFact.Extract(response, evidence, document, out _, out _)).SourceId);
         foreach (var other in new[] { page with { CurrentSignedPage = false }, page with { Truncated = true },
             page with { Origin = "other.pdf" }, page with { Excerpt = page.Excerpt + " extra" } })
         {
@@ -422,7 +422,33 @@ public sealed class WorkConstraintTests
                 candidate => candidate.SourceId == page.Id);
         }
         var repeated = evidence with { Sources = [search, page, page with { Id = "S1.3" }] };
-        Assert.Empty(WorkFact.Extract(response, repeated, document, out _, out _, signedPage: true));
+        var repeatedFacts = WorkFact.Extract(response, repeated, document, out _, out _, signedPage: true);
+        Assert.Equal(page.Id, Assert.Single(repeatedFacts).SourceId);
+    }
+
+    [Theory]
+    [InlineData("read_file")]
+    [InlineData("table_read")]
+    public void DeduplicatesReobservedRowsWithoutDroppingDistinctValues(string tool)
+    {
+        const string first = "A1 | gate | assigned | Green";
+        const string second = "A1 | gate | assigned | Blue";
+        var task = TaskFor("Read the assigned gate.") with { Steps = ["[file:a.txt] Read", "Report"] };
+        var source = new WorkSource("S1.1", tool, "a.txt", first, "", true) { Cells = [first] };
+        var copy = source with { Id = "S1.2" };
+        var other = source with { Id = "S1.3", Excerpt = second, Cells = [second] };
+        var entry = new WorkEvidence
+        {
+            Step = 1, Sources = [source, copy, other], Facts = [new WorkFact("F1.1", copy.Id, first)]
+        };
+        var rows = WorkRow.Read(task, entry).ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.Equal(copy.Id, rows[0].Source.Id);
+        Assert.Equal(second, rows[1].Quote);
+        Assert.NotEqual(rows[0].Key, rows[1].Key);
+        Assert.Equal(3, entry.Sources.Length);
+        string response = JsonSerializer.Serialize(new { facts = new[] { first } });
+        Assert.Equal(source.Id, Assert.Single(WorkFact.Extract(response, entry, "a.txt", out _)).SourceId);
     }
 
     private static WorkItem TaskFor(string goal) => new()

@@ -14,7 +14,12 @@ namespace SimpleAgent.Hosting;
 internal sealed record WorkRow(string Key, string Document, WorkSource Source, string Quote, WorkRecord Row,
     WorkFact? Fact)
 {
-    internal static IEnumerable<WorkRow> Read(WorkItem item, WorkEvidence entry)
+    internal static IEnumerable<WorkRow> Read(WorkItem item, WorkEvidence entry) =>
+        Enumerate(item, entry).GroupBy(row => row.Key, StringComparer.Ordinal)
+            .Select(group => group.OrderByDescending(row => row.Fact is not null)
+                .ThenBy(row => row.Source.Truncated).First());
+
+    private static IEnumerable<WorkRow> Enumerate(WorkItem item, WorkEvidence entry)
     {
         if (entry.Step < 1 || entry.Step > item.Steps.Length
             || WorkDocuments.Binding(item, item.Steps[entry.Step - 1]) is not { } name)
