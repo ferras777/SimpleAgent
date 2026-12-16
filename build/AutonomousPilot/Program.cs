@@ -90,6 +90,7 @@ internal static class Program
         WorkItem? job = null;
         string? failure = null;
         EvidenceRejection? rejection = null;
+        RunUsage? usage = null;
         try
         {
             if (mode == SINGLE)
@@ -105,10 +106,11 @@ internal static class Program
         {
             failure = ex.GetType().Name;
             rejection = EvidenceRejection.From(ex);
+            usage = ex.Data[typeof(RunUsage)] as RunUsage;
             job = services.GetRequiredService<IWorkStore>().List().SingleOrDefault();
         }
         timer.Stop();
-        var row = Score(sample, mode, run, job, meter, timer.ElapsedMilliseconds, failure, rejection);
+        var row = Score(sample, mode, run, job, meter, timer.ElapsedMilliseconds, failure, rejection, usage);
         report.WriteLine(row);
         Console.Error.WriteLine(row);
         if (failure != null && (meter.TransportError || meter.Calls == 0))
@@ -118,12 +120,12 @@ internal static class Program
     }
 
     private static string Score(Case sample, string mode, RunResult? run, WorkItem? job, Meter meter,
-        long elapsed, string? failure, EvidenceRejection? rejection)
+        long elapsed, string? failure, EvidenceRejection? rejection, RunUsage? usage)
     {
         bool completed = failure is null && (run is not null || job?.State == WorkState.Completed);
         string answer = completed ? run?.Answer ?? job!.Results[^1] : string.Empty;
-        long? tokens = run?.Tokens ?? job?.Tokens ?? rejection?.Tokens;
-        bool missing = (run?.Turns ?? job?.Requests ?? rejection?.Turns) != meter.Calls || tokens is null
+        long? tokens = run?.Tokens ?? job?.Tokens ?? usage?.Tokens ?? rejection?.Tokens;
+        bool missing = (run?.Turns ?? job?.Requests ?? usage?.Turns ?? rejection?.Turns) != meter.Calls || tokens is null
             || job is not null && (job.MissingUsage || job.Timeline.Any(r => r.Total is null));
         return JsonSerializer.Serialize(new
         {

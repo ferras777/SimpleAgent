@@ -13,4 +13,11 @@ public sealed record EvidenceRejection(string Code, int Turns, long? Tokens)
         ArgumentNullException.ThrowIfNull(error);
         return error.Data[typeof(EvidenceRejection)] as EvidenceRejection;
     }
+
+    /// <summary>Identifies a missing or misordered verbatim record.</summary>
+    public const string SOURCE_LINES = "source_lines";
+    /// <summary>Identifies a malformed or unsupported result field.</summary>
+    public const string RESULT_FIELD = "result_field";
+    /// <summary>Identifies an unverified calculation.</summary>
+    public const string CALCULATION = "calculation";
 }

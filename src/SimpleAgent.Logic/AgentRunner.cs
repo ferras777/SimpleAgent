@@ -113,32 +113,49 @@ public sealed class AgentRunner : IAgentRunner
         int workerTurns = review ? _maxTurns - 1 : _maxTurns;
         await using var run = new RunContext(task, _client, _observer, _tools, externalTools, clarification,
             workerTurns, _maxTokens, _maxExternalTools, _policies, _journal);
-        var draft = mode == ResearchMode.Workflow
-            ? await ResearchWorkflow.ExecuteAsync(task, run, _maxTurns,
-                cancellation => RunHarnessAsync(run, clarification, cancellation), token)
-            : await RunHarnessAsync(run, clarification, token);
-        if (mode == ResearchMode.Single && EvidenceIssue(task, draft) is { } initialIssue)
+        try
         {
-            (string Code, string Message)? rejection = initialIssue;
-            if (draft.Turns < workerTurns && run.CanReview)
+            var draft = mode == ResearchMode.Workflow
+                ? await ResearchWorkflow.ExecuteAsync(task, run, _maxTurns,
+                    cancellation => RunHarnessAsync(run, clarification, cancellation), token)
+                : await RunHarnessAsync(run, clarification, token);
+            if (EvidenceIssue(task, draft) is { } initialIssue)
             {
-                run.RepairEvidence();
-                draft = await RunHarnessAsync(run, clarification, token);
-                rejection = EvidenceIssue(task, draft);
+                (string Code, string Message)? rejection = initialIssue;
+                if (!run.Repairing && draft.Turns < workerTurns && run.CanReview)
+                {
+                    run.RepairEvidence(initialIssue.Code);
+                    draft = await RunHarnessAsync(run, clarification, token);
+                    rejection = EvidenceIssue(task, draft);
+                }
+                if (rejection is { } issue)
+                {
+                    throw Rejected(issue, draft);
+                }
             }
-            if (rejection is { } issue)
+            var completed = review
+                ? await ReviewWorkflow.ExecuteAsync(task, run, _reviewer!, draft,
+                    cancellation => RunHarnessAsync(run, clarification, cancellation), token)
+                : draft;
+            if (review && EvidenceIssue(task, completed) is { } reviewedIssue)
             {
-                var error = new InvalidDataException(issue.Message);
-                error.Data[typeof(EvidenceRejection)] = new EvidenceRejection(issue.Code, draft.Turns, draft.Tokens);
-                throw error;
+                throw Rejected(reviewedIssue, completed);
             }
+            _logger.LogDebug("Run completed after {TurnCount} model turns", completed.Turns);
+            return completed;
         }
-        var completed = review
-            ? await ReviewWorkflow.ExecuteAsync(task, run, _reviewer!, draft,
-                cancellation => RunHarnessAsync(run, clarification, cancellation), token)
-            : draft;
-        _logger.LogDebug("Run completed after {TurnCount} model turns", completed.Turns);
-        return completed;
+        catch (Exception error)
+        {
+            error.Data[typeof(RunUsage)] = run.Usage;
+            throw;
+        }
+    }
+
+    private static InvalidDataException Rejected((string Code, string Message) issue, RunResult draft)
+    {
+        var error = new InvalidDataException(issue.Message);
+        error.Data[typeof(EvidenceRejection)] = new EvidenceRejection(issue.Code, draft.Turns, draft.Tokens);
+        return error;
     }
 
     private static (string Code, string Message)? EvidenceIssue(AgentTask task, RunResult draft)
@@ -150,14 +167,15 @@ public sealed class AgentRunner : IAgentRunner
         List<string> records = [];
         if (!RequestedLines.Supported(task, draft, records))
         {
-            return ("source_lines", "Requested lines could not be verified against the named files.");
+            return (EvidenceRejection.SOURCE_LINES, "Requested lines could not be verified against the named files.");
         }
         if (!RequestedResult.Supported(task.Question, draft.Answer, records))
         {
-            return ("result_field", "The result field does not match the requested format or cited records.");
+            return (EvidenceRejection.RESULT_FIELD,
+                "The result field does not match the requested format or cited records.");
         }
         return RequestedCalculation.Supported(task.Question, draft, records) ? null
-            : ("calculation",
+            : (EvidenceRejection.CALCULATION,
                 "The requested calculator result could not be verified against the answer and cited amounts.");
     }
 

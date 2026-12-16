@@ -44,6 +44,7 @@ internal sealed class RunContext : IAsyncDisposable
         _observer.ModelStarted(turn);
         var review = await AgentTelemetry.MeasureAsync("agent.review", () =>
             AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL, () => reviewer.ReviewAsync(_task, draft, token), turn));
+        Usage.Include(review.Tokens);
         if (originalAnswer is not null && draft.Answer != originalAnswer
             && review.Review is { Verdict: ReviewVerdict.Approve, Evidence.IsEmpty: true })
         {
@@ -76,10 +77,14 @@ internal sealed class RunContext : IAsyncDisposable
         return true;
     }
 
-    internal void RepairEvidence()
+    internal bool Repairing => _repairing;
+
+    internal RunUsage Usage { get; } = new();
+
+    internal void RepairEvidence(string? check = null)
     {
         _repairing = true;
-        History.RequestEvidence();
+        History.RequestEvidence(check);
         AgentTelemetry.RecordRecovery();
     }
 
@@ -127,6 +132,7 @@ internal sealed class RunContext : IAsyncDisposable
         {
             response = await AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL,
                 () => _client.SendAsync(turn, History.Last, token), turn: CompletedTurns + 1);
+            Usage.Include(response.Tokens);
             _journal?.Record(response);
             AgentTelemetry.RecordUsage(response.Tokens);
         }

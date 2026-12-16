@@ -197,6 +197,27 @@ public sealed class DesktopChatTests
         Assert.Equal((decimal?)expected, CalculationRequest.RequiredValue(question, answer));
     }
 
+    [Theory]
+    [InlineData(ResearchMode.Single)]
+    [InlineData(ResearchMode.Workflow)]
+    public async Task TargetsMalformedResultWithoutRepeatingTheLookupAsync(ResearchMode mode)
+    {
+        var transport = new ScriptedHandler(
+            Complete("read", Call("w", "read_file", "{}")),
+            Complete("draft", Message("Result: 42 units\nCount | 42")),
+            Complete("verified", Message("Result: 42\nCount | 42")));
+        using var session = new Session(transport, maxTurns: 3);
+        var task = AgentTask.ForChat("Give an integer. Result: <answer> and the exact row from w.txt.",
+            [Attachment.FromUtf8("w.txt", "Count | 42"u8)], null).WithMode(mode);
+        var run = await session.Runner.RunAsync(task, default);
+        Assert.Equal("Result: 42\nCount | 42", run.Answer);
+        string instruction = transport.Requests[2].GetProperty("input").ToString();
+        Assert.Contains("result field failed", instruction);
+        Assert.DoesNotContain("calculator", instruction);
+        Assert.Single(run.Executions);
+        Assert.Equal(21, run.Tokens);
+    }
+
     [Fact]
     public async Task RepairsMissingCalculatorInsideTheOriginalBudgetAsync()
     {
@@ -209,7 +230,35 @@ public sealed class DesktopChatTests
         var run = await session.Runner.RunAsync(task, default);
         Assert.Equal(3, run.Turns);
         Assert.Equal(137m, Assert.Single(run.Executions).Calculation!.Value);
-        Assert.Contains("calculator", transport.Requests[1].GetProperty("input").ToString());
+        Assert.Contains("calculation was not verified", transport.Requests[1].GetProperty("input").ToString());
+    }
+
+    [Theory]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
+    public async Task TracksCalculatorDependenciesInExecutionOrderAsync(int intermediate, bool accepted)
+    {
+        var transport = new ScriptedHandler(
+            Complete("read", Call("w", "read_file", """{"document":"file1","expected_text":null}"""),
+                Call("e", "read_file", """{"document":"file2","expected_text":null}""")),
+            Complete("sum", Call("sum", "calculator", """{"operation":"add","left":25,"right":5}""")),
+            Complete("ratio", Call("ratio", "calculator", System.Text.Json.JsonSerializer.Serialize(
+                new { operation = "divide", left = intermediate, right = 5 }))),
+            Complete("final", Message(accepted
+                ? "Result: 6\nWest | 25\nEast | 5" : "Result: 6.2\nWest | 25\nEast | 5")));
+        using var session = new Session(transport, maxTurns: 4);
+        var task = AgentTask.ForChat("Use the calculator. Give the exact row from w.txt and the exact row from e.txt.",
+            [Attachment.FromUtf8("w.txt", "West | 25"u8), Attachment.FromUtf8("e.txt", "East | 5"u8)], null);
+        if (accepted)
+        {
+            var result = await session.Runner.RunAsync(task, default);
+            Assert.StartsWith("Result: 6", result.Answer);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => session.Runner.RunAsync(task, default));
+            Assert.Equal("calculation", EvidenceRejection.From(error)?.Code);
+        }
     }
 
     [Theory]

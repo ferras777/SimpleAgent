@@ -40,7 +40,11 @@ public sealed class ResearchWorkflowTests
     public async Task MissingEvidenceIsRejectedAfterAtMostOneRepairAsync(int turns, int requests)
     {
         var scenario = new Scenario(Answer(), Answer());
-        await Assert.ThrowsAsync<InvalidDataException>(() => Runner(scenario, turns).RunAsync(TaskWithFile(), default));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            Runner(scenario, turns).RunAsync(TaskWithFile(), default));
+        var usage = Assert.IsType<RunUsage>(error.Data[typeof(RunUsage)]);
+        Assert.Equal(requests, usage.Turns);
+        Assert.Equal(2 * requests, usage.Tokens);
         Assert.Equal(requests, scenario.Turns.Count);
     }
 

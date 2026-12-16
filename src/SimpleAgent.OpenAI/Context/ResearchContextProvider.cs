@@ -56,7 +56,13 @@ internal sealed class ResearchContextProvider(AgentTask task, ToolContinuation? 
 
         string? guidance = continuation switch
         {
-            { IsEvidenceRetry: true } => EVIDENCE_RETRY,
+            { IsEvidenceRetry: true } => continuation.FailedCheck switch
+            {
+                EvidenceRejection.SOURCE_LINES => RECORD_RETRY,
+                EvidenceRejection.RESULT_FIELD => FIELD_RETRY,
+                EvidenceRejection.CALCULATION => CALCULATION_RETRY,
+                _ => EVIDENCE_RETRY
+            },
             { IsSearchRetry: true } => AgentInstructions.SearchRetry,
             { IsCheckpointRetry: true } => AgentInstructions.CheckpointRetry,
             null => prompt.DateContext,
@@ -78,6 +84,18 @@ internal sealed class ResearchContextProvider(AgentTask task, ToolContinuation? 
     }
 
     private const string REVIEWED_ANSWER = "Reviewed answer shown to the user, replacing the previous draft:\n";
+    private const string RECORD_RETRY =
+        "The cited lines could not be verified in file order. Copy complete matching data rows " +
+        "verbatim from the named files. " +
+        "Use pdf_read_page for the requested PDF version and use table_read " +
+        "for original spreadsheet cells. " +
+        "Search snippets and grouped values cannot establish an exact quote. Keep the requested result first.";
+    private const string FIELD_RETRY =
+        "The result field failed validation. Keep the requested label and just the requested value on line one. " +
+        "For a name use the matching field, not a row. Preserve each exact supporting line in order.";
+    private const string CALCULATION_RETRY =
+        "The calculation was not verified. Call the calculator with the amounts from the cited records and " +
+        "the requested operation. Report the observed number and preserve the requested format.";
     private const string EVIDENCE_RETRY =
         "The draft lacks evidence. Read the supplied attachment if present. Otherwise use a relevant tool " +
         "or cite a source. For exact lines from named files, copy complete matching data rows verbatim " +
