@@ -1,10 +1,14 @@
 # Run after the Release solution build. Each invocation verifies a fresh publish directory.
 #Requires -Version 7.0
-param([switch]$KeepOutput)
+param([switch]$KeepOutput, [switch]$Package)
 
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'BuildArtifacts.psm1') -Force
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$version = ([xml](Get-Content -Raw -LiteralPath (Join-Path $root 'Directory.Build.props'))).Project.PropertyGroup.Version
+if ($Package -and (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64')) {
+    throw 'Build the Windows archives with x64 PowerShell and the x64 .NET SDK on Windows.'
+}
 $relative = "obj/publish-checks/$([Guid]::NewGuid().ToString('N'))"
 $output = Get-ArtifactPath $relative
 $cli = Join-Path $output 'cli/SimpleAgent.dll'
@@ -17,6 +21,14 @@ try {
         $folder = if ($target -eq 'SimpleAgent') { 'cli' } else { 'desktop' }
         $destination = Join-Path $output $folder
         dotnet publish (Join-Path $root "src/$target") -c Release --no-build -o $destination
+        $assembly = Join-Path $destination "$target.dll"
+        $product = [Diagnostics.FileVersionInfo]::GetVersionInfo($assembly).ProductVersion
+        if ($product.Split('+')[0] -cne $version) {
+            throw "$target is $product. Rebuild the solution for $version."
+        }
+        if ($Package -and !(Test-Path -LiteralPath (Join-Path $destination "$target.exe") -PathType Leaf)) {
+            throw "Missing $target Windows executable."
+        }
         foreach ($asset in @("$target.dll", 'tessdata/eng.traineddata', '.playwright/package/package.json',
             'SimpleAgent.Presentation.dll', 'SimpleAgent.Tools.dll', 'SimpleAgent.Documents.dll',
             'SimpleAgent.Web.dll', 'SimpleAgent.Mcp.dll', 'SimpleAgent.Hosting.dll', 'SimpleAgent.Logic.dll',
@@ -51,6 +63,29 @@ try {
     $result = Get-Content -LiteralPath $report | ConvertFrom-Json
     if ($result.status -ne 'failed' -or $result.started_turns -ne 0 -or $result.task_id -ne 'offline') {
         throw 'Unexpected offline evaluation result.'
+    }
+    if ($Package) {
+        # Keep test reports and the temporary dataset outside the two archives.
+        $packages = Join-Path (Get-ArtifactPath 'obj') "packages-$version-$([Guid]::NewGuid().ToString('N'))"
+        [void](New-Item -ItemType Directory -Path $packages)
+        $targets = [ordered]@{ SimpleAgent = 'cli'; SealBot = 'desktop' }
+        $checksums = foreach ($target in $targets.Keys) {
+            $name = "$target-$version-win-x64.zip"
+            $archive = Join-Path $packages $name
+            $source = Join-Path $output $targets[$target]
+            # ZipFile includes the hidden Playwright browser driver directory.
+            [IO.Compression.ZipFile]::CreateFromDirectory($source, $archive)
+            $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+            try {
+                foreach ($entry in @("$target.exe", "$target.dll", '.playwright/package/package.json')) {
+                    if (!$zip.GetEntry($entry)) { throw "Missing $entry in $name." }
+                }
+            }
+            finally { $zip.Dispose() }
+            "$((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant())  $name"
+        }
+        Set-Content -LiteralPath (Join-Path $packages 'SHA256SUMS.txt') -Value $checksums -Encoding utf8NoBOM
+        Write-Output "Archives in $packages"
     }
     Write-Output "Verified both published outputs in $output"
 }

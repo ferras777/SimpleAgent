@@ -14,6 +14,12 @@ overrides for these checks. Record the commit and the workflow run IDs alongside
 | Worker recovery | Run the restart rehearsal and the [guest reboot workflow](../.github/workflows/reboot.yml) at the candidate revision. Verify quota, unchanged files, one catch-up and UTC scheduling. |
 | Desktop | Require the [offline workflow](../.github/workflows/verify.yml) performance job, including three starts, 10,000 trace events, scroll revisits and 50 lifecycle cycles. Compare retained memory and timing with the previous artifact when available. |
 
+### Release candidate
+
+[3.0.0-rc.1](release-candidate.md) keeps the agent code from v2.118.1 and freezes
+a fresh three-mode evaluation. The tag is a prerelease. Keep the stable decision
+separate from the decision to change the default.
+
 ### Adaptive evidence on v2.118.0
 
 The [independent run](independent-adaptive.md) met the quality and usage targets for

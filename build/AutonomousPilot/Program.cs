@@ -42,6 +42,7 @@ internal static class Program
             [CHECK or LIVE, _, FRESH] => Case.Fresh,
             [CHECK or LIVE, _, HOLDOUT] => Case.Holdout,
             [CHECK or LIVE, _, MIXED] => Case.Mixed,
+            [CHECK or LIVE, _, RC] => ReleaseCandidateSuite.Cases,
             [CHECK or LIVE, _, INDEPENDENT] => IndependentSuite.Cases,
             [CHECK or LIVE, _, QUALIFICATION or ROUTED] => QualificationSuite.Cases,
             [CHECK or LIVE, _, STABILITY] => StabilitySuite.Cases,
@@ -54,7 +55,7 @@ internal static class Program
         };
         bool adaptive = cases == AdaptiveSuite.Cases || cases == CandidateSuite.Cases
             || cases == EvidenceSuite.Cases || cases == StabilitySuite.Cases || cases == QualificationSuite.Cases
-            || cases == IndependentSuite.Cases;
+            || cases == IndependentSuite.Cases || cases == ReleaseCandidateSuite.Cases;
         bool release = cases == ReleaseSuite.Cases || adaptive;
         bool routed = args is [CHECK or LIVE, _, ROUTED or INDEPENDENT];
         string[] modes = routed ? [ROUTED_MODE] : _modes;
@@ -281,6 +282,7 @@ internal static class Program
     private const string SEQUENTIAL = "sequential";
     private const string PARALLEL = "parallel";
     private const string CHECK = "--check";
+    private const string RC = "--rc";
     private const string INDEPENDENT = "--independent";
     private const string ROUTED = "--routed";
     private const string ROUTED_MODE = "routed";
