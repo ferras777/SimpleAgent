@@ -1,0 +1,3 @@
+H5 | vessel U | assigned | Dune
+H6 | vessel W | assigned | Reef
+H8 | vessel U | proposed | Reef

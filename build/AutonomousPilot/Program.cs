@@ -40,6 +40,7 @@ internal static class Program
             [CHECK or LIVE, _, FRESH] => Case.Fresh,
             [CHECK or LIVE, _, HOLDOUT] => Case.Holdout,
             [CHECK or LIVE, _, MIXED] => Case.Mixed,
+            [CHECK or LIVE, _, STABILITY] => StabilitySuite.Cases,
             [CHECK or LIVE, _, EVIDENCE] => EvidenceSuite.Cases,
             [CHECK or LIVE, _, CANDIDATE] => CandidateSuite.Cases,
             [CHECK or LIVE, _, ADAPTIVE] => AdaptiveSuite.Cases,
@@ -47,7 +48,8 @@ internal static class Program
             [CHECK or LIVE, _, STRUCTURED] => Case.Structured,
             _ => throw new ArgumentException("Use --check or --live, a new directory and optional suite flag.")
         };
-        bool adaptive = cases == AdaptiveSuite.Cases || cases == CandidateSuite.Cases || cases == EvidenceSuite.Cases;
+        bool adaptive = cases == AdaptiveSuite.Cases || cases == CandidateSuite.Cases
+            || cases == EvidenceSuite.Cases || cases == StabilitySuite.Cases;
         bool release = cases == ReleaseSuite.Cases || adaptive;
         int ceiling = release ? ReleaseSuite.CEILING : Meter.CEILING;
         if (Directory.Exists(args[1])
@@ -248,6 +250,7 @@ internal static class Program
     private const string SEQUENTIAL = "sequential";
     private const string PARALLEL = "parallel";
     private const string CHECK = "--check";
+    private const string STABILITY = "--stability";
     private const string EVIDENCE = "--evidence";
     private const string CANDIDATE = "--candidate";
     private const string ADAPTIVE = "--adaptive";

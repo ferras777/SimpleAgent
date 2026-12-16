@@ -1,0 +1,3 @@
+O2 | manual D | ordered | Maple
+O3 | manual B | suggested | Maple
+O6 | manual B | ordered | Cedar

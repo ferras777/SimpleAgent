@@ -1,0 +1,3 @@
+N2 | locker S | expected | 501
+N3 | locker S | observed | 559
+N5 | locker X | observed | 772

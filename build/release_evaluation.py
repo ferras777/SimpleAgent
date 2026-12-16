@@ -27,6 +27,12 @@ EVIDENCE = {
     "cable": "parallel", "seminar": "sequential", "shipping": "single",
     "canopy": "parallel", "bulbs": "sequential", "timetable": "single",
 }
+STABILITY = {
+    "stewards": "parallel", "costumes": "sequential", "berth": "single",
+    "postage": "parallel", "lantern": "sequential", "reserves": "single",
+    "canvas": "parallel", "workshop": "sequential", "locker": "single",
+    "edition": "parallel", "tiles": "sequential", "curator": "single",
+}
 FIXTURES = Path(__file__).parent / "AutonomousPilot" / "Fixtures"
 ORDER = [(case, mode) for i, case in enumerate(CASES)
          for mode in pilot.MODES[i % len(pilot.MODES):] + pilot.MODES[:i % len(pilot.MODES)]]
@@ -78,11 +84,11 @@ def projected(rows, routes=ROUTES):
     return result
 
 
-def assess(directories, adaptive=False, candidate=False, evidence=False):
-    if sum((adaptive, candidate, evidence)) > 1:
+def assess(directories, adaptive=False, candidate=False, evidence=False, stability=False):
+    if sum((adaptive, candidate, evidence, stability)) > 1:
         raise ValueError("Choose only one evaluation suite")
-    routes = EVIDENCE if evidence else CANDIDATE if candidate else ROUTES
-    adaptive = adaptive or candidate or evidence
+    routes = STABILITY if stability else EVIDENCE if evidence else CANDIDATE if candidate else ROUTES
+    adaptive = adaptive or candidate or evidence or stability
     if not 1 <= len(directories) <= 2:
         raise ValueError("Supply one or two rounds")
     rounds = [load(directory, adaptive, routes) for directory in directories]
@@ -115,6 +121,7 @@ if __name__ == "__main__":
     suite.add_argument("--adaptive", action="store_true")
     suite.add_argument("--candidate", action="store_true")
     suite.add_argument("--evidence", action="store_true")
+    suite.add_argument("--stability", action="store_true")
     cli.add_argument("rounds", nargs="+", type=Path)
     args = cli.parse_args()
-    print(json.dumps(assess(args.rounds, args.adaptive, args.candidate, args.evidence), indent=2))
+    print(json.dumps(assess(args.rounds, args.adaptive, args.candidate, args.evidence, args.stability), indent=2))
