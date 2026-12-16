@@ -35,6 +35,7 @@ Windows login startup and sudden power loss remain untested.
 
 ## Proposed v3.0.0 release criteria
 
+The [v2.99.0 protocol](candidate-evaluation.md) uses twelve new file pairs.
 The [v2.92.0 evaluation](adaptive-evaluation.md) did not pass. Single remains the default.
 
 Treat autonomous tasks as opt-in while the checks below are open. Freeze the candidate,

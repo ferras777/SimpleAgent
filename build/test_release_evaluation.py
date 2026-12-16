@@ -80,6 +80,26 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.assess([path], adaptive=True)
 
+    def test_candidate_has_distinct_inputs_and_its_own_frozen_projection(self):
+        self.assertFalse(set(release.CANDIDATE) & (set(release.ROUTES) | set(release.CASES)))
+        path = self.paths[0]
+        manifest = path / "round.json"
+        data = json.loads(manifest.read_text())
+        data["routes"] = release.CANDIDATE
+        manifest.write_text(json.dumps(data))
+        for case in release.CANDIDATE:
+            shutil.copytree(release.FIXTURES / case, path / case)
+        for row in self.rows:
+            row["Id"] = list(release.CANDIDATE)[release.CASES.index(row["Id"])]
+            row["CalculatorVerified"] = True if row["Id"] in release.pilot.ARITHMETIC else None
+        self.save(path)
+        with self.assertRaises(ValueError):
+            release.assess([path], adaptive=True)
+        report = release.assess([path], candidate=True)
+        self.assertEqual(180, report["requests"])
+        self.assertEqual(60, report["projection"][0]["requests"])
+        self.assertFalse(report["evaluation_passed"])
+
     def test_detects_reordering_and_input_changes(self):
         self.rows.reverse()
         self.save(self.paths[0])

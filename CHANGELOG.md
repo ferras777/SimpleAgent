@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.99.0** freezes twelve new document pairs, routing decisions and scoring for a two-round evaluation.
+
 **v2.98.0** keeps reported token counts when a terminal provider response fails before a model turn is available.
 
 **v2.97.0** recovers eligible coded rows from saved observations and scopes structured retry details to the rejected document.

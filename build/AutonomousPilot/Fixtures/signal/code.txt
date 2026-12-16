@@ -1,0 +1,3 @@
+X2 | tower A | required | slow
+X3 | tower B | required | steady
+X4 | tower B | optional | fast

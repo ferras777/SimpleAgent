@@ -1,0 +1,3 @@
+F1 | fabric Y | registered | indigo
+F2 | fabric X | registered | unavailable
+F3 | fabric X | proposed | ochre

@@ -1,0 +1,3 @@
+T6 | lime | short | 12
+T7 | sand | standard | 18
+T8 | lime | standard | 24
