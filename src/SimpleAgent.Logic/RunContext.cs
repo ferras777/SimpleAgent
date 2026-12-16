@@ -35,6 +35,21 @@ internal sealed class RunContext : IAsyncDisposable
 
     internal string Question => _task.Question;
 
+    private async Task<ModelTurn> ObserveAsync(Func<Task<ModelTurn>> send)
+    {
+        try
+        {
+            return await send();
+        }
+        catch (Exception error) when (error.Data[typeof(FailedUsage)] is FailedUsage usage)
+        {
+            Usage.Include(usage.Total);
+            AgentTelemetry.RecordUsage(usage.Total);
+            _observer.ModelFailed(usage);
+            throw;
+        }
+    }
+
     internal async Task<ModelTurn> ReviewAsync(IReviewAgent reviewer, RunResult draft, CancellationToken token,
         string? originalAnswer = null)
     {
@@ -42,8 +57,8 @@ internal sealed class RunContext : IAsyncDisposable
         _budget.RequireCapacity();
         int turn = draft.Turns + _priorReviews + 1;
         _observer.ModelStarted(turn);
-        var review = await AgentTelemetry.MeasureAsync("agent.review", () =>
-            AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL, () => reviewer.ReviewAsync(_task, draft, token), turn));
+        var review = await ObserveAsync(() => AgentTelemetry.MeasureAsync("agent.review", () =>
+            AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL, () => reviewer.ReviewAsync(_task, draft, token), turn)));
         Usage.Include(review.Tokens);
         if (originalAnswer is not null && draft.Answer != originalAnswer
             && review.Review is { Verdict: ReviewVerdict.Approve, Evidence.IsEmpty: true })
@@ -130,8 +145,8 @@ internal sealed class RunContext : IAsyncDisposable
         var response = _journal?.Restore(History.Count);
         if (response is null)
         {
-            response = await AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL,
-                () => _client.SendAsync(turn, History.Last, token), turn: CompletedTurns + 1);
+            response = await ObserveAsync(() => AgentTelemetry.MeasureAsync(AgentTelemetry.MODEL,
+                () => _client.SendAsync(turn, History.Last, token), turn: CompletedTurns + 1));
             Usage.Include(response.Tokens);
             _journal?.Record(response);
             AgentTelemetry.RecordUsage(response.Tokens);

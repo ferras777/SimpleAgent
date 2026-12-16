@@ -83,6 +83,11 @@ Open **Timeline** on a saved task to inspect each model request, including the p
 The task duration covers active execution. Each row measures only a model request. The tool
 counts include local dispatches and hosted searches observed on that turn.
 
+The timeline retains token counts from incomplete or malformed terminal responses when the provider
+supplies them. An absent total remains unknown and prevents the task from spending more against an
+unverified token budget. A connection failure before the reply can still leave an open request
+without usage. No local estimate replaces missing token counts.
+
 ![Example task timeline in SealBot with illustrative token prices](sealbot-task-timeline.png)
 
 Use `task stats NAME` to inspect the same measurements offline. It omits goals, file paths,

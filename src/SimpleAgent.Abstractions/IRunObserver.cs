@@ -20,6 +20,10 @@ public interface IRunObserver
     /// <param name="response">The completed turn.</param>
     void ModelFinished(ModelTurn response);
 
+    /// <summary>Observes a terminal reply rejected before a model turn could be constructed.</summary>
+    /// <param name="usage">Token counts attached to the failure.</param>
+    void ModelFailed(FailedUsage usage) { }
+
     /// <summary>Reports a local function about to execute.</summary>
     /// <param name="call">The pending function.</param>
     void ToolStarted(FunctionCall call);

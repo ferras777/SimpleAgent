@@ -1486,6 +1486,44 @@ public sealed class WorkTests : IDisposable
         Assert.Equal(0.000009m, options.Estimate(5, 2, 7));
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task AccountsForRejectedTerminalResponsesAsync(bool reported, bool malformed)
+    {
+        var frame = new
+        {
+            type = malformed ? "response.completed" : "response.incomplete",
+            response = new
+            {
+                id = "turn", output = new[] { new { type = "function_call", call_id = (string?)null } },
+                incomplete_details = new { reason = "max_output_tokens" },
+                usage = reported ? new { total_tokens = 13, input_tokens = 9, output_tokens = 4 } : null
+            }
+        };
+        var scripted = new ScriptedHandler(PLAN, $"data: {JsonSerializer.Serialize(frame)}\n\n");
+        using var host = Build(scripted, priced: true);
+        await host.StartAsync();
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            engine.StartAsync("guide", "Goal", [], false, false, null, default));
+        if (!malformed)
+        {
+            Assert.Contains("max_output_tokens", error.Message);
+        }
+        var item = host.Services.GetRequiredService<IWorkStore>().Get("guide");
+        Assert.Equal(!reported, item.MissingUsage);
+        Assert.Equal(reported ? 20 : 7, item.Tokens);
+        Assert.Equal(2, item.Requests);
+        Assert.Equal(2, item.Timeline.Length);
+        Assert.Equal(reported ? 13 : (long?)null, item.Timeline[^1].Total);
+        Assert.Equal(reported ? 9 : (long?)null, item.Timeline[^1].Input);
+        Assert.Equal(reported ? 4 : (long?)null, item.Timeline[^1].Output);
+        Assert.Empty(item.Results);
+        await host.StopAsync();
+    }
+
     [Fact]
     public async Task MissingUsageStopsWithoutFabricatingATokenChargeAsync()
     {
