@@ -233,6 +233,37 @@ public sealed class WorkConstraintTests
         Assert.Empty(WorkRow.Read(task, wrong));
     }
 
+    [Theory]
+    [InlineData("clay", "stone", "yes", "no")]
+    [InlineData("8.50", "8.5", "no", "yes")]
+    [InlineData("007", "7", "yes", "no")]
+    public void ComparesVerifiedFieldsInsteadOfJustCheckingTheAnswerType(string first, string second,
+        string proposed, string correct)
+    {
+        const string goal = "Does the installed lining match the specified lining? Give yes or no.\n" +
+            "Give three plain lines: Result: <answer>";
+        string[] rows = [$"W2 | section D | installed | {first}", $"V7 | section D | specified | {second}"];
+        string answer = $"Result: {proposed}\n{rows[0]}\n{rows[1]}";
+        string expected = $"Result: {correct}\n{rows[0]}\n{rows[1]}";
+        Assert.False(SimpleAgent.Models.Tools.RequestedResult.Supported(goal, answer, rows));
+        Assert.Equal(expected, SimpleAgent.Models.Tools.RequestedResult.CorrectComparison(goal, answer, rows));
+        Assert.Equal(answer, SimpleAgent.Models.Tools.RequestedResult.CorrectComparison(goal, answer,
+            rows.Reverse().ToArray()));
+        Assert.Equal(answer, SimpleAgent.Models.Tools.RequestedResult.CorrectComparison("Do not " + goal, answer, rows));
+    }
+
+    [Theory]
+    [InlineData("Who won? Give the name.", "pilot", "Yasmin", "pilot", false)]
+    [InlineData("Give the colour or ambiguous.", "red", "red", "ambiguous", false)]
+    [InlineData("Give the colour or ambiguous.", "red", "blue", "ambiguous", true)]
+    [InlineData("Does the value match? Give yes, no or unknown.", "pending", "blue", "no", false)]
+    public void ChecksTheMeaningOfCodedDecisions(string prompt, string first, string second, string value, bool valid)
+    {
+        string[] rows = [$"W1 | pilot | signed | {first}", $"E1 | pilot | signed | {second}"];
+        Assert.Equal(valid, SimpleAgent.Models.Tools.RequestedResult.Supported(prompt + "\nResult: <answer>",
+            "Result: " + value, rows));
+    }
+
     private static WorkItem TaskFor(string goal) => new()
     {
         Name = "typed", Goal = goal, Model = "m", Provider = "local", Limits = new WorkOptions(),

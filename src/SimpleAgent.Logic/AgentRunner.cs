@@ -119,6 +119,15 @@ public sealed class AgentRunner : IAgentRunner
                 ? await ResearchWorkflow.ExecuteAsync(task, run, _maxTurns,
                     cancellation => RunHarnessAsync(run, clarification, cancellation), token)
                 : await RunHarnessAsync(run, clarification, token);
+            if (mode == ResearchMode.Single && !task.HostValidatesEvidence && !task.ExtractFacts
+                && !task.AnswerOnly && RequestedResult.IsRequested(task.Question))
+            {
+                List<string> verified = [];
+                if (RequestedLines.Supported(task, draft, verified, unique: true))
+                {
+                    draft = draft.WithComparison(task.Question, verified);
+                }
+            }
             if (EvidenceIssue(task, draft) is { } initialIssue)
             {
                 (string Code, string Message)? rejection = initialIssue;

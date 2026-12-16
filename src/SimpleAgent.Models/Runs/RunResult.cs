@@ -87,6 +87,21 @@ public sealed class RunResult
         }
     }
 
+    /// <summary>Applies an unambiguous local comparison while retaining the original research answer.</summary>
+    /// <param name="question">Labelled comparison requested by the user.</param>
+    /// <param name="records">Verbatim evidence in verified document order.</param>
+    public RunResult WithComparison(string question, IReadOnlyList<string> records)
+    {
+        string corrected = RequestedResult.CorrectComparison(question, Answer, records);
+        if (corrected == Answer)
+        {
+            return this;
+        }
+        var result = (RunResult)MemberwiseClone();
+        result.Answer = corrected;
+        return result;
+    }
+
     /// <summary>Includes one text-only reviewer response while retaining the research evidence.</summary>
     /// <param name="review">A complete independent answer without additional tools or citations.</param>
     public RunResult WithReview(ModelTurn review)
@@ -129,7 +144,7 @@ public sealed class RunResult
     public ImmutableArray<ReviewDecision> Reviews { get; } = [];
 
     /// <summary>Gets the final visible answer.</summary>
-    public string Answer { get; }
+    public string Answer { get; private set; }
     /// <summary>Gets the worker response ID for follow-ups, independent of stateless review.</summary>
     public ResponseId ResearchResponse { get; }
     /// <summary>Gets the response identifier that supplied the displayed answer.</summary>
