@@ -55,6 +55,8 @@ frames can only support targeted regression tests.
 
 ## Proposed v3.0.0 release criteria
 
+Run the [release readiness checklist](release-readiness.md) on the frozen candidate.
+
 The [v2.105.0 evaluation](evidence-evaluation.md) did not pass. Single remains the default.
 The [v2.99.0](candidate-evaluation.md) and [v2.92.0](adaptive-evaluation.md) reports cover earlier cases.
 
