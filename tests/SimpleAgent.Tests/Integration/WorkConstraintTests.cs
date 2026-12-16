@@ -151,6 +151,39 @@ public sealed class WorkConstraintTests
         Assert.Null(WorkReadRepair.Filters(retry with { Goal = "Read valid and expired licence rows" }, "a.txt"));
     }
 
+    [Fact]
+    public void TypedRowsSurviveReloadWithoutDependingOnFactOrder()
+    {
+        const string first = "K1 | green | received | 13";
+        const string second = "K2 | red | received | 19";
+        var entry = new WorkEvidence
+        {
+            Step = 1, Facts = [new WorkFact("F1.1", "S1.1", second)],
+            Sources = [new("S1.1", "read_file", "a.txt", first + "\n" + second, "", true)]
+        };
+        var task = TaskFor("Read red received rows.") with
+        {
+            Steps = ["[file:a.txt] Read", "Report"], Evidence = [entry]
+        };
+        var loaded = JsonSerializer.Deserialize<WorkItem>(JsonSerializer.Serialize(task))!;
+        var rows = WorkRow.Read(loaded, loaded.Evidence[0]).ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.Null(rows[0].Fact);
+        var chosen = Assert.Single(rows, row => row.Matches(WorkConstraints.Read(task)!));
+        Assert.Equal("19", chosen.Row.Value);
+        Assert.Equal("F1.1", chosen.Fact!.Id);
+        Assert.Equal(second, chosen.Quote);
+        var reordered = entry with { Facts = [new("F1.1", "S1.1", first), new("F1.2", "S1.1", second)] };
+        Assert.Equal(chosen.Key, WorkRow.Read(task, reordered).Last().Key);
+        Assert.NotEqual(rows[0].Key, chosen.Key);
+        var changed = task with { Files = [new("a.txt", "new")] };
+        Assert.NotEqual(chosen.Key, WorkRow.Read(changed, entry).Last().Key);
+        var partial = entry with { Sources = [entry.Sources[0] with { Truncated = true }] };
+        Assert.Equal(first, Assert.Single(WorkRow.Read(task, partial)).Quote);
+        var wrong = entry with { Sources = [entry.Sources[0] with { Documents = ["b.txt"] }] };
+        Assert.Empty(WorkRow.Read(task, wrong));
+    }
+
     private static WorkItem TaskFor(string goal) => new()
     {
         Name = "typed", Goal = goal, Model = "m", Provider = "local", Limits = new WorkOptions(),
