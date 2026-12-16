@@ -33,11 +33,13 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
             bool parallel = false;
             bool mcp = false;
             bool planOnly = false;
+            bool adaptive = false;
             bool validate = false;
             for (int i = 0; i < values.Length - 1; i++)
             {
                 switch (values[i])
                 {
+                    case "--adaptive" when !adaptive: adaptive = true; break;
                     case "--validate" when !validate: validate = true; break;
                     case "--knowledge" when i + 1 < values.Length - 1: knowledge.Add(values[++i]); break;
                     case "--skill" when skill is null && i + 1 < values.Length - 1: skill = values[++i]; break;
@@ -50,11 +52,16 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
                     default: throw new ArgumentException(USAGE);
                 }
             }
+            if (adaptive && (web || mcp || parallel || validate || profile is not null || skill is not null
+                || knowledge.Count > 0))
+            {
+                throw new ArgumentException("Combine --adaptive only with --file and --plan-only.");
+            }
             return new(action, name, [values[^1]])
             {
                 Setup = new WorkSetup
                 {
-                    Files = [.. files], Knowledge = [.. knowledge], Skill = skill, Profile = profile,
+                    Adaptive = adaptive, Files = [.. files], Knowledge = [.. knowledge], Skill = skill, Profile = profile,
                     Web = web, PlanOnly = planOnly, Validate = validate, Mcp = mcp, Parallel = parallel
                 }
             };
@@ -149,6 +156,10 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
         }
         Print(item);
         Console.WriteLine(RunTrace.Clean(item.Goal));
+        if (item.Route is { } route)
+        {
+            Console.WriteLine($"Adaptive · {route.Label} · {route.Reason}");
+        }
         if (item.Parallel)
         {
             Console.WriteLine(item.Graph);
@@ -180,6 +191,7 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
     internal static string Statistics(WorkItem item) => System.Text.Json.JsonSerializer.Serialize(new
     {
         state = item.State.ToString(), failure = item.Failure,
+        strategy = item.Route?.Strategy.ToString(), route_reason = item.Route?.Reason,
         validated_mode = item.Validate, rejections = item.Rejections, repairs = item.Repairs, replans = item.Replans,
         completed = item.Results.Length,
         steps = item.Steps.Length,
@@ -209,5 +221,5 @@ internal sealed record WorkCommand(string Action, string Name, string[] Values)
     private const int SCHEDULE_ARGUMENTS = 3;
     private const int PRIORITY_INDEX = SCHEDULE_ARGUMENTS - 1;
     private const string UTC_FORMAT = "yyyy-MM-dd'T'HH:mm'Z'";
-    private const string USAGE = "Use task start NAME [--web] [--file path] [--plan-only] GOAL or task list. See --help.";
+    private const string USAGE = "Use task start NAME [--adaptive] [--web] [--file path] [--plan-only] GOAL or task list. See --help.";
 }

@@ -60,6 +60,7 @@ internal sealed class WorkEngine : IWorkEngine
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(setup.Files);
         ArgumentNullException.ThrowIfNull(setup.Knowledge);
+        var route = WorkRoute.Choose(goal, setup, _limits, _run);
         var files = setup.Files.Concat(setup.Knowledge).ToArray();
         if (goal.Length > WorkItem.MAX_GOAL_LENGTH || files.Length > MAX_FILES
             || files.DistinctBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).Count() != files.Length)
@@ -90,8 +91,9 @@ internal sealed class WorkEngine : IWorkEngine
         var item = _store.Create(new WorkItem
         {
             Name = name, Goal = goal, Model = _model.Value.Model, Provider = Provider, Limits = _limits,
-            Parallel = setup.Parallel && !setup.Mcp,
-            Validate = setup.Validate, UseWorkflow = _run.UseWorkflow, ReviewPlan = setup.PlanOnly,
+            Route = route, Parallel = setup.Parallel && !setup.Mcp || route?.Strategy == WorkStrategy.CheckedParallel,
+            Validate = setup.Validate || route?.Strategy is WorkStrategy.CheckedSequential or WorkStrategy.CheckedParallel,
+            UseWorkflow = _run.UseWorkflow, ReviewPlan = setup.PlanOnly,
             Files = inputs.ToImmutable(), Web = setup.Web, KnowledgeCount = setup.Knowledge.Length,
             Skill = skill, Notes = [.. notes], ConnectorId = setup.Mcp ? ConnectorId() : null,
             State = WorkState.Planning, Updated = DateTimeOffset.UtcNow
@@ -133,7 +135,11 @@ internal sealed class WorkEngine : IWorkEngine
             RequireFileAccess(saved.Files.Length);
             var state = replan || saved.ReviewPlan || saved.Steps.IsEmpty
                 ? WorkState.Planning : WorkState.Running;
-            return saved with { State = state, ReviewPlan = replan || saved.ReviewPlan, Error = null, Failure = null };
+            return saved with
+            {
+                State = state, ReviewPlan = replan || saved.ReviewPlan, Error = null, Failure = null,
+                Route = replan && saved.Route?.Strategy == WorkStrategy.Single ? null : saved.Route
+            };
         });
         return await ExecuteAsync(item, item.ReviewPlan, progress, token);
     }
@@ -197,7 +203,15 @@ internal sealed class WorkEngine : IWorkEngine
                 work.Library = new KnowledgeBase(files.TakeLast(item.KnowledgeCount));
             }
             phase = WorkFailure.PLANNING;
-            if (item.State == WorkState.Planning)
+            if (item.State == WorkState.Planning && item.Route?.Strategy == WorkStrategy.Single)
+            {
+                work.Save(work.Item with
+                {
+                    Steps = [WorkRoute.DIRECT_STEP], ReviewPlan = false,
+                    State = planOnly ? WorkState.Paused : WorkState.Running
+                }, boundary: true);
+            }
+            else if (item.State == WorkState.Planning)
             {
                 using var planner = new PlanningChatClient(_provider, _model);
                 var steps = await WorkTelemetry.MeasureAsync(item.Steps.IsEmpty ? "plan" : "replan",
@@ -382,7 +396,8 @@ internal sealed class WorkEngine : IWorkEngine
         string? selected = bound ?? WorkDocuments.Preferred(item, step);
         var available = bound is null ? files : files.Where(file => file.Name == bound).ToList();
         bool extract = item.Validate && bound is not null && index + 1 < item.Steps.Length;
-        string question = extract ? WorkFact.Question(item, step, bound!)
+        bool direct = item.Route?.Strategy == WorkStrategy.Single;
+        string question = direct ? item.Goal : extract ? WorkFact.Question(item, step, bound!)
             : StepQuestion(item, index, step, selected ?? available.FirstOrDefault()?.Name, bound);
         var task = extract ? AgentTask.ForExtraction(question, available.Single())
             : available.Count == 0 ? new AgentTask(question, item.Web, null)

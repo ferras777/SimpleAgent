@@ -20,7 +20,12 @@ internal sealed record WorkConstraints(WorkResultKind Result, ImmutableArray<str
         {
             return null;
         }
-        string question = item.Goal.Split('\n')[0];
+        return ReadQuestion(item.Goal);
+    }
+
+    internal static WorkConstraints ReadQuestion(string goal)
+    {
+        string question = goal.Split('\n')[0];
         var kind = _match.IsMatch(question) && _choice.IsMatch(question) ? WorkResultKind.Equality
             : _name.IsMatch(question) ? WorkResultKind.Name
             : _integer.IsMatch(question) ? WorkResultKind.Integer : WorkResultKind.General;

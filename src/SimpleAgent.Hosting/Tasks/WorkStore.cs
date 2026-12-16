@@ -81,7 +81,8 @@ internal sealed class WorkStore : IWorkStore
             }
             return item with
             {
-                Steps = steps, State = WorkState.Paused, ReviewPlan = false, Error = null, Failure = null, PendingDraft = null,
+                Steps = steps, State = WorkState.Paused, ReviewPlan = false, Error = null, Failure = null,
+                PendingDraft = null, Route = item.Route?.Strategy == WorkStrategy.Single ? null : item.Route,
                 Buffered = []
             };
         });
