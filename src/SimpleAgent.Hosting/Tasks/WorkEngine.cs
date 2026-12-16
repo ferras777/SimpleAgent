@@ -268,6 +268,7 @@ internal sealed class WorkEngine : IWorkEngine
                         break;
                     }
                 }
+                buffered ??= WorkFinalizer.Render(work.Item);
                 var result = buffered is null
                     ? await WorkTelemetry.MeasureAsync("step", () => StepAsync(work, files, deadline.Token))
                     : (buffered.Answer, buffered.Evidence);
