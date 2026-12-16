@@ -1,0 +1,3 @@
+M1 | timer K | measured | 90
+M2 | timer J | measured | 89
+M3 | timer J | calculated | 90

@@ -1,0 +1,3 @@
+F1 | leaflet | length | 33
+F6 | booklet | length | 45
+F7 | booklet | width | 18
