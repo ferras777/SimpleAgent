@@ -57,6 +57,29 @@ class ReleaseTests(unittest.TestCase):
         self.save(self.paths[0])
         self.assertFalse(release.assess(self.paths)["evaluation_passed"])
 
+    def test_adaptive_projection_uses_only_frozen_routes_without_extra_calls(self):
+        path = self.paths[0]
+        manifest = path / "round.json"
+        data = json.loads(manifest.read_text())
+        data["routes"] = release.ROUTES
+        manifest.write_text(json.dumps(data))
+        for case in release.ROUTES:
+            shutil.copytree(release.FIXTURES / case, path / case)
+        for row in self.rows:
+            row["Id"] = list(release.ROUTES)[release.CASES.index(row["Id"])]
+            row["CalculatorVerified"] = True if row["Id"] in release.pilot.ARITHMETIC else None
+        next(r for r in self.rows if r["Id"] == "gallery" and r["Mode"] == "parallel").update(Correct=False)
+        next(r for r in self.rows if r["Id"] == "labels" and r["Mode"] == "single").update(Correct=False)
+        self.save(path)
+        report = release.assess([path], adaptive=True)
+        self.assertEqual(180, report["requests"])
+        self.assertEqual(["gallery"], report["projection"][0]["missed"])
+        self.assertEqual(60, report["projection"][0]["requests"])
+        data["routes"] = dict(release.ROUTES, gallery="single")
+        manifest.write_text(json.dumps(data))
+        with self.assertRaises(ValueError):
+            release.assess([path], adaptive=True)
+
     def test_detects_reordering_and_input_changes(self):
         self.rows.reverse()
         self.save(self.paths[0])

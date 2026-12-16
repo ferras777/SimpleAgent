@@ -49,6 +49,8 @@ jobs:
         run: python -m unittest discover -s build -p 'test_*.py'
       - name: Validate release fixtures, scoring and request limits offline
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/release-check --release
+      - name: Check adaptive routing fixtures and request limits offline
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/adaptive-check --adaptive
       - name: Rehearse a worker process interruption and recovery
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check-restart obj/restart
       - name: Check offline agent metrics

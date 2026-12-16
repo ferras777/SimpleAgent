@@ -37,8 +37,12 @@ internal sealed record Case(string Id, string Question, string West, string East
         return paths;
     }
 
+    internal bool Independent { get; init; } = true;
+    private string PlanHint => Independent
+        ? "If planning, read each independently, then synthesize." : "Use both documents for the final answer.";
+
     internal string Goal => Question + "\n" + (FixtureFiles ? $"""
-        Use only {WestName} and {EastName}. If planning, read each independently, then synthesize.
+        Use only {WestName} and {EastName}. {PlanHint}
         Use the current signed page of each PDF and the Ledger sheet of each workbook where applicable.
         For arithmetic use the calculator. Give only three plain lines: "Result: <answer>", the exact decisive
         record from {WestName}, then the exact decisive record from {EastName}. For spreadsheets quote the

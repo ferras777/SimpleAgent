@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.92.0** adds a fresh [twelve-case evaluation](docs/adaptive-evaluation.md) and records the routing decision before each round.
+
 **v2.91.0** exposes adaptive local task routing in SealBot and shows the saved strategy and reason in the task overview.
 
 **v2.90.0** adds opt-in [adaptive routing](docs/routing.md#adaptive-saved-tasks) for saved local tasks. The CLI reports and persists the selected strategy and reason.
