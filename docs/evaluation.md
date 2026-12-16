@@ -14,7 +14,10 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
-**Keep Single as the default and defer v3.0.0.** In the [two v2.84.0 rounds](release-evaluation.md#results-on-v2840)
+[3.0 RC1](rc1-evaluation.md) passed 66 of 72 attempts across three modes.
+Single missed the quality threshold in both rounds. Keep the stable release on hold.
+
+In the [two v2.84.0 rounds](release-evaluation.md#results-on-v2840)
 Single passed 12/12 and 10/12. Checked sequential and checked parallel each passed 5/12
 in both rounds. Four completed answers failed the strict checks. All 72 attempts reported
 usage and consumed 450 requests in total. The twelve pairs now serve as regression cases.
@@ -131,7 +134,7 @@ for comparing Single, checked sequential and checked parallel on identical input
 Run the [release readiness checklist](release-readiness.md) on the frozen candidate.
 
 The [v2.118.0 evaluation](independent-adaptive.md) qualified Adaptive on new documents.
-The full per-mode comparison remains open. Single remains the default.
+The [per-mode RC1 comparison](rc1-evaluation.md) missed the Single target. Single remains the default.
 
 The [v2.113.0 evaluation](qualification-evaluation.md) missed the per-round target and had
 incomplete usage after a provider interruption. Checked sequential passed all 24 attempts.
@@ -154,7 +157,7 @@ timeouts, refusals and requests for review. A change to the candidate starts a n
 
 These thresholds are proposed project policy. Passing the release checks and changing the
 default are separate decisions. The default may remain Single at v3.0.0. Run the independent
-evaluation only with its own approved budget. The five earlier suites and all seven sets of twelve release pairs are now
+evaluation only with its own approved budget. The five earlier suites and all eight sets of twelve release pairs are now
 regression inputs and cannot serve as new held-out cases.
 
 ## Compare two revisions

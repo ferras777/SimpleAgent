@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v3.0.0-rc.1+evaluation** records the [matched results](docs/rc1-evaluation.md) with no binary changes. Both checked modes passed all 24 attempts. Single passed 18, below the stable release threshold.
+
 **v3.0.0-rc.1** is the [first release candidate](docs/release-candidate.md) for SimpleAgent and SealBot. It keeps Single as the default and freezes new paired cases for comparing the three saved-task strategies.
 
 **v2.118.1** reports [24 strict passes on 12 new Adaptive tasks](docs/independent-adaptive.md) across two rounds on v2.118.0, including one live fallback. Single remains the default.
