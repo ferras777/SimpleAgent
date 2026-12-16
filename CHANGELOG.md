@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.106.0** adds opt-in pilot trace recording and strict offline replay with tool and outcome checks.
+
 **v2.105.1** reports the [evidence evaluation](docs/evidence-evaluation.md) and addresses repeated PDF hits and missing measurements in offline regressions.
 
 **v2.105.0** freezes twelve new paired inputs and scoring for an independent evaluation of evidence handling.

@@ -3,8 +3,14 @@ namespace AutonomousPilot;
 /// <summary>Counts requests at the transport, including concurrent calls and unsuccessful sends.</summary>
 internal sealed class Meter : DelegatingHandler
 {
-    internal Meter(bool live, int ceiling)
-        : base(live ? new HttpClientHandler { AllowAutoRedirect = false } : new Offline()) => _ceiling = ceiling;
+    internal Meter(bool live, int ceiling, TraceTransport? trace = null)
+        : base((HttpMessageHandler?)trace ?? (live ? new HttpClientHandler { AllowAutoRedirect = false } : new Offline()))
+    {
+        _ceiling = ceiling;
+        Trace = trace;
+    }
+
+    internal TraceTransport? Trace { get; }
 
     /// <inheritdoc/>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
