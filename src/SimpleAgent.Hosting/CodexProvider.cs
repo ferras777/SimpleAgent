@@ -94,9 +94,9 @@ internal sealed class CodexProvider : IChatClient, ITranscriptionClient
         using var chat = OpenChat();
         bool persist = options?.AdditionalProperties?.TryGetValue("codex.persist", out var flag) == true && flag is true;
         string output = await chat.SendAsync(prompt, cancellationToken, Model, Effort, instructions, schema, media, web,
-            persist, persist ? options?.ConversationId : null);
+            persist, persist ? options?.ConversationId : null, Checkpoint);
         ChatMessage reply = choose ? Decode(output, names) : new ChatMessage(ChatRole.Assistant, output);
-        var id = persist ? chat.ThreadId ?? throw new InvalidDataException("Missing Codex thread ID.")
+        var id = persist ? chat.ThreadReference ?? throw new InvalidDataException("Missing Codex thread ID.")
             : Guid.NewGuid().ToString("N");
         return new ChatResponse(reply)
         {

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -84,6 +85,10 @@ internal sealed class CodexChat : IDisposable
 
         Plan = account.GetProperty("planType").GetString();
         Account = account.GetProperty("email").GetString();
+        if (string.IsNullOrWhiteSpace(Account))
+        {
+            throw new InvalidOperationException("The ChatGPT account could not be identified.");
+        }
         return Account + " · " + Plan;
     }
 
@@ -148,11 +153,13 @@ internal sealed class CodexChat : IDisposable
 
     internal async Task<string> SendAsync(string text, CancellationToken token, string? model = null,
         string? effort = null, string? instructions = null, object? schema = null,
-        IReadOnlyList<object>? media = null, bool web = false, bool persist = false, string? previous = null)
+        IReadOnlyList<object>? media = null, bool web = false, bool persist = false, string? previous = null,
+        bool checkpoint = false)
     {
         await LoginAsync(token);
         if (_thread is null)
         {
+            string? resume = ResolveThread(previous, checkpoint);
             var config = new Dictionary<string, object>
             {
                 ["web_search"] = web ? "live" : "disabled",
@@ -170,19 +177,15 @@ internal sealed class CodexChat : IDisposable
                 ["baseInstructions"] = instructions ?? "Answer as a text chat assistant. Do not inspect local files.",
                 ["config"] = config
             };
-            if (previous is null)
+            if (resume is null)
             {
                 settings["ephemeral"] = !persist;
             }
             else
             {
-                if (!persist || !Guid.TryParse(previous, out _))
-                {
-                    throw new InvalidDataException("Invalid Codex continuation.");
-                }
-                settings["threadId"] = previous;
+                settings["threadId"] = resume;
             }
-            var start = await CallAsync(previous is null ? "thread/start" : "thread/resume", settings, token);
+            var start = await CallAsync(resume is null ? "thread/start" : "thread/resume", settings, token);
             _thread = start.GetProperty("thread").GetProperty("id").GetString();
         }
 
@@ -366,7 +369,31 @@ internal sealed class CodexChat : IDisposable
         }
     }
 
-    internal string? ThreadId => _thread;
+    internal string? ThreadReference => _thread is { } id && Account is { } account ? BindThread(account, id) : null;
+
+    internal static string BindThread(string account, string id) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(account))) + ":" + id;
+
+    private string? ResolveThread(string? previous, bool checkpoint)
+    {
+        if (previous is null)
+        {
+            return null;
+        }
+        // Идентификатор без подтверждённого владельца нельзя передавать в thread/resume.
+        int separator = previous.IndexOf(':');
+        if (separator >= 0)
+        {
+            string id = previous[(separator + 1)..];
+            if (Guid.TryParseExact(id, "D", out _) && previous == BindThread(Account!, id))
+            {
+                return id;
+            }
+        }
+        return checkpoint
+            ? throw new InvalidDataException("This Codex checkpoint is not bound to the signed-in ChatGPT account.")
+            : null;
+    }
     internal int Searches { get; private set; }
     internal HashSet<string> Sources { get; } = [];
     internal long? Tokens { get; private set; }

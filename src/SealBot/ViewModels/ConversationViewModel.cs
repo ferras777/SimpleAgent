@@ -15,7 +15,6 @@ internal sealed partial class ConversationViewModel : INotifyPropertyChanged, IC
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SealBot");
         _preferencesPath = Path.Combine(_folder, "models.json");
         _providerFile = Path.Combine(_folder, "provider.txt");
-        _ownerFile = Path.Combine(_folder, "codex-account.txt");
         _preferences = ModelPreferences.Load(_preferencesPath);
         _createChat = createChat ?? (() => new CodexChat());
         _codex = _createChat();

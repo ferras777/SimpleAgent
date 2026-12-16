@@ -136,8 +136,10 @@ fallback to API billing. Codex controls its own output limits and may report usa
 SealBot and the CLI share a login under local application data (`SimpleAgent/Codex`).
 Signing out affects both. Default research history stays in memory. Named research sessions
 and checkpoints use persistent Codex threads and separate local identifiers from API sessions.
-To continue one, select the same provider. A named Codex thread may retain messages and tool results
-in the dedicated Codex profile.
+To continue one, use the same provider and ChatGPT account. A named Codex session starts a fresh
+conversation when its saved thread has no verified owner or belongs to a different account. A
+checkpoint with no matching owner must be started again. Persistent threads may retain messages
+and tool results in the dedicated Codex profile.
 
 ```powershell
 dotnet run --project src/SimpleAgent -- chatgpt "Count the orders for Maple" --file examples/data-query/orders.csv --workflow

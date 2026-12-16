@@ -30,17 +30,22 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
 
     internal ChatSession(IChatFeedback feedback) : this(feedback, AgentHost.ConnectAsync) { }
 
-    internal ChatSession(IChatFeedback feedback, Func<string, CancellationToken, Task<IMcpSession>> connect)
+    internal ChatSession(IChatFeedback feedback, Func<string, CancellationToken, Task<IMcpSession>> connect,
+        Action<IServiceCollection>? configure = null)
     {
         _feedback = feedback;
         _connections = new ChatConnections(feedback, connect);
+        _configure = configure;
     }
 
     public IMemoryWorkspace Memory => ApiHost.Services.GetRequiredService<IMemoryWorkspace>();
 
     public CodexProvider? Subscription { get; set; }
 
-    private IHost ApiHost => _host ??= AgentHost.Desktop(this, this, Answers.AnswerView.ValidateReview);
+    private IHost ApiHost => _host ??= CreateHost(null);
+
+    private IHost CreateHost(CodexProvider? provider) =>
+        AgentHost.Desktop(this, this, Answers.AnswerView.ValidateReview, provider, _configure);
 
     public ChatLibrary? Library { get; set; }
 
@@ -61,14 +66,10 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
         }
         else
         {
-            ForgetSubscription();
+            new ConversationStore(ApiHost.Services.GetRequiredService<IOptions<SessionOptions>>(), true).Reset();
         }
         ClearContext();
     }
-
-    /// <inheritdoc/>
-    public void ForgetSubscription() =>
-        new ConversationStore(ApiHost.Services.GetRequiredService<IOptions<SessionOptions>>(), true).Reset();
 
     private void ClearContext()
     {
@@ -85,8 +86,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     public async Task<string> SendAsync(string text, string[] paths, CancellationToken token)
     {
         _usage = new RunUsage();
-        var host = Subscription is null ? ApiHost : _subscriptionHost ??=
-            AgentHost.Desktop(this, this, Answers.AnswerView.ValidateReview, Subscription);
+        var host = Subscription is null ? ApiHost : _subscriptionHost ??= CreateHost(Subscription);
         if (!_startedHosts.Contains(host))
         {
             await host.StartAsync(token);
@@ -258,6 +258,7 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
     }
     private const int MAX_PREVIEW_LENGTH = 600;
     private readonly IChatFeedback _feedback;
+    private readonly Action<IServiceCollection>? _configure;
     private readonly ChatConnections _connections;
     private readonly Stopwatch _modelTimer = new();
     private readonly Stopwatch _toolTimer = new();

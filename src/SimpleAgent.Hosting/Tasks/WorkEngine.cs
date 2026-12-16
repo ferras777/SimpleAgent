@@ -507,6 +507,7 @@ internal sealed class WorkEngine : IWorkEngine
     // The subscription ignores the API model ID, so a task records the Codex selection it actually ran with.
     private string Model => _provider.GetService<CodexProvider>() is { } codex ? codex.Model ?? CODEX_DEFAULT
         : _model.Value.Model;
+    (string Provider, string Model)? IWorkEngine.ScheduleTarget => (Provider, Model);
     private const string CODEX = "codex";
     private const string CODEX_DEFAULT = "codex-default";
     internal const int MAX_RESULT = 16_000;

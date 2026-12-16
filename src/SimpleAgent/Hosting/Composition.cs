@@ -58,7 +58,9 @@ internal static class Composition
         var codex = command.Subscription ? new CodexProvider
         {
             Checkpoint = command.Checkpoint is not null,
-            RequestLimit = command.Evaluation?.MaxRequests
+            RequestLimit = command.Evaluation?.MaxRequests,
+            Model = builder.Configuration[CODEX_MODEL],
+            Effort = builder.Configuration[CODEX_EFFORT]
         } : null;
         AgentHost.Register(builder, command.Demo, command.Web, command.McpConfigPath, () =>
         {
@@ -152,4 +154,6 @@ internal static class Composition
     }
 
     private const string NO_COLOR_VARIABLE = "NO_COLOR";
+    private const string CODEX_MODEL = "SimpleAgent:CodexModel";
+    private const string CODEX_EFFORT = "SimpleAgent:CodexEffort";
 }

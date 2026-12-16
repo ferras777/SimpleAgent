@@ -252,7 +252,7 @@ public sealed class CodexProviderTests : IResponseProgress, IResearchMemory
         string previous = Guid.NewGuid().ToString();
         await provider.GetResponseAsync([new ChatMessage(ChatRole.User, "Hello")], new ChatOptions
         {
-            ConversationId = previous,
+            ConversationId = CodexChat.BindThread("a@example.org", previous),
             Instructions = "Current guidance",
             AdditionalProperties = new() { ["codex.persist"] = true }
         });
@@ -376,6 +376,97 @@ public sealed class CodexProviderTests : IResponseProgress, IResearchMemory
     }
 
     [Fact]
+    public async Task OnlyTheMatchingWorkerClaimsASubscriptionScheduleAsync()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var output = new StringWriter();
+            var replies = new Queue<string>([
+                """{"steps":["Convert"]}""",
+                Decision("__final_answer__", "{}", "Finished")
+            ]);
+            var provider = new CodexProvider(() => Reply(replies.Dequeue(), output)) { Model = "other" };
+            using var subscription = WorkFixture.Create(root.FullName, new ScriptedHandler(), codex: provider);
+            await subscription.StartAsync();
+            var store = subscription.Services.GetRequiredService<IWorkStore>();
+            var engine = subscription.Services.GetRequiredService<IWorkEngine>();
+            await engine.StartAsync("subscription", "Convert", [], false, true, null, default);
+            store.Schedule(new WorkSchedule("subscription", DateTimeOffset.UtcNow.AddMinutes(-1), "once", 1));
+
+            var apiTransport = new ScriptedHandler();
+            using var api = WorkFixture.Create(root.FullName, apiTransport);
+            using var apiWorker = ActivatorUtilities.CreateInstance<ScheduleWorker>(api.Services, TimeProvider.System);
+            Assert.False(await apiWorker.DispatchAsync(default));
+            Assert.Empty(apiTransport.Requests);
+            Assert.Single(store.Schedules());
+
+            using var other = WorkFixture.Create(root.FullName, new ScriptedHandler(), codex: new CodexProvider());
+            using var otherWorker = ActivatorUtilities.CreateInstance<ScheduleWorker>(other.Services, TimeProvider.System);
+            Assert.False(await otherWorker.DispatchAsync(default));
+            Assert.Single(store.Schedules());
+
+            using var worker = ActivatorUtilities.CreateInstance<ScheduleWorker>(subscription.Services, TimeProvider.System);
+            Assert.True(await worker.DispatchAsync(default));
+            Assert.Empty(store.Schedules());
+            var copy = Assert.Single(store.List(), entry => entry.ScheduledBy == "subscription");
+            Assert.Equal(WorkState.Completed, copy.State);
+            Assert.Equal("Finished", Assert.Single(copy.Results));
+            Assert.Empty(replies);
+            await subscription.StopAsync();
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CodexUsesTheSameDocumentReportFormatAsResponsesAsync(bool persist)
+    {
+        using var output = new StringWriter();
+        const string report = """
+            {"action":"__final_answer__","arguments":"{}","answer":{"result":"Sofia","first":"A1","second":"B2"}}
+            """;
+        var client = new ResponsesClient(new CodexProvider(() => Reply(report, output)),
+            Options.Create(new OpenAiOptions { UseCodex = true, PersistCodex = persist }), this, TimeProvider.System);
+        var task = DocumentReportTask();
+        Assert.Equal("Result:", task.ReportPrefix);
+
+        var turn = await client.SendAsync(task, null, default);
+        Assert.Equal("Result: Sofia\nA1\nB2", turn.Answer);
+        Assert.Contains("outputSchema", output.ToString());
+        Assert.Contains("answer value alone in result", output.ToString());
+    }
+
+    [Fact]
+    public async Task InvalidCodexDocumentReportKeepsFailedUsageAsync()
+    {
+        using var output = new StringWriter();
+        var client = new ResponsesClient(new CodexProvider(() => Reply(Decision("__final_answer__", "{}", "{}"), output)),
+            Options.Create(new OpenAiOptions { UseCodex = true }), this, TimeProvider.System);
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.SendAsync(DocumentReportTask(), null, default));
+        Assert.Equal(new FailedUsage(7, null, null), error.Data[typeof(FailedUsage)]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnownedCheckpointCannotResumeAsync(bool legacy)
+    {
+        using var output = new StringWriter();
+        using var chat = Reply("Unexpected response", output);
+        string id = Guid.NewGuid().ToString("D");
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => chat.SendAsync("Resume", default,
+            persist: true, previous: legacy ? id : CodexChat.BindThread("different@example.org", id), checkpoint: true));
+        Assert.Contains("signed-in ChatGPT account", error.Message);
+        Assert.DoesNotContain("thread/resume", output.ToString());
+        Assert.DoesNotContain("thread/start", output.ToString());
+    }
+
+    [Fact]
     public void ForgettingTheCodexThreadKeepsTheNamedApiSession()
     {
         var root = Directory.CreateTempSubdirectory();
@@ -412,6 +503,10 @@ public sealed class CodexProviderTests : IResponseProgress, IResearchMemory
 
     private static string Decision(string action, string arguments, string answer) =>
         JsonSerializer.Serialize(new { action, arguments, answer });
+
+    private static AgentTask DocumentReportTask() => AgentTask.ForChat(
+        "Return three lines: Result: <name>, exact line from first.txt and exact line from second.txt.",
+        [Attachment.FromUtf8("first.txt", "A1"u8), Attachment.FromUtf8("second.txt", "B2"u8)], null).WithDirectReport();
 
     private static CodexChat Reply(string response, TextWriter output, bool search = false)
     {

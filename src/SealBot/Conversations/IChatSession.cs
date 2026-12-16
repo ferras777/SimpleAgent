@@ -14,9 +14,6 @@ internal interface IChatSession : IAsyncDisposable
     /// <summary>Starts a new conversation while retaining active tool connections.</summary>
     void ResetConversation();
 
-    /// <summary>Deletes the saved Codex thread pointer and keeps the API session of the same name.</summary>
-    void ForgetSubscription();
-
     /// <summary>Replaces the current tool session after successful discovery.</summary>
     /// <param name="path">The MCP settings file.</param>
     /// <param name="token">Cancels discovery.</param>

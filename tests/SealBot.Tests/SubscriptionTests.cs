@@ -1,5 +1,9 @@
 using System.IO;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using SimpleAgent.Hosting;
+using SimpleAgent.Models.Turns;
 using Xunit;
 
 namespace SealBot.Tests;
@@ -49,10 +53,6 @@ public sealed class SubscriptionTests
             await second.NewChat.ExecuteAsync();
             Assert.Equal(1, session.Resets);
             Assert.False(second.Transcript.HasContent);
-            Assert.Equal(1, session.Forgets);
-            await using var other = Create(folder.FullName, session, output, "b@example.org");
-            await other.RestoreProviderAsync();
-            Assert.Equal(2, session.Forgets);
         }
         finally
         {
@@ -81,8 +81,96 @@ public sealed class SubscriptionTests
         }
     }
 
-    private static ConversationViewModel Create(string folder, ChatFixture session, StringWriter output,
-        string email = "a@example.org")
+    [Fact]
+    public async Task NamedSessionsCheckTheirOwnAccountAndNewChatClearsTheThreadAsync()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            const string firstAccount = "a@example.org";
+            const string secondAccount = "b@example.org";
+            string firstThread = Guid.NewGuid().ToString("D");
+            string secondThread = Guid.NewGuid().ToString("D");
+            var alpha = Options.Create(new SessionOptions { SessionName = "alpha", DirectoryPath = folder.FullName });
+            var api = new ConversationStore(alpha);
+            api.Save(new ResponseId("resp_api"));
+            using var output = new StringWriter();
+            ConversationViewModel Open(string name, string email, string thread) => new(
+                feedback => new ChatSession(feedback, AgentHost.ConnectAsync, services =>
+                    services.AddSingleton(Options.Create(new SessionOptions
+                    {
+                        SessionName = name, DirectoryPath = folder.FullName
+                    }))), new DesktopFixture(), new SynchronizationContext(), folder.FullName,
+                () => ChatServer(email, thread, output));
+            static async Task Send(ConversationViewModel model)
+            {
+                model.Draft = "Hello";
+                await model.Send.ExecuteAsync();
+            }
+
+            await using (var first = Open("alpha", firstAccount, firstThread))
+            {
+                await first.RestoreProviderAsync();
+                await Send(first);
+            }
+            var codex = new ConversationStore(alpha, true);
+            Assert.Equal(CodexChat.BindThread(firstAccount, firstThread), codex.Load()?.Value);
+            await using (var beta = Open("beta", secondAccount, secondThread))
+            {
+                await beta.RestoreProviderAsync();
+            }
+
+            await using (var second = Open("alpha", secondAccount, secondThread))
+            {
+                await second.RestoreProviderAsync();
+                output.GetStringBuilder().Clear();
+                await Send(second);
+                Assert.Contains("\"method\":\"thread/start\"", output.ToString());
+                Assert.DoesNotContain("thread/resume", output.ToString());
+                Assert.DoesNotContain(firstThread, output.ToString());
+                Assert.Equal(CodexChat.BindThread(secondAccount, secondThread), codex.Load()?.Value);
+
+                output.GetStringBuilder().Clear();
+                await Send(second);
+                Assert.Contains("\"method\":\"thread/resume\"", output.ToString());
+                Assert.Contains(secondThread, output.ToString());
+
+                await second.NewChat.ExecuteAsync();
+                Assert.Null(codex.Load());
+                output.GetStringBuilder().Clear();
+                await Send(second);
+                Assert.Contains("\"method\":\"thread/start\"", output.ToString());
+                Assert.DoesNotContain("thread/resume", output.ToString());
+            }
+            Assert.Equal("resp_api", api.Load()?.Value);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    private static CodexChat ChatServer(string email, string thread, StringWriter output)
+    {
+        string[] lines =
+        [
+            """{"id":1,"result":{}}""",
+            JsonSerializer.Serialize(new { id = 2, result = new { account = new { type = "chatgpt", email, planType = "plus" } } }),
+            JsonSerializer.Serialize(new { id = 3, result = new { thread = new { id = thread }, data = Array.Empty<object>() } }),
+            """{"id":4,"result":{"rateLimits":{}}}""",
+            JsonSerializer.Serialize(new
+            {
+                method = "item/completed", @params = new { item = new
+                {
+                    type = "agentMessage", text = """{"action":"__final_answer__","arguments":"{}","answer":"Hello"}"""
+                } }
+            }),
+            """{"method":"turn/completed","params":{"turn":{"status":"completed"}}}"""
+        ];
+        return new CodexChat(new StringReader(string.Join('\n', lines)), output);
+    }
+
+    private static ConversationViewModel Create(string folder, ChatFixture session, StringWriter output)
     {
         string account = """
             {"id":1,"result":{}}
@@ -97,7 +185,7 @@ public sealed class SubscriptionTests
         return new ConversationViewModel(_ => session, new DesktopFixture(), new SynchronizationContext(), folder, () =>
         {
             string body = catalog.Replace(",\r\n", ",").Replace(",\n", ",");
-            return new CodexChat(new StringReader(account.Replace("EMAIL", email) + "\n" + body), output);
+            return new CodexChat(new StringReader(account.Replace("EMAIL", "a@example.org") + "\n" + body), output);
         });
     }
 }

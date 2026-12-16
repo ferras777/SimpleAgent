@@ -251,9 +251,10 @@ public static class AgentHost
     }
 
     internal static IHost Desktop(IRunObserver observer, IResponseProgress progress,
-        Func<string, string, bool>? validateWidgets, CodexProvider? codex)
+        Func<string, string, bool>? validateWidgets, CodexProvider? codex, Action<IServiceCollection>? configure = null)
     {
         var builder = CreateBuilder();
+        configure?.Invoke(builder.Services);
         Register(builder, false, true, null, () => new HttpClientHandler { AllowAutoRedirect = false },
             TimeProvider.System, codex);
         RegisterReview(builder.Services, validateWidgets);
