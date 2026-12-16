@@ -73,6 +73,9 @@ request. The task saves the chosen strategy and reason across restarts. Editing 
 a direct step switches to manual planning. `task stats` reports `strategy` and `route_reason`
 without embedding the goal or filenames.
 
+The [two-round evaluation](adaptive-evaluation.md) projected 18 strict passes in 24
+attempts for this policy versus 19 for Single. The adaptive option stays off by default.
+
 ## Verbatim citations in Single
 
 When a prompt asks for an `exact line from orders.txt` or a `verbatim row from rates.txt`,
