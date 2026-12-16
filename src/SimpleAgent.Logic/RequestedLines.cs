@@ -7,7 +7,7 @@ namespace SimpleAgent.Logic;
 /// <summary>Verifies standalone verbatim lines requested from named attachments.</summary>
 internal static class RequestedLines
 {
-    internal static bool Supported(AgentTask task, RunResult draft, List<string> records)
+    internal static bool Supported(AgentTask task, RunResult draft, List<string> records, bool unique = false)
     {
         var files = task.Files.IsEmpty && task.Attachment is { } one ? [one] : task.Files;
         var requests = files.Where(file => file.HasText || file.Pdf is not null || !file.Sheets.IsEmpty)
@@ -35,7 +35,8 @@ internal static class RequestedLines
                 })
                 .ToHashSet(StringComparer.Ordinal);
             int found = Array.FindIndex(answer, next, candidates.Contains);
-            if (found < 0)
+            if (found < 0 || unique && CodedRecord.Parse(answer[found]) is { } selected
+                && candidates.Count(line => CodedRecord.Parse(line) is { } row && row.SameField(selected)) != 1)
             {
                 return false;
             }

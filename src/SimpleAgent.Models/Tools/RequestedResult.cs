@@ -40,6 +40,10 @@ public static class RequestedResult
             return records.Any(record => record.Contains(PIPE)
                 && IsUnavailable(record[(record.LastIndexOf(PIPE) + 1)..].Trim()));
         }
+        if (!CodedRecord.Supported(question, value, records))
+        {
+            return false;
+        }
         if (_integer.IsMatch(question))
         {
             return _whole.IsMatch(value);
@@ -58,10 +62,42 @@ public static class RequestedResult
                 .Contains(value, StringComparer.OrdinalIgnoreCase));
     }
 
+    /// <summary>Corrects a binary equality result while preserving both confirmed source lines.</summary>
+    /// <param name="question">Request for a direct, labelled comparison.</param>
+    /// <param name="answer">Original model answer.</param>
+    /// <param name="records">Two unambiguous records from successful reads in requested order.</param>
+    public static string CorrectComparison(string question, string answer, IReadOnlyList<string> records)
+    {
+        if (records is not [var a, var b] || CodedRecord.Parse(a) is not { } left
+            || CodedRecord.Parse(b) is not { } right || !_threeLines.IsMatch(question)
+            || !left.Category.Equals(right.Category, StringComparison.OrdinalIgnoreCase)
+            || CodedRecord.Comparison(question.Split(LINE_END)[0], left, right) is not { } expected
+            || !_format.IsMatch(question))
+        {
+            return answer;
+        }
+        var lines = answer.ReplaceLineEndings("\n").Split(LINE_END, StringSplitOptions.TrimEntries);
+        string prefix = _format.Match(question).Groups[LABEL].Value;
+        if (lines is not [var first, var leftLine, var rightLine] || !first.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            || leftLine != a || rightLine != b)
+        {
+            return answer;
+        }
+        string before = first[prefix.Length..].Trim();
+        if (before.Equals(expected, StringComparison.OrdinalIgnoreCase)
+            || !_englishChoice.IsMatch(before) && !_russianChoice.IsMatch(before))
+        {
+            return answer;
+        }
+        string corrected = $"{prefix} {expected}\n{a}\n{b}";
+        return Supported(question, corrected, records) ? corrected : answer;
+    }
+
     /// <summary>Recognizes an explicit missing value in the final field of a record.</summary>
     /// <param name="value">Trimmed field text from the source.</param>
     public static bool IsUnavailable(string value) => _missing.Contains(value);
 
+    private const char LINE_END = '\n';
     private const char PIPE = '|';
     private const char TAB = '\t';
     private const string ENGLISH = "english";

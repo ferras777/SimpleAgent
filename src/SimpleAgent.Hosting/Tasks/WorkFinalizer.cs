@@ -55,7 +55,7 @@ internal static class WorkFinalizer
         }
         else
         {
-            bool equal = a.Value.Equals(b.Value, StringComparison.OrdinalIgnoreCase);
+            bool equal = CodedRecord.EqualValues(a.Value, b.Value);
             value = constraints.Result switch
             {
                 WorkResultKind.Name => a.Value,
