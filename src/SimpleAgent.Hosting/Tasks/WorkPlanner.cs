@@ -81,7 +81,8 @@ internal static class WorkPlanner
         PlanningChatClient client, WorkExecution work, string context,
         string instructions, CancellationToken token)
     {
-        var request = new ChatOptions { ResponseFormat = WorkPlanStep.Schema, MaxOutputTokens = OUTPUT_LIMIT };
+        var request = new ChatOptions { ResponseFormat = WorkPlanStep.SchemaFor(work.Item),
+             MaxOutputTokens = OUTPUT_LIMIT };
         work.BeginRequest(planning: true);
         ChatResponse reply;
         try

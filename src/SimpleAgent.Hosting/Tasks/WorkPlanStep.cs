@@ -15,11 +15,26 @@ internal sealed record WorkPlanStep
         var pending = ImmutableArray.CreateBuilder<string>();
         var available = item.Evidence.SelectMany(entry => entry.Facts).Select(fact => fact.Id)
             .ToHashSet(StringComparer.Ordinal);
-        foreach (var value in steps.EnumerateArray())
+        foreach (var (index, value) in steps.EnumerateArray().Index())
         {
             int number = item.Results.Length + pending.Count + 1;
+            if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty(KIND, out var kind)
+                && kind.ValueKind == JsonValueKind.String && kind.GetString() == EXPRESSION)
+            {
+                if (steps.GetArrayLength() != EXPRESSION_STEPS || number != EXPRESSION_INDEX
+                    || !item.Results.IsEmpty || item.FixedOperands || item.Files.Length != DOCUMENTS
+                    || WorkConstraints.Read(item) is not { Result: WorkResultKind.Integer, Dividend: not null }
+                    || WorkFinalizer.Unsupported(item.Goal) || item.Skill is not null || !item.Notes.IsEmpty
+                    || !item.Replies.IsEmpty || item.KnowledgeCount != 0)
+                {
+                    throw WorkPlanIssue.Invalid("formula_position", "Use an expression after two file reads.", number);
+                }
+                var expression = WorkExpression.Read(item, pending.ToImmutable(), value);
+                pending.AddRange(expression.Steps());
+                continue;
+            }
             var step = ReadStep(value, number);
-            pending.Add(step.Format(item, number, pending.Count + 1 == steps.GetArrayLength(), available));
+            pending.Add(step.Format(item, number, index + 1 == steps.GetArrayLength(), available));
             if (step.Kind == READ)
             {
                 available.UnionWith(WorkFact.References(number));
@@ -30,7 +45,7 @@ internal sealed record WorkPlanStep
             }
         }
         var plan = pending.ToImmutable();
-        return CombineComparison(item, plan);
+        return WorkExpression.Compile(item, CombineComparison(item, plan));
     }
 
     private static ImmutableArray<string> CombineComparison(WorkItem item, ImmutableArray<string> plan)
@@ -140,7 +155,7 @@ internal sealed record WorkPlanStep
         return new { type = "object", properties, required = properties.Keys.ToArray(), additionalProperties = false };
     }
 
-    private static ChatResponseFormat CreateSchema()
+    private static ChatResponseFormat CreateSchema(string[]? names = null)
     {
         var text = new { type = "string" };
         var flag = new { type = "boolean" };
@@ -153,12 +168,32 @@ internal sealed record WorkPlanStep
             Variant(CALCULATE, new { operation, left = operand, right = operand }),
             Variant(ANSWER, new { instruction = text })
         ];
+        if (names is not null)
+        {
+            var field = new { type = "string", @enum = names };
+            var left = new
+            {
+                type = "object", additionalProperties = false, required = new[] { "operation", "left", "right" },
+                properties = new { operation = new { type = "string", @enum = new[] { "add", "subtract" } },
+                    left = field, right = field }
+            };
+            variants = [.. variants, Variant(EXPRESSION, new
+            {
+                operation = new { type = "string", @enum = new[] { "divide" } }, left, right = field
+            })];
+        }
         return ChatResponseFormat.ForJsonSchema(JsonSerializer.SerializeToElement(new
         {
             type = "object", additionalProperties = false, required = new[] { "steps" },
             properties = new { steps = new { type = "array", items = new { anyOf = variants } } }
         }), "research_steps");
     }
+
+    internal static ChatResponseFormat SchemaFor(WorkItem item) =>
+        item.Files.Length == DOCUMENTS && item.Results.IsEmpty && !item.FixedOperands && item.Skill is null
+        && item.Notes.IsEmpty && item.Replies.IsEmpty && item.KnowledgeCount == 0 && !WorkFinalizer.Unsupported(item.Goal)
+        && WorkConstraints.Read(item) is { Result: WorkResultKind.Integer, Dividend: not null }
+            ? CreateSchema([.. WorkDocuments.Names(item)]) : Schema;
 
     public required string Kind { get; init; }
     public string? File { get; init; }
@@ -168,6 +203,10 @@ internal sealed record WorkPlanStep
     public string? Left { get; init; }
     public string? Right { get; init; }
 
+    private const string EXPRESSION = "expression";
+    private const int DOCUMENTS = 2;
+    private const int EXPRESSION_INDEX = 3;
+    private const int EXPRESSION_STEPS = 4;
     private const int FINAL_PAIR = 2;
     private const int MIN_COMPARISON_STEPS = 2 + FINAL_PAIR;
     private const int INPUT_FIELDS = 4;

@@ -264,6 +264,44 @@ public sealed class WorkConstraintTests
             "Result: " + value, rows));
     }
 
+    [Theory]
+    [InlineData("add", "Add one carton, then divide the sum by the carton size.")]
+    [InlineData("subtract", "Subtract a coil, then divide the remainder by the same coil size.")]
+    public void CompilesTheIntermediateFromTheOperationOrder(string operation, string goal)
+    {
+        var item = TaskFor(goal + " Give an integer.");
+        string plan = $$"""
+            {"steps":[{"kind":"read","file":"a.txt","instruction":"Read","parallel":false},
+            {"kind":"read","file":"b.txt","instruction":"Read","parallel":false},
+            {"kind":"calculate","operation":"{{operation}}","left":"F1.2","right":"F2.1"},
+            {"kind":"calculate","operation":"divide","left":"F1.1","right":"F2.1"},
+            {"kind":"answer","instruction":"Report"}]}
+            """;
+        var compiled = WorkPlanner.Parse(item, plan);
+        Assert.Equal($"[calc:{operation} F1.2 F2.1]", compiled[2]);
+        Assert.Equal("[calc:divide F3.1 F2.1]", compiled[3]);
+        Assert.Throws<InvalidDataException>(() => WorkPlanner.Parse(item with { FixedOperands = true }, plan));
+        Assert.Throws<InvalidDataException>(() => WorkPlanner.Parse(item, plan.Replace("F1.2", "F5.1")));
+        Assert.Throws<InvalidDataException>(() => WorkPlanner.Parse(item, plan.Replace(operation, "multiply")));
+    }
+
+    [Fact]
+    public void CompilesNamedInputsToTheActualReadOrder()
+    {
+        var item = TaskFor("Add one pack, then divide the sum by the pack size. Give an integer.");
+        const string plan = """
+            {"steps":[{"kind":"read","file":"b.txt","instruction":"Read","parallel":false},
+            {"kind":"read","file":"a.txt","instruction":"Read","parallel":false},
+            {"kind":"expression","operation":"divide","left":{"operation":"add","left":"a.txt","right":"b.txt"},
+            "right":"b.txt"},{"kind":"answer","instruction":"Report"}]}
+            """;
+        var compiled = WorkPlanner.Parse(item, plan);
+        Assert.Equal("[calc:add F2.1 F1.1]", compiled[2]);
+        Assert.Equal("[calc:divide F3.1 F1.1]", compiled[3]);
+        Assert.Throws<InvalidDataException>(() => WorkPlanner.Parse(item, plan.Replace("a.txt", "foreign.txt")));
+        Assert.Throws<InvalidDataException>(() => WorkPlanner.Parse(item, plan.Replace("add", "multiply")));
+    }
+
     private static WorkItem TaskFor(string goal) => new()
     {
         Name = "typed", Goal = goal, Model = "m", Provider = "local", Limits = new WorkOptions(),
