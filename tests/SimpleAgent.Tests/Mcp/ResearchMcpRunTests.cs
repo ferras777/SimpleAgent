@@ -8,6 +8,7 @@ using HttpServer = ResearchMcp.Http.Program;
 
 namespace SimpleAgent.Tests;
 
+[Collection(nameof(ProcessStartupCollection))]
 [Trait("Category", "Mcp")]
 public sealed class ResearchMcpRunTests
 {

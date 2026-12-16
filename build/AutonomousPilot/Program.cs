@@ -81,7 +81,8 @@ internal static class Program
                 string mode = _modes[(index + offset) % _modes.Length];
                 string name = $"{sample.Id}-{mode}";
                 string store = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
-                TraceTransport? trace = playback is not null ? new(Path.Combine(playback, name), null)
+                TraceTransport? trace = playback is not null
+                    ? new(Path.Combine(playback, name), null, parallel: mode == PARALLEL)
                     : record ? new(store, new HttpClientHandler { AllowAutoRedirect = false }) : null;
                 using var meter = new Meter(live, ceiling, trace);
                 using var host = Composition.Build(store, meter, live);

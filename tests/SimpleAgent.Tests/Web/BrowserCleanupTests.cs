@@ -3,6 +3,7 @@ using Xunit;
 
 namespace SimpleAgent.Tests;
 
+[Collection(nameof(ProcessStartupCollection))]
 [Trait("Category", "Web")]
 public sealed class BrowserCleanupTests
 {

@@ -32,6 +32,33 @@ public sealed class TraceTests : IDisposable
         Assert.Equal(2, sender.Requests.Count);
     }
 
+    [Fact]
+    public async Task FasterParallelBranchWaitsForItsOwnFrameAsync()
+    {
+        var sender = new ScriptedHandler("west response", "east response");
+        using var recording = new TraceTransport(_directory.FullName, sender);
+        using var client = Client(recording);
+        await SendAsync(client, """{"input":"west"}""");
+        await SendAsync(client, """{"input":"east"}""");
+        recording.Complete(_directory.FullName, new { accepted = true });
+        using var trace = new TraceTransport(_directory.FullName, null, parallel: true);
+        using var replay = Client(trace);
+        var east = SendAsync(replay, """{"input":"east"}""");
+        Assert.False(east.IsCompleted);
+        Assert.Equal("west response", await SendAsync(replay, """{"input":"west"}"""));
+        Assert.Equal("east response", await east);
+        trace.Complete(Output(), new { accepted = true });
+        using var serial = new TraceTransport(_directory.FullName, null);
+        using var alternate = Client(serial);
+        await Assert.ThrowsAsync<InvalidDataException>(() => SendAsync(alternate, """{"input":"east"}"""));
+        using var changed = new TraceTransport(_directory.FullName, null, parallel: true);
+        using var divergent = Client(changed);
+        var waiting = SendAsync(divergent, """{"input":"east"}""");
+        await Assert.ThrowsAsync<InvalidDataException>(() => SendAsync(divergent, """{"input":"other"}"""));
+        await Assert.ThrowsAsync<InvalidDataException>(() => waiting);
+        Assert.Throws<InvalidDataException>(() => changed.Complete(Output(), new { accepted = true }));
+    }
+
     private string Output() => _directory.CreateSubdirectory(Guid.NewGuid().ToString()).FullName;
 
     private static HttpClient Client(TraceTransport handler)

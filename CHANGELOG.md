@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.111.1** reports the [stability evaluation](docs/stability-evaluation.md), synchronizes parallel offline replay and isolates process startup tests.
+
 **v2.111.0** freezes twelve independent pairs and the [stability evaluation](docs/stability-evaluation.md) protocol.
 
 **v2.110.0** exercises SQLite upgrade compatibility and adaptive restart with untrusted input in the [readiness checks](docs/release-readiness.md).
