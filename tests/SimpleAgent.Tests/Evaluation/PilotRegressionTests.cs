@@ -481,6 +481,11 @@ public sealed class PilotRegressionTests : IDisposable
     [InlineData("""{"result":"1","first":"a","second":"b","extra":"c"}""")]
     [InlineData("""{"result":"1","first":"a\nb","second":"c"}""")]
     [InlineData("""{"result":"1","first":"a","second":null}""")]
+    [InlineData("""{"result":"Answer: 1\na\nc","first":"a","second":"b"}""")]
+    [InlineData("""{"result":"Answer: 1\nb\na","first":"a","second":"b"}""")]
+    [InlineData("""{"result":"Answer: 1\na\nb\nextra","first":"a","second":"b"}""")]
+    [InlineData("""{"result":"Result: 1\na\nb","first":"a","second":"b"}""")]
+    [InlineData("""{"result":"Answer:  \na\nb","first":"a","second":"b"}""")]
     public void RejectsInvalidDocumentFields(string text) =>
         Assert.Throws<InvalidDataException>(() => SimpleAgent.OpenAI.DocumentReportFormat.Render("Answer:", text));
 
@@ -1146,19 +1151,22 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StopAsync();
     }
 
-    [Fact]
-    public async Task RoutedSinglePublishesVerifiableSourcesAndChargesEveryTurnAsync()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RoutedSinglePublishesVerifiableSourcesAndChargesEveryTurnAsync(bool duplicate)
     {
         var sample = AutonomousPilot.QualificationSuite.Cases.Single(row => row.Id == "patron");
         var paths = sample.WriteFiles(_directory.FullName);
         var pdf = await AgentHost.LoadAttachmentAsync(paths[0], default);
         var report = JsonSerializer.Serialize(new
         {
-            result = sample.Expected, first = sample.WestLine, second = sample.EastLine
+            result = duplicate ? $"Result: {sample.Expected}\n{sample.WestLine}\n{sample.EastLine}" : sample.Expected,
+            first = sample.WestLine, second = sample.EastLine
         });
         var handler = new ScriptedHandler(
-            Complete("primary", Read("page", sample.WestName, "file1", pdf.Pdf!.CurrentSignedPage!.Value)),
-            Complete("switch", Call("select", "select_attachment", """{"number":2}""")),
+            Complete("primary", Read("page", sample.WestName, "file1", pdf.Pdf!.CurrentSignedPage!.Value),
+                Call("select", "select_attachment", """{"number":2}""")),
             Complete("second", Read("right", sample.EastName, "file2")),
             Complete("report", Message(report)));
         using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
@@ -1169,7 +1177,7 @@ public sealed class PilotRegressionTests : IDisposable
         Assert.Equal(WorkState.Completed, job.State);
         Assert.Equal(WorkStrategy.Single, job.Route!.Strategy);
         Assert.Null(job.Route.FallbackFrom);
-        Assert.Equal(4, handler.Requests.Count);
+        Assert.Equal(3, handler.Requests.Count);
         Assert.Equal(handler.Requests.Count, job.Requests);
         Assert.False(job.MissingUsage);
         Assert.True(sample.Correct(job.Results[^1]));

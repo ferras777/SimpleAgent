@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.117.1** accepts a duplicated three-line result only when its label and both citations agree with the structured fields. The [real Adaptive regression](docs/routed-evaluation.md) on v2.117.0 passed 23 of 24 attempts.
+
 **v2.117.0** adds a bounded real Adaptive regression run with recorded route changes, per-task request limits and two-round scoring.
 
 **v2.116.0** lets a later full text read resolve a speculative phrase miss in a verified two-source name lookup. Quoted requirements and missing signed pages still block completion.

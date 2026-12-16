@@ -19,7 +19,21 @@ internal static class DocumentReportFormat
             var report = json.RootElement;
             if (report.EnumerateObject().Count() == _fields.Length)
             {
-                return $"{prefix} {Value(report, RESULT)}\n{Value(report, FIRST)}\n{Value(report, SECOND)}";
+                string first = Value(report, FIRST);
+                string second = Value(report, SECOND);
+                string result = Value(report, RESULT);
+                if (result.Contains(LF))
+                {
+                    // Accept a duplicated display only when the two independent fields agree verbatim.
+                    if (result.Split(LF) is not [var line, var left, var right] || left != first || right != second
+                        || !line.StartsWith(prefix + " ", StringComparison.Ordinal)
+                        || string.IsNullOrWhiteSpace(line[prefix.Length..]))
+                    {
+                        throw new InvalidDataException(INVALID);
+                    }
+                    return result;
+                }
+                return $"{prefix} {result}\n{first}\n{second}";
             }
         }
         catch (JsonException error)
@@ -32,11 +46,12 @@ internal static class DocumentReportFormat
     private static string Value(JsonElement report, string field)
     {
         if (!report.TryGetProperty(field, out var item) || item.ValueKind != JsonValueKind.String
-            || item.GetString()?.Trim() is not { Length: > 0 } value || value.ReplaceLineEndings(LF).Contains(LF))
+            || item.GetString()?.ReplaceLineEndings(LF) is not { } value || string.IsNullOrWhiteSpace(value)
+            || field != RESULT && value.Contains(LF))
         {
             throw new InvalidDataException(INVALID);
         }
-        return value;
+        return value.Contains(LF) ? value : value.Trim();
     }
 
     private const char OBJECT_START = '{';
