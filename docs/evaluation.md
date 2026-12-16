@@ -125,6 +125,9 @@ See the [v2.112.0 regression results](stability-evaluation.md#offline-regression
 
 ## Proposed v3.0.0 release criteria
 
+The [first 3.0 candidate](release-candidate.md) introduces a fresh twelve-pair suite
+for comparing Single, checked sequential and checked parallel on identical inputs.
+
 Run the [release readiness checklist](release-readiness.md) on the frozen candidate.
 
 The [v2.118.0 evaluation](independent-adaptive.md) qualified Adaptive on new documents.

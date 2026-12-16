@@ -39,9 +39,23 @@ QUALIFICATION = {
     "fellowship": "parallel", "printing": "sequential", "station": "single",
     "vials": "parallel", "soundcheck": "sequential", "patron": "single",
 }
+RC = {
+    "facade": "parallel", "seeds": "sequential", "classes": "single",
+    "soloists": "parallel", "garland": "sequential", "potatoes": "single",
+    "ceramics": "parallel", "instructors": "sequential", "residence": "single",
+    "envelopes": "parallel", "pipework": "sequential", "harbour": "single",
+}
 FIXTURES = Path(__file__).parent / "AutonomousPilot" / "Fixtures"
 ORDER = [(case, mode) for i, case in enumerate(CASES)
          for mode in pilot.MODES[i % len(pilot.MODES):] + pilot.MODES[:i % len(pilot.MODES)]]
+
+
+def check_rc(directory):
+    manifest = json.loads((directory / "round.json").read_text(encoding="utf-8-sig"))
+    routes = manifest.get("routes")
+    if manifest["live"] is not False or routes != RC or list(routes) != list(RC):
+        raise ValueError("Expected the frozen release candidate rehearsal")
+    verify_fixtures(directory, RC)
 
 
 def load(directory, adaptive=False, routes=ROUTES, modes=pilot.MODES):
@@ -95,12 +109,12 @@ def projected(rows, routes=ROUTES):
 
 
 def assess(directories, adaptive=False, candidate=False, evidence=False, stability=False,
-           qualification=False):
-    if sum((adaptive, candidate, evidence, stability, qualification)) > 1:
+           qualification=False, rc=False):
+    if sum((adaptive, candidate, evidence, stability, qualification, rc)) > 1:
         raise ValueError("Choose only one evaluation suite")
-    routes = (QUALIFICATION if qualification else STABILITY if stability else EVIDENCE if evidence
+    routes = (RC if rc else QUALIFICATION if qualification else STABILITY if stability else EVIDENCE if evidence
               else CANDIDATE if candidate else ROUTES)
-    adaptive = adaptive or candidate or evidence or stability or qualification
+    adaptive = adaptive or candidate or evidence or stability or qualification or rc
     if not 1 <= len(directories) <= 2:
         raise ValueError("Supply one or two rounds")
     rounds = [load(directory, adaptive, routes) for directory in directories]
@@ -135,7 +149,14 @@ if __name__ == "__main__":
     suite.add_argument("--evidence", action="store_true")
     suite.add_argument("--stability", action="store_true")
     suite.add_argument("--qualification", action="store_true")
+    suite.add_argument("--rc", action="store_true")
+    suite.add_argument("--check-rc", action="store_true")
     cli.add_argument("rounds", nargs="+", type=Path)
     args = cli.parse_args()
-    print(json.dumps(assess(args.rounds, args.adaptive, args.candidate, args.evidence, args.stability,
-                            args.qualification), indent=2))
+    if args.check_rc:
+        if len(args.rounds) != 1:
+            cli.error("Supply one rehearsal directory")
+        check_rc(args.rounds[0])
+    else:
+        print(json.dumps(assess(args.rounds, args.adaptive, args.candidate, args.evidence, args.stability,
+                                args.qualification, args.rc), indent=2))

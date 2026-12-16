@@ -1,0 +1,3 @@
+C1 | cohort F | tentative | Alba
+C3 | cohort E | assigned | Alba
+C6 | cohort F | assigned | Keir

@@ -1,0 +1,4 @@
+S1 | twilight | booked | Ravi
+S2 | twilight | tentative | Jana
+S7 | morning | booked | Jana
+S8 | twilight | booked | Lila

@@ -2,7 +2,7 @@
 
 **SimpleAgent** is a .NET 10 research agent built with Microsoft Agent Framework. It can search the web, read documents, join spreadsheets and check calculations. The CLI and **SealBot**, its Windows desktop app, share the same agent and tools.
 
-[Get started](docs/getting-started.md) · [SealBot guide](docs/sealbot.md) · [CLI reference](docs/cli-reference.md) · [Release history](CHANGELOG.md)
+[Get started](docs/getting-started.md) · [SealBot guide](docs/sealbot.md) · [CLI reference](docs/cli-reference.md) · [Release history](CHANGELOG.md) · [3.0 RC1](docs/release-candidate.md)
 
 ## SealBot for Windows
 
