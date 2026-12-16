@@ -17,12 +17,12 @@ internal sealed record WorkRecord(string Category, string Condition, string Valu
     internal static bool Eligible(WorkConstraints constraints, WorkSource source, string quote)
     {
         var rows = Lines(source).Select(line => line.Trim()).ToArray();
-        var records = rows.Select(Parse).OfType<WorkRecord>().ToArray();
+        var records = rows.Select(CodedRecord.Parse).OfType<CodedRecord>().ToArray();
         if (records.Length == 0)
         {
             return Parse(quote) is null;
         }
-        if (Parse(quote) is not { } selected || !rows.Contains(quote.Trim(), StringComparer.Ordinal))
+        if (CodedRecord.Parse(quote) is not { } selected || !rows.Contains(quote.Trim(), StringComparer.Ordinal))
         {
             return false;
         }
@@ -30,18 +30,8 @@ internal sealed record WorkRecord(string Category, string Condition, string Valu
         {
             return false;
         }
-        if ((constraints.AllowUnknown || constraints.AllowAmbiguous)
-            && records.Any(row => row.SameField(selected) && row != selected))
-        {
-            return false;
-        }
-        return Matches(selected.Category, records.Select(row => row.Category), constraints)
-            && Matches(selected.Condition, records.Select(row => row.Condition), constraints);
-    }
-
-    private static bool Matches(string selected, IEnumerable<string> candidates, WorkConstraints constraints)
-    {
-        return constraints.Mentions(selected) || !candidates.Any(constraints.Mentions);
+        return RecordSelection.Eligible(selected, records, constraints.Terms,
+            constraints.AllowUnknown || constraints.AllowAmbiguous);
     }
 
     internal static bool Supports(WorkConstraints constraints, string value, IReadOnlyList<string> records)

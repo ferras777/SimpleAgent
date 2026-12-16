@@ -5,8 +5,9 @@ namespace SimpleAgent.Models.Tools;
 /// <summary>A decimal result and its equation, produced by the same arithmetic operation.</summary>
 public sealed class Calculation
 {
-    private Calculation(decimal value, string equation, decimal left, decimal right)
+    private Calculation(ArithmeticOperation operation, decimal value, string equation, decimal left, decimal right)
     {
+        Operation = operation;
         Value = value;
         Equation = equation;
         Left = left;
@@ -29,9 +30,11 @@ public sealed class Calculation
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         };
         string equation = string.Create(CultureInfo.InvariantCulture, $"{left} {symbol} {right} = {result}");
-        return new Calculation(result, equation, left, right);
+        return new Calculation(operation, result, equation, left, right);
     }
 
+    /// <summary>Gets the operation performed by the calculator.</summary>
+    public ArithmeticOperation Operation { get; }
     /// <summary>Gets the first operand used by the calculator.</summary>
     public decimal Left { get; }
     /// <summary>Gets the second operand used by the calculator.</summary>
