@@ -75,6 +75,12 @@ internal sealed record WorkConstraints(WorkResultKind Result, ImmutableArray<str
             {
                 throw WorkPlanIssue.Invalid(CHAIN, "Use the preceding sum or difference as dividend.", index + 1);
             }
+            if (operation == ArithmeticOperation.Subtract && _sameDivisor.IsMatch(item.Goal.Split(LINE_END)[0])
+                && WorkFormula.Parse(item, steps, index) is { Operation: ArithmeticOperation.Divide } quotient
+                && WorkFormula.Parse(item, steps, index - 1)?.Right != quotient.Right)
+            {
+                throw WorkPlanIssue.Invalid("formula_divisor", "Divide by the quantity subtracted.", index + 1);
+            }
         }
     }
 
@@ -94,6 +100,7 @@ internal sealed record WorkConstraints(WorkResultKind Result, ImmutableArray<str
 
     internal const string CHAIN = "formula_dividend";
     private const string END_BINDING = "] ";
+    private const char LINE_END = '\n';
     private const int MIN_STEM = 3;
     private const string PLURAL = "s";
     private const RegexOptions OPTIONS = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase
@@ -109,5 +116,6 @@ internal sealed record WorkConstraints(WorkResultKind Result, ImmutableArray<str
     private static readonly Regex _ambiguous = new(@"\b(?:or ambiguous|или неоднозначно)\b", OPTIONS);
     private static readonly Regex _sum = new(@"\bdivide the sum by\b", OPTIONS);
     private static readonly Regex _remainder = new(@"\bdivide the remainder by\b", OPTIONS);
+    private static readonly Regex _sameDivisor = new(@"\bdivide the remainder by the same\b", OPTIONS);
     private static readonly Regex _subtract = new(@"\bsubtract\b", OPTIONS);
 }

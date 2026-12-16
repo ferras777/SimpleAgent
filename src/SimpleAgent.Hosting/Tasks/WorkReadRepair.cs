@@ -36,7 +36,8 @@ internal static class WorkReadRepair
             }
             foreach (var id in new[] { formula.Left, formula.Right }.Where(ids.Contains))
             {
-                if (evidence.Facts.FirstOrDefault(fact => fact.Id == id) is not { } input || !Eligible(input))
+                string selected = evidence.Operand?.FactId ?? id;
+                if (evidence.Facts.FirstOrDefault(fact => fact.Id == selected) is not { } input || !Eligible(input))
                 {
                     return OPERAND + id;
                 }

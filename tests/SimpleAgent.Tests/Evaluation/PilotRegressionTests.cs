@@ -184,7 +184,7 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StartAsync();
         var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
         var job = await host.Services.GetRequiredService<IWorkEngine>()
-            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+            .CreateAsync(sample.Id, "Review the evidence. " + sample.Goal, setup, null, default);
         Assert.Equal(WorkState.NeedsReview, job.State);
         Assert.Contains("subject", job.Error);
         Assert.Contains("F1.1", job.Error);
@@ -787,7 +787,7 @@ public sealed class PilotRegressionTests : IDisposable
     [InlineData("returns", false, false, "C3 | keyboard | confirmed | 14", "monitor")]
     [InlineData("spools", true, false, "S7 | copper | compact | 20", "standard")]
     [InlineData("trays", false, true, "K4 | red | boxed | 198", "loose")]
-    public async Task RepeatsOnlyTheInvalidOperandAsync(string id, bool parallel, bool west, string wrong, string filter)
+    public async Task BindsTheOnlyMatchingOperandAsync(string id, bool parallel, bool west, string wrong, string filter)
     {
         var sample = AutonomousPilot.ReleaseSuite.Cases.Single(row => row.Id == id);
         var paths = sample.WriteFiles(_directory.FullName);
@@ -849,10 +849,18 @@ public sealed class PilotRegressionTests : IDisposable
         var job = await host.Services.GetRequiredService<IWorkEngine>()
             .CreateAsync(sample.Id, sample.Goal, setup, null, default);
         Assert.True(job.State == WorkState.Completed, job.Error);
-        Assert.Equal(1, job.Repairs);
+        job = host.Services.GetRequiredService<IWorkStore>().Get(sample.Id);
+        Assert.Equal(0, job.Repairs);
         Assert.True(job.Evidence[^1].RenderedLocally);
-        Assert.Equal(7, job.Requests);
-        Assert.Equal(2, attempts);
+        Assert.Equal(5, job.Requests);
+        Assert.Equal(1, attempts);
+        string expected = west ? "F1.2" : "F2.2";
+        Assert.Equal(expected, job.Evidence[west ? 0 : 1].Operand?.FactId);
+        var executed = job.Evidence[2].ExecutedFormula!;
+        Assert.Equal(expected, west ? executed.Left : executed.Right);
+        var planned = WorkFormula.Parse(job, job.Steps, 2)!;
+        Assert.Equal(planned, planned.Bind(job with { FixedOperands = true }));
+        Assert.Equal(executed, planned.Bind(job));
         Assert.Equal(2, job.Timeline.Count(request => !request.Planning && request.Step == (west ? 2 : 1)));
         Assert.Empty(job.Buffered);
         Assert.True(sample.Correct(job.Results[^1]));
