@@ -6,6 +6,7 @@
   <ItemGroup>
     <None Include="../../build/AutonomousPilot/Fixtures/**/*" Link="Fixtures/%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../build/AutonomousPilot/ReleaseSuite.cs" Link="Evaluation/ReleaseSuite.cs" />
     <Compile Include="../../build/AutonomousPilot/Case.cs" Link="Evaluation/PilotCase.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="coverlet.collector" PrivateAssets="all" />

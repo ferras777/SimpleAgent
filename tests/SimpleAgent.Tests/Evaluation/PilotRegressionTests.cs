@@ -648,6 +648,81 @@ public sealed class PilotRegressionTests : IDisposable
         Assert.Null(WorkEvidence.SavedDocument([first with { Sources = [] }], claim));
     }
 
+    [Theory]
+    [InlineData("beacon", "no", "parallel")]
+    [InlineData("freight", "yes", "sequential")]
+    [InlineData("relay", "Ravi", "parallel")]
+    [InlineData("canal", "Cedar", "sequential")]
+    public async Task RepairsIncorrectDecisionsUsingExistingObservationsAsync(string id, string wrong, string mode)
+    {
+        var sample = AutonomousPilot.ReleaseSuite.Cases.Single(row => row.Id == id);
+        var paths = sample.WriteFiles(_directory.FullName);
+        var reads = new Dictionary<string, object>();
+        foreach (var path in paths)
+        {
+            var file = await AgentHost.LoadAttachmentAsync(path, default);
+            reads[file.Name] = file.Sheets is [var sheet]
+                ? Call("read", "table_read",
+                    JsonSerializer.Serialize(new { sheet = sheet.Name, range = $"A1:E{sheet.Rows}" }))
+                : Read("read", file.Name, pdfPage: file.Pdf?.CurrentSignedPage ?? 1);
+        }
+        int reports = 0;
+        var handler = new ScriptedHandler
+        {
+            Respond = request =>
+            {
+                if (request.TryGetProperty("previous_response_id", out var previous))
+                {
+                    bool west = previous.GetString() == sample.WestName;
+                    string valid = west ? sample.WestLine : sample.EastLine;
+                    string other = (id, west) switch
+                    {
+                        ("relay", true) => "A2 | relay | expired | Ravi",
+                        ("relay", false) => "R3 | reserve | confirmed | Ravi",
+                        ("canal", true) => "L4 | lock | active | Cedar",
+                        ("canal", false) => "B11 | evening | confirmed | Cedar",
+                        _ => valid
+                    };
+                    string[] facts = valid == other ? [valid] : [other, valid];
+                    string observation = request.GetProperty("input")[0].GetProperty("output").GetString()!;
+                    Assert.All(facts, fact => Assert.Contains(fact, observation));
+                    return Complete("rows", Message(JsonSerializer.Serialize(new { facts })));
+                }
+                if (request.TryGetProperty("stream", out var stream) && stream.GetBoolean())
+                {
+                    var input = request.GetProperty("input");
+                    string text = (input.ValueKind == JsonValueKind.String ? input : input[0].GetProperty("content"))
+                        .GetString()!;
+                    using var context = JsonDocument.Parse(text.Split('\n')[^1]);
+                    if (context.RootElement.GetProperty("boundDocument").GetString() is { } file)
+                    {
+                        return Complete(file, reads[file]);
+                    }
+                    bool repair = reports++ > 0;
+                    int ordinal = repair && id is "relay" or "canal" ? 2 : 1;
+                    return Complete("report", Message(JsonSerializer.Serialize(new
+                    {
+                        decision = "Result: " + (repair ? sample.Expected : wrong),
+                        support = new[] { $"F1.{ordinal}", $"F2.{ordinal}" }, fulfilled = true
+                    })));
+                }
+                return Reply(sample, mode, request, facts: true);
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.True(job.State == WorkState.Completed, job.Error);
+        Assert.Equal(1, job.Repairs);
+        Assert.Equal(2, job.Tools);
+        Assert.Equal(7, job.Requests);
+        Assert.True(sample.Correct(job.Results[^1]));
+        Assert.True(sample.Located(job.Results[^1], null, job));
+        await host.StopAsync();
+    }
+
     private static string? Operation(PilotCase sample) => sample.Id switch
     {
         "stock" or "registry" or "dispatch" => "add",
