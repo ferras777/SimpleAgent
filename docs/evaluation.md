@@ -47,9 +47,10 @@ dotnet run --project build/AutonomousPilot -c Release -- --replay obj/replay --e
 
 Replay has no network sender. It runs the current harness and local tools on the suite fixtures.
 It compares each request body digest in order, then checks the final observations, including
-the checked plan, committed and pending evidence and rejection counts. Changed inputs, different
-branch ordering, a different date in the instructions, missing frames and unused responses can
-invalidate a replay. The first divergence stops the run. Review the saved observations before
+the checked plan, committed and pending evidence and rejection counts. In parallel mode a branch that
+arrives early may wait up to five seconds per intervening frame for its sibling to advance.
+It can only receive the next exact match. Changed inputs, a different date in the instructions,
+missing frames and unused responses can invalidate a replay. The first divergence stops the run. Review the saved observations before
 drawing conclusions. Replays cannot qualify as live rounds. Older result files without response
 frames can only support targeted regression tests.
 
@@ -57,8 +58,8 @@ frames can only support targeted regression tests.
 
 Run the [release readiness checklist](release-readiness.md) on the frozen candidate.
 
-The [v2.111.0 protocol](stability-evaluation.md) uses twelve new file pairs.
-The [v2.105.0 evaluation](evidence-evaluation.md) did not pass. Single remains the default.
+The [v2.111.0 evaluation](stability-evaluation.md) missed the per-round target for Single.
+Single remains the default. See the [previous evaluation](evidence-evaluation.md) for v2.105.0.
 The [v2.99.0](candidate-evaluation.md) and [v2.92.0](adaptive-evaluation.md) reports cover earlier cases.
 
 Treat autonomous tasks as opt-in while the checks below are open. Freeze the candidate,
@@ -76,7 +77,7 @@ timeouts, refusals and requests for review. A change to the candidate starts a n
 
 These thresholds are proposed project policy. Passing the release checks and changing the
 default are separate decisions. The default may remain Single at v3.0.0. Run the independent
-evaluation only with its own approved budget. The five earlier suites and all four sets of twelve release pairs are now
+evaluation only with its own approved budget. The five earlier suites and all five sets of twelve release pairs are now
 regression inputs and cannot serve as new held-out cases.
 
 ## Compare two revisions

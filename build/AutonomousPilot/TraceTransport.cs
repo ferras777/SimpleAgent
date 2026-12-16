@@ -8,9 +8,10 @@ namespace AutonomousPilot;
 /// <summary>Records synthetic pilot responses or serves an exact sequence with no network fallback.</summary>
 internal sealed class TraceTransport : HttpMessageHandler
 {
-    internal TraceTransport(string store, HttpMessageHandler? sender)
+    internal TraceTransport(string store, HttpMessageHandler? sender, bool parallel = false)
     {
         _store = store;
+        _parallel = parallel;
         if (sender is null)
         {
             _expected = JsonSerializer.Deserialize<TraceFrame[]>(File.ReadAllBytes(Path.Combine(store, EXCHANGES)))
@@ -31,12 +32,7 @@ internal sealed class TraceTransport : HttpMessageHandler
         string digest = Convert.ToHexString(SHA256.HashData(bytes));
         if (_sender is null)
         {
-            if (slot >= _expected.Length || _expected[slot].Fingerprint != digest)
-            {
-                _mismatch = true;
-                throw new InvalidDataException($"Replay diverged at request {slot + 1}.");
-            }
-            var frame = _expected[slot];
+            var frame = await NextAsync(digest, token);
             var content = new ByteArrayContent(frame.Body);
             content.Headers.ContentType = MediaTypeHeaderValue.Parse(frame.MediaType);
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
@@ -63,11 +59,54 @@ internal sealed class TraceTransport : HttpMessageHandler
         }
     }
 
+    private async Task<TraceFrame> NextAsync(string digest, CancellationToken token)
+    {
+        // A faster replay branch can reach its next request before the other branch has started.
+        // Wait for that branch to consume the intervening frames. Never skip or reorder a frame.
+        while (true)
+        {
+            Task advance;
+            lock (_frames)
+            {
+                if (!_mismatch && _next < _expected.Length && _expected[_next].Fingerprint == digest)
+                {
+                    var frame = _expected[_next++];
+                    _advanced.TrySetResult();
+                    _advanced = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    return frame;
+                }
+                if (_mismatch || !_parallel || !_expected.Skip(_next).Any(frame => frame.Fingerprint == digest))
+                {
+                    throw Divergence();
+                }
+                advance = _advanced.Task;
+            }
+            try
+            {
+                await advance.WaitAsync(_branchTimeout, token);
+            }
+            catch (TimeoutException)
+            {
+                lock (_frames)
+                {
+                    throw Divergence();
+                }
+            }
+        }
+    }
+
+    private InvalidDataException Divergence()
+    {
+        _mismatch = true;
+        _advanced.TrySetResult();
+        return new InvalidDataException($"Replay diverged at request {_next + 1}.");
+    }
+
     internal void Complete(string output, object observations)
     {
         if (_sender is null)
         {
-            if (_mismatch || _count != _expected.Length)
+            if (_mismatch || _next != _expected.Length || _count != _expected.Length)
             {
                 throw new InvalidDataException("Replay request mismatch or unused responses.");
             }
@@ -111,6 +150,10 @@ internal sealed class TraceTransport : HttpMessageHandler
     private readonly HttpMessageInvoker? _sender;
     private readonly TraceFrame[] _expected = [];
     private readonly SortedDictionary<int, TraceFrame> _frames = [];
+    private static readonly TimeSpan _branchTimeout = TimeSpan.FromSeconds(5);
+    private readonly bool _parallel;
+    private TaskCompletionSource _advanced = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _next;
     private volatile bool _mismatch;
     private int _count;
 }
