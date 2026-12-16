@@ -24,7 +24,8 @@ internal static class Program
             return;
         }
         string? playback = null;
-        bool record = args is [RECORD, _, _];
+        bool resume = args is [RESUME, _, _];
+        bool record = resume || args is [RECORD, _, _];
         bool rescore = args is [RESCORE, _, _, _];
         if (args is [REPLAY or RESCORE, var destination, var suite, var sourceRoot])
         {
@@ -54,19 +55,21 @@ internal static class Program
             || cases == EvidenceSuite.Cases || cases == StabilitySuite.Cases || cases == QualificationSuite.Cases;
         bool release = cases == ReleaseSuite.Cases || adaptive;
         int ceiling = release ? ReleaseSuite.CEILING : Meter.CEILING;
-        if (Directory.Exists(args[1])
+        if (Directory.Exists(args[1]) != resume || resume && !release
             || cases.Length * _modes.Length * Composition.LIMIT > ceiling)
         {
             throw new ArgumentException("Check the request ceiling and choose a new output directory.");
         }
         bool live = args[0] == LIVE;
         string root = Directory.CreateDirectory(args[1]).FullName;
-        if (release)
+        if (release && !resume)
         {
             var routes = adaptive ? cases.ToDictionary(sample => sample.Id, SelectStrategy) : null;
             await ReleaseSuite.VerifyAsync(root, live, cases, routes);
         }
-        using var report = new StreamWriter(File.Open(Path.Combine(root, "results.jsonl"), FileMode.CreateNew))
+        using var lease = record && release ? RoundJournal.Open(root, resume, args[^1], _modes, cases) : null;
+        using var report = new StreamWriter(File.Open(Path.Combine(root, "results.jsonl"),
+            resume ? FileMode.Create : FileMode.CreateNew))
         {
             AutoFlush = true
         };
@@ -82,7 +85,13 @@ internal static class Program
             {
                 string mode = _modes[(index + offset) % _modes.Length];
                 string name = $"{sample.Id}-{mode}";
-                string store = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
+                string store = Path.Combine(root, name);
+                if (resume && RoundJournal.Restore(store, sample.Id, mode) is { } saved)
+                {
+                    report.WriteLine(saved);
+                    continue;
+                }
+                Directory.CreateDirectory(store);
                 TraceTransport? trace = playback is not null
                     ? new(Path.Combine(playback, name), null, parallel: mode == PARALLEL)
                     : record ? new(store, new HttpClientHandler { AllowAutoRedirect = false }) : null;
@@ -170,9 +179,13 @@ internal static class Program
         }, rescore && mode == SINGLE && run is not null && run.Answer != run.ResearchAnswer
             && sample.Correct(run.Answer) && sample.Located(run.Answer, run, null)
             && sample.CalculatorVerified(run, null) is not false);
+        if (meter.Trace is { Recording: true })
+        {
+            RoundJournal.Save(store, row);
+        }
         report.WriteLine(row);
         Console.Error.WriteLine(row);
-        if (failure != null && (meter.TransportError || meter.Calls == 0))
+        if (meter.Fatal || failure != null && meter.Calls == 0)
         {
             throw new InvalidOperationException("Run interrupted. Inspect the partial report.");
         }
@@ -251,6 +264,7 @@ internal static class Program
 
     private const string RESCORE = "--rescore";
     private const string REPLAY = "--replay";
+    private const string RESUME = "--resume";
     private const string RECORD = "--record";
     private const string SINGLE = "single";
     private const string SEQUENTIAL = "sequential";

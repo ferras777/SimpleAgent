@@ -91,9 +91,89 @@ public sealed class TraceTests : IDisposable
         Assert.Throws<InvalidDataException>(() => other.Complete(Output(), new { accepted = true }, true));
     }
 
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public async Task RepeatsAnExplicitOverloadOnlyOnceWithinTheOriginalBudgetAsync(int allowance, bool twice)
+    {
+        const string busy = "data: {\"type\":\"error\",\"error\":{\"code\":\"server_is_overloaded\"}}\n\n";
+        var transport = new ScriptedHandler(busy, twice ? busy : "ok");
+        using var recording = new TraceTransport(_directory.FullName, transport);
+        using var retry = new OverloadRetry(new SimpleAgent.Evaluation.EvaluationBudget(allowance, recording), true);
+        using var client = Client(retry);
+        if (allowance == 1)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => SendAsync(client, "{}"));
+            Assert.Single(transport.Requests);
+            return;
+        }
+        Assert.Equal(twice ? busy : "ok", await SendAsync(client, "{}"));
+        Assert.Equal(2, transport.Requests.Count);
+        recording.Complete(_directory.FullName, new { accepted = !twice });
+        using var playback = new TraceTransport(_directory.FullName, null);
+        Assert.True(playback.RetryEnabled);
+        using var replay = Client(new OverloadRetry(playback, true));
+        Assert.Equal(twice ? busy : "ok", await SendAsync(replay, "{}"));
+        playback.Complete(Output(), new { accepted = !twice });
+    }
+
+    [Theory]
+    [InlineData("data: {\"type\":\"response.output_item.done\"}\n\ndata: {\"type\":\"error\",\"error\":{\"code\":\"server_is_overloaded\"}}\n\n")]
+    [InlineData("data: {\"type\":\"error\",\"error\":{\"code\":\"expired_secret_key\"}}\n\n")]
+    [InlineData("data: {\"type\":\"error\",\"error\":{\"code\":\"server_is_overloaded\",\"headers\":{\"retry-after\":\"90\"}}}\n\n")]
+    public async Task RefusesToRetryPartialOutputOrOtherFailuresAsync(string body)
+    {
+        var sender = new ScriptedHandler(body);
+        using var client = Client(new OverloadRetry(sender, true));
+        Assert.Equal(body, await SendAsync(client, "{}"));
+        Assert.Single(sender.Requests);
+    }
+
+    [Fact]
+    public async Task ATransportFailureIsRecordedAndReplayedWithoutAnotherSendAsync()
+    {
+        var sender = new ScriptedHandler { Respond = _ => throw new HttpRequestException("offline") };
+        using var recording = new TraceTransport(_directory.FullName, sender);
+        using var client = Client(new OverloadRetry(recording, true));
+        await Assert.ThrowsAsync<HttpRequestException>(() => SendAsync(client, "{}"));
+        recording.Complete(_directory.FullName, new { failure = "transport" });
+        using var playback = new TraceTransport(_directory.FullName, null);
+        using var replay = Client(playback);
+        await Assert.ThrowsAsync<HttpRequestException>(() => SendAsync(replay, "{}"));
+        playback.Complete(Output(), new { failure = "transport" });
+        Assert.Single(sender.Requests);
+    }
+
+    [Fact]
+    public void ResumeKeepsTheOriginalInputsAndNeverRepeatsStartedSlots()
+    {
+        var root = Output();
+        File.WriteAllText(Path.Combine(root, "round.json"), "{}");
+        var sample = StabilitySuite.Cases[0];
+        var inputs = sample.WriteFiles(Directory.CreateDirectory(Path.Combine(root, sample.Id)).FullName);
+        using (RoundJournal.Open(root, false, "example", ["single"], [sample]))
+        {
+            Assert.Throws<IOException>(() => RoundJournal.Open(root, true, "example", ["single"], [sample]));
+        }
+        using (RoundJournal.Open(root, true, "example", ["single"], [sample]))
+        {
+            string store = Path.Combine(root, "sample-single");
+            Assert.Null(RoundJournal.Restore(store, sample.Id, "single"));
+            Directory.CreateDirectory(store);
+            Assert.Contains("Interrupted", RoundJournal.Restore(store, sample.Id, "single"));
+            var row = System.Text.Json.JsonSerializer.Serialize(new { sample.Id, Mode = "single" });
+            RoundJournal.Save(store, row);
+            Assert.Equal(row, RoundJournal.Restore(store, sample.Id, "single"));
+            Assert.Throws<InvalidDataException>(() => RoundJournal.Restore(store, sample.Id, "other"));
+        }
+        File.AppendAllText(inputs[0], "changed");
+        Assert.Throws<InvalidDataException>(() => RoundJournal.Open(root, true, "example", ["single"], [sample]));
+    }
+
     private string Output() => _directory.CreateSubdirectory(Guid.NewGuid().ToString()).FullName;
 
-    private static HttpClient Client(TraceTransport handler)
+    private static HttpClient Client(HttpMessageHandler handler)
     {
         var client = new HttpClient(handler, disposeHandler: false);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "private-header");

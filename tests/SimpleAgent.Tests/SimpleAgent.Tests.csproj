@@ -6,6 +6,8 @@
   <ItemGroup>
     <None Include="../../build/AutonomousPilot/Fixtures/**/*" Link="Fixtures/%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../build/AutonomousPilot/OverloadRetry.cs" Link="Evaluation/OverloadRetry.cs" />
+    <Compile Include="../../build/AutonomousPilot/RoundJournal.cs" Link="Evaluation/RoundJournal.cs" />
     <Compile Include="../../build/AutonomousPilot/TraceFrame.cs" Link="Evaluation/TraceFrame.cs" />
     <Compile Include="../../build/AutonomousPilot/TraceTransport.cs" Link="Evaluation/TraceTransport.cs" />
     <Compile Include="../../build/AutonomousPilot/StabilitySuite.cs" Link="Evaluation/StabilitySuite.cs" />
