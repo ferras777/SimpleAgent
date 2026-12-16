@@ -1,0 +1,3 @@
+C3 | prize V | confirmed | Willow
+C4 | prize X | confirmed | Juniper
+C9 | prize V | proposed | Juniper

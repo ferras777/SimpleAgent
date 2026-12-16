@@ -1,0 +1,4 @@
+T1 | sunrise | accepted | Iris
+T2 | sunrise | offered | Pavel
+T3 | sunset | accepted | Pavel
+T8 | sunrise | accepted | Yara

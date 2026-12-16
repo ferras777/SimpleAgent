@@ -33,6 +33,12 @@ STABILITY = {
     "canvas": "parallel", "workshop": "sequential", "locker": "single",
     "edition": "parallel", "tiles": "sequential", "curator": "single",
 }
+QUALIFICATION = {
+    "mural": "parallel", "guides": "sequential", "granary": "single",
+    "aquarium": "parallel", "ribbon": "sequential", "auditorium": "single",
+    "fellowship": "parallel", "printing": "sequential", "station": "single",
+    "vials": "parallel", "soundcheck": "sequential", "patron": "single",
+}
 FIXTURES = Path(__file__).parent / "AutonomousPilot" / "Fixtures"
 ORDER = [(case, mode) for i, case in enumerate(CASES)
          for mode in pilot.MODES[i % len(pilot.MODES):] + pilot.MODES[:i % len(pilot.MODES)]]
@@ -84,11 +90,13 @@ def projected(rows, routes=ROUTES):
     return result
 
 
-def assess(directories, adaptive=False, candidate=False, evidence=False, stability=False):
-    if sum((adaptive, candidate, evidence, stability)) > 1:
+def assess(directories, adaptive=False, candidate=False, evidence=False, stability=False,
+           qualification=False):
+    if sum((adaptive, candidate, evidence, stability, qualification)) > 1:
         raise ValueError("Choose only one evaluation suite")
-    routes = STABILITY if stability else EVIDENCE if evidence else CANDIDATE if candidate else ROUTES
-    adaptive = adaptive or candidate or evidence or stability
+    routes = (QUALIFICATION if qualification else STABILITY if stability else EVIDENCE if evidence
+              else CANDIDATE if candidate else ROUTES)
+    adaptive = adaptive or candidate or evidence or stability or qualification
     if not 1 <= len(directories) <= 2:
         raise ValueError("Supply one or two rounds")
     rounds = [load(directory, adaptive, routes) for directory in directories]
@@ -122,6 +130,8 @@ if __name__ == "__main__":
     suite.add_argument("--candidate", action="store_true")
     suite.add_argument("--evidence", action="store_true")
     suite.add_argument("--stability", action="store_true")
+    suite.add_argument("--qualification", action="store_true")
     cli.add_argument("rounds", nargs="+", type=Path)
     args = cli.parse_args()
-    print(json.dumps(assess(args.rounds, args.adaptive, args.candidate, args.evidence, args.stability), indent=2))
+    print(json.dumps(assess(args.rounds, args.adaptive, args.candidate, args.evidence, args.stability,
+                            args.qualification), indent=2))
