@@ -292,6 +292,111 @@ public sealed class CodexProviderTests : IResponseProgress, IResearchMemory
     }
 
     [Fact]
+    public async Task SavedTasksResumeOnlyWithTheirProviderAndModelAsync()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var output = new StringWriter();
+            int chats = 0;
+            CodexProvider Codex(string? model) => new(() =>
+            {
+                chats++;
+                return Reply("""{"steps":["Convert"]}""", output);
+            }) { Model = model };
+            async Task<WorkItem> Run(Microsoft.Extensions.Hosting.IHost host, Func<IWorkEngine, Task<WorkItem>> action)
+            {
+                await host.StartAsync();
+                try
+                {
+                    return await action(host.Services.GetRequiredService<IWorkEngine>());
+                }
+                finally
+                {
+                    await host.StopAsync();
+                }
+            }
+
+            using (var host = WorkFixture.Create(root.FullName, new ScriptedHandler(), codex: Codex("other")))
+            {
+                var item = await Run(host, e => e.StartAsync("codex", "Convert", [], false, true, null, default));
+                Assert.Equal(("codex", "other", WorkState.Paused), (item.Provider, item.Model, item.State));
+            }
+            var api = new ScriptedHandler(WorkFixture.PLAN);
+            using (var host = WorkFixture.Create(root.FullName, api))
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    Run(host, e => e.ContinueAsync("codex", false, null, default)));
+                Assert.Empty(api.Requests);
+            }
+            using (var host = WorkFixture.Create(root.FullName, api))
+            {
+                await Run(host, e => e.StartAsync("api", "Convert", [], false, true, null, default));
+            }
+            int planned = chats;
+            foreach (var (name, model) in new[] { ("api", "other"), ("codex", "default") })
+            {
+                using var host = WorkFixture.Create(root.FullName, new ScriptedHandler(), codex: Codex(model));
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    Run(host, e => e.ContinueAsync(name, false, null, default)));
+            }
+            Assert.Equal(planned, chats);
+            using (var host = WorkFixture.Create(root.FullName, new ScriptedHandler(), codex: Codex("other")))
+            {
+                var resumed = await Run(host, e => e.ReplanAsync("codex", null, default));
+                Assert.Equal(WorkState.Paused, resumed.State);
+            }
+            Assert.Equal(planned + 1, chats);
+            Assert.Single(api.Requests);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EvaluationAnswerIsDecodedOnceThroughLocalHistoryAsync(bool search)
+    {
+        using var output = new StringWriter();
+        const string envelope = """{"answer":"42"}""";
+        var options = Options.Create(new OpenAiOptions { UseCodex = true });
+        var evaluation = new ResponsesClient(new CodexProvider(() => Reply(envelope, output, search)), options,
+            this, TimeProvider.System);
+        var turn = await evaluation.SendAsync(
+            new AgentTask("How many?", false, null, answerOnly: true).WithRemainingTurns(1), null, default);
+        Assert.Equal("42", turn.Answer);
+        Assert.Contains("outputSchema", output.ToString());
+        var chat = new ResponsesClient(new CodexProvider(() => Reply(envelope, output, search)), options,
+            this, TimeProvider.System);
+        var ordinary = await chat.SendAsync(new AgentTask("How many?", false, null).WithRemainingTurns(1), null, default);
+        Assert.Equal(envelope, ordinary.Answer);
+    }
+
+    [Fact]
+    public void ForgettingTheCodexThreadKeepsTheNamedApiSession()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var options = Options.Create(new SessionOptions { SessionName = "research", DirectoryPath = root.FullName });
+            var api = new ConversationStore(options);
+            var codex = new ConversationStore(options, true);
+            api.Save(new SimpleAgent.Models.Turns.ResponseId("resp_api"));
+            codex.Save(new SimpleAgent.Models.Turns.ResponseId("thread-old"));
+            codex.Reset();
+            Assert.Null(codex.Load());
+            Assert.Equal("resp_api", api.Load()?.Value);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task ImagesAndReviewSchemasReachCodexWithoutEnablingSearchAsync()
     {
         using var output = new StringWriter();

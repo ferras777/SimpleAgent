@@ -89,7 +89,7 @@ internal sealed class WorkEngine : IWorkEngine
         }
         var item = _store.Create(new WorkItem
         {
-            Name = name, Goal = goal, Model = _model.Value.Model, Provider = Provider, Limits = _limits,
+            Name = name, Goal = goal, Model = Model, Provider = Provider, Limits = _limits,
             Parallel = setup.Parallel && !setup.Mcp,
             Validate = setup.Validate, UseWorkflow = _run.UseWorkflow, ReviewPlan = setup.PlanOnly,
             Files = inputs.ToImmutable(), Web = setup.Web, KnowledgeCount = setup.Knowledge.Length,
@@ -122,7 +122,7 @@ internal sealed class WorkEngine : IWorkEngine
             {
                 throw new InvalidOperationException("Use retry for a failed task or resume for an unfinished task.");
             }
-            if (saved.Model != _model.Value.Model || saved.Provider != Provider)
+            if (saved.Model != Model || saved.Provider != Provider)
             {
                 throw new InvalidOperationException("Restore the original task provider and model.");
             }
@@ -440,7 +440,13 @@ internal sealed class WorkEngine : IWorkEngine
         return INSTRUCTIONS + format + "\n" + context;
     }
 
-    private string Provider => _model.Value.ChatEndpoint?.AbsoluteUri ?? "responses";
+    private string Provider => _provider.GetService<CodexProvider>() is not null ? CODEX
+        : _model.Value.ChatEndpoint?.AbsoluteUri ?? "responses";
+    // The subscription ignores the API model ID, so a task records the Codex selection it actually ran with.
+    private string Model => _provider.GetService<CodexProvider>() is { } codex ? codex.Model ?? CODEX_DEFAULT
+        : _model.Value.Model;
+    private const string CODEX = "codex";
+    private const string CODEX_DEFAULT = "codex-default";
     internal const int MAX_RESULT = 16_000;
     private const int MAX_FILES = 8;
     private const string LOOKUP =

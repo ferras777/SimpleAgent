@@ -17,6 +17,10 @@ internal sealed class ChatFixture : IChatSession
 
     public void ResetConversation() => Resets++;
 
+    public void ForgetSubscription() => Forgets++;
+
+    internal int Forgets { get; private set; }
+
     public Task ConnectAsync(string path, CancellationToken token)
     {
         if (path == "invalid.json")

@@ -127,7 +127,7 @@ public sealed class ResponsesClient : IModelClient
                 ResearchWindow.Fit(history, options, _options.Window!.Value, _trace);
                 deadline.Token.ThrowIfCancellationRequested();
                 var reply = await _provider.GetResponseAsync(history, options, deadline.Token);
-                return _history.Complete(history, reply);
+                return _history.Complete(history, reply, ResponsesRequestBuilder.IsEvaluation(options));
             }
             if (_options.Window is { } limit)
             {

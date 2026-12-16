@@ -38,7 +38,7 @@ internal partial class MainWindow : Window
         {
             if (_desk is null)
             {
-                _desk = new TaskDesk(_conversation.TaskProvider);
+                _desk = new TaskDesk(_conversation.TaskProviderAsync);
                 await _desk.StartAsync(CancellationToken.None);
                 _desk.Model.PropertyChanged += (_, _) => _conversation.SetTaskActivity(!_desk.Model.Idle);
             }

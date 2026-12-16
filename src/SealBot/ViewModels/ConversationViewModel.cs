@@ -15,6 +15,7 @@ internal sealed partial class ConversationViewModel : INotifyPropertyChanged, IC
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SealBot");
         _preferencesPath = Path.Combine(_folder, "models.json");
         _providerFile = Path.Combine(_folder, "provider.txt");
+        _ownerFile = Path.Combine(_folder, "codex-account.txt");
         _preferences = ModelPreferences.Load(_preferencesPath);
         _createChat = createChat ?? (() => new CodexChat());
         _codex = _createChat();
@@ -360,11 +361,6 @@ internal sealed partial class ConversationViewModel : INotifyPropertyChanged, IC
     internal event Action? DraftReset;
     internal event Action<MemoryViewModel>? MemoryRequested;
     internal event Action<LibraryViewModel>? LibraryRequested;
-    internal CodexProvider? TaskProvider() => ApiMode ? null : new CodexProvider(_createChat)
-    {
-        Model = Model?.Id, Effort = Effort
-    };
-
     internal void SetTaskActivity(bool active)
     {
         BackgroundTask = active;

@@ -59,8 +59,16 @@ internal sealed class ChatSession : IChatSession, IRunObserver, IResponseProgres
         {
             ApiHost.Services.GetRequiredService<IConversationStore>().Reset();
         }
+        else
+        {
+            ForgetSubscription();
+        }
         ClearContext();
     }
+
+    /// <inheritdoc/>
+    public void ForgetSubscription() =>
+        new ConversationStore(ApiHost.Services.GetRequiredService<IOptions<SessionOptions>>(), true).Reset();
 
     private void ClearContext()
     {

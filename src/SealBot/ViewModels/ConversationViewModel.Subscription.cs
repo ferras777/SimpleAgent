@@ -10,6 +10,7 @@ internal sealed partial class ConversationViewModel
     {
         if (!Idle)
         {
+            _restored.TrySetResult();
             return;
         }
 
@@ -43,7 +44,19 @@ internal sealed partial class ConversationViewModel
                 Refresh();
                 ReloadCatalog();
             }
+            _restored.TrySetResult();
         }
+    }
+
+    /// <summary>Selects the task provider only after the saved selection is restored and its model is known.</summary>
+    internal async Task<CodexProvider?> TaskProviderAsync()
+    {
+        await _restored.Task;
+        if (!ApiMode && Model is null)
+        {
+            await _loading;
+        }
+        return ApiMode ? null : new CodexProvider(_createChat) { Model = Model?.Id, Effort = Effort };
     }
 
     private void RequestSwitch(bool api)
@@ -143,6 +156,17 @@ internal sealed partial class ConversationViewModel
         Account = client.Account;
         Plan = client.Plan;
         ConnectionHint = Account is null ? "Not signed in" : "Signed in";
+        // A saved Codex thread belongs to the account that started it, including one changed outside SealBot.
+        string? owner = File.Exists(_ownerFile) ? File.ReadAllText(_ownerFile).Trim() : null;
+        if (Account is { } account && account != owner)
+        {
+            _session.ForgetSubscription();
+            SavePreference(() =>
+            {
+                Directory.CreateDirectory(_folder);
+                File.WriteAllText(_ownerFile, account);
+            });
+        }
     }
 
     private async Task PrepareSubscriptionAsync(CancellationToken token)
@@ -299,10 +323,12 @@ internal sealed partial class ConversationViewModel
     private readonly CodexChat _codex;
     private readonly Func<CodexChat> _createChat;
     private bool _restoring;
+    private readonly TaskCompletionSource _restored = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private CancellationTokenSource? _metadata;
     private Task _loading = Task.CompletedTask;
     private readonly string _folder;
     private readonly string _providerFile;
+    private readonly string _ownerFile;
     private readonly string _preferencesPath;
     private readonly ModelPreferences _preferences;
 }

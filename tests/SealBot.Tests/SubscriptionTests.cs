@@ -24,13 +24,13 @@ public sealed class SubscriptionTests
                 Assert.True(first.Connect.CanExecute(null));
                 Assert.Equal("default", first.Model?.Id);
                 first.ChooseModel(first.Models.Last(), "high");
-                var background = first.TaskProvider();
+                var background = await first.TaskProviderAsync();
                 Assert.Equal("other", background?.Model);
                 Assert.Equal("high", background?.Effort);
                 first.Draft = "Keep this draft";
                 await first.SelectProvider.ExecuteAsync("ApiChoice");
                 Assert.True(first.ApiMode);
-                Assert.Null(first.TaskProvider());
+                Assert.Null(await first.TaskProviderAsync());
                 Assert.Equal("other", background?.Model);
                 Assert.True(first.ManageLibrary.CanExecute(null));
                 Assert.Equal("Keep this draft", first.Draft);
@@ -49,6 +49,10 @@ public sealed class SubscriptionTests
             await second.NewChat.ExecuteAsync();
             Assert.Equal(1, session.Resets);
             Assert.False(second.Transcript.HasContent);
+            Assert.Equal(1, session.Forgets);
+            await using var other = Create(folder.FullName, session, output, "b@example.org");
+            await other.RestoreProviderAsync();
+            Assert.Equal(2, session.Forgets);
         }
         finally
         {
@@ -56,11 +60,33 @@ public sealed class SubscriptionTests
         }
     }
 
-    private static ConversationViewModel Create(string folder, ChatFixture session, StringWriter output)
+    [Fact]
+    public async Task TasksWaitForTheRestoredChatGptSelectionAsync()
     {
-        const string account = """
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(folder.FullName, "provider.txt"), "chatgpt");
+            using var output = new StringWriter();
+            await using var model = Create(folder.FullName, new ChatFixture(), output);
+            Assert.True(model.ApiMode);
+            var pending = model.TaskProviderAsync();
+            Assert.False(pending.IsCompleted);
+            await model.RestoreProviderAsync();
+            Assert.Equal("default", (await pending)?.Model);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    private static ConversationViewModel Create(string folder, ChatFixture session, StringWriter output,
+        string email = "a@example.org")
+    {
+        string account = """
             {"id":1,"result":{}}
-            {"id":2,"result":{"account":{"type":"chatgpt","email":"a@example.org","planType":"plus"}}}
+            {"id":2,"result":{"account":{"type":"chatgpt","email":"EMAIL","planType":"plus"}}}
             """;
         const string catalog = """
             {"id":3,"result":{"data":[{"model":"default","displayName":"Default","isDefault":true},
@@ -71,7 +97,7 @@ public sealed class SubscriptionTests
         return new ConversationViewModel(_ => session, new DesktopFixture(), new SynchronizationContext(), folder, () =>
         {
             string body = catalog.Replace(",\r\n", ",").Replace(",\n", ",");
-            return new CodexChat(new StringReader(account + "\n" + body), output);
+            return new CodexChat(new StringReader(account.Replace("EMAIL", email) + "\n" + body), output);
         });
     }
 }
