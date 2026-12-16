@@ -1,4 +1,6 @@
 using System.Text.Json;
+using SimpleAgent.Models.Documents;
+using SimpleAgent.Models.Tables;
 using SimpleAgent.Hosting;
 using Xunit;
 
@@ -300,6 +302,54 @@ public sealed class WorkConstraintTests
         Assert.Equal("[calc:divide F3.1 F1.1]", compiled[3]);
         Assert.Throws<InvalidDataException>(() => WorkPlanner.Parse(item, plan.Replace("a.txt", "foreign.txt")));
         Assert.Throws<InvalidDataException>(() => WorkPlanner.Parse(item, plan.Replace("add", "multiply")));
+    }
+
+    [Fact]
+    public void DiscoversOnlyRelevantFieldsAndKeepsRecordValuesOutOfPlanning()
+    {
+        var item = TaskFor("Does the programmed signal for tower B match its required signal? Give yes or no.") with
+        {
+            Files = [new("settings.xlsx", "a"), new("code.txt", "b")]
+        };
+        var book = Attachment.FromSheets("settings.xlsx", [new TableSheet("Ledger",
+        [
+            ["Name", "Value", "Record", "Hidden data"],
+            ["Confidential", "265", "G4 | tower B | programmed | steady", "Private"],
+            ["Other", "140", "G5 | tower A | required | pulse", "Private"]
+        ])]);
+        var text = Attachment.FromUtf8("code.txt", "X3 | tower B | required | slow\n"u8);
+        var schemas = WorkSchema.Discover(item, [book, text]);
+        var sheet = Assert.Single(schemas[0].Sheets);
+        Assert.Equal("Ledger", sheet.Name);
+        Assert.Equal("number", sheet.Columns[1].Type);
+        Assert.Null(sheet.Columns[3].Header);
+        Assert.Equal(new WorkRecordFilter("tower B", "programmed"), Assert.Single(schemas[0].Fields));
+        Assert.Equal(new WorkRecordFilter("tower B", "required"), Assert.Single(schemas[1].Fields));
+        string json = JsonSerializer.Serialize(schemas);
+        foreach (string value in new[] { "slow", "steady", "265", "Confidential", "Private", "Hidden data", "tower A" })
+        {
+            Assert.DoesNotContain(value, json);
+        }
+        Assert.Empty(WorkSchema.Discover(item with { Web = true }, [book, text]));
+        Assert.Empty(WorkSchema.Discover(item, [text, book]));
+    }
+
+    [Fact]
+    public void DiscoversCurrentPageWithoutLeakingSupersededMeasures()
+    {
+        var item = TaskFor("Read available and reserved lime from the current signed page.") with
+        {
+            Files = [new("supply.pdf", "a"), new("cost.csv", "b")]
+        };
+        var pdf = Attachment.FromPdf("supply.pdf", new PdfTextDocument(
+            ["Archive - superseded\nP1 | lime | reserved | 72", "Current - signed\nP2 | lime | available | 408"]));
+        var csv = Attachment.FromSheets("cost.csv", [new TableSheet("Other", [["Amount"], ["31"]])]);
+        var schemas = WorkSchema.Discover(item, [pdf, csv]);
+        Assert.Equal(2, schemas[0].Pages);
+        Assert.Equal(2, schemas[0].SignedPage);
+        Assert.Equal(new WorkRecordFilter("lime", "available"), Assert.Single(schemas[0].Fields));
+        Assert.Null(Assert.Single(schemas[1].Sheets).Name);
+        Assert.Equal("number", schemas[1].Sheets[0].Columns[0].Type);
     }
 
     private static WorkItem TaskFor(string goal) => new()

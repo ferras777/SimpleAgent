@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.102.0** provides bounded document structure and question-matched fields to the checked planner.
+
 **v2.101.0** compiles named two-file arithmetic expressions and resolves explicit intermediate dividends locally.
 
 **v2.100.0** checks coded comparisons, names, missing values and conflicts across both execution paths.
