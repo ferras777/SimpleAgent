@@ -28,11 +28,10 @@ internal static class RequestedLines
             bool signed = current && files.Any(file => file.Name == name && file.Pdf is not null);
             var candidates = draft.Executions.Where(read => read.Error is null && read.DocumentName == name
                 && (!signed || read.CurrentSignedPage))
-                .SelectMany(read => read.Call.Name switch
+                .SelectMany(read =>
                 {
-                    ToolNames.READ_FILE => DataLines(read.Output, allowHeader),
-                    ToolNames.TABLE_READ => read.Cells,
-                    _ => DocumentRecords.Read(read.Call.Name, read.Output)
+                    var lines = DocumentRecords.Complete(read.Call.Name, read.Output, read.Cells, truncated: false);
+                    return read.Call.Name == ToolNames.READ_FILE ? DataLines(lines, allowHeader) : lines;
                 })
                 .ToHashSet(StringComparer.Ordinal);
             int found = Array.FindIndex(answer, unordered ? 0 : next, candidates.Contains);
@@ -72,9 +71,9 @@ internal static class RequestedLines
             && Mentions(row.Category) && RequestedResult.IsUnavailable(row.Value));
     }
 
-    private static IEnumerable<string> DataLines(string output, bool allowHeader)
+    private static IEnumerable<string> DataLines(IEnumerable<string> output, bool allowHeader)
     {
-        var lines = Lines(output);
+        var lines = output.Select(line => line.Trim()).Where(line => line.Length > 0).ToArray();
         if (!allowHeader && lines.Length > 1)
         {
             var fields = lines[0].Split([PIPE, TAB], StringSplitOptions.TrimEntries);

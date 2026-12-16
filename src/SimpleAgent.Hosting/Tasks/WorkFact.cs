@@ -82,11 +82,13 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
                 }
                 var matches = evidence.Sources.Where(source => source.Covers(document)
                     && source.Excerpt.Contains(quote, StringComparison.Ordinal)).ToArray();
-                if (signedPage && matches.Length > 1)
+                if (matches.Length > 1)
                 {
-                    // A search hit can repeat an exact line from the page. Only the verified page can support it.
-                    matches = [.. matches.Where(source => source.Tool == ToolNames.PDF_READ_PAGE
-                        && source.CurrentSignedPage && WorkRecord.Lines(source).Contains(quote, StringComparer.Ordinal))];
+                    // Resolve only exact primary-source records from this bound revision. Keep the audit trail.
+                    var primary = matches.Where(source => source.Documents is not { Length: > 1 }
+                        && (!signedPage || source.Tool == ToolNames.PDF_READ_PAGE && source.CurrentSignedPage)
+                        && WorkRecord.Lines(source).Contains(quote, StringComparer.Ordinal));
+                    matches = [.. primary.OrderBy(source => source.Truncated).Take(1)];
                 }
                 if (matches.Length != 1)
                 {
