@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 using OpenAI.Responses;
+using SimpleAgent.Models.Runs;
 
 namespace SimpleAgent.OpenAI;
 
@@ -44,7 +45,10 @@ public sealed class PlanningChatClient : DelegatingChatClient
 #pragma warning disable OPENAI001
             if (response.RawRepresentation is ResponseResult result && result.Status != ResponseStatus.Completed)
             {
-                throw new InvalidDataException("The stateless response did not complete.");
+                var error = new InvalidDataException("The stateless response did not complete.");
+                FailedUsage.Attach(error, response.Usage?.TotalTokenCount, response.Usage?.InputTokenCount,
+                    response.Usage?.OutputTokenCount);
+                throw error;
             }
 #pragma warning restore OPENAI001
             return response;

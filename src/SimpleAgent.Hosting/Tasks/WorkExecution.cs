@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using SimpleAgent.Abstractions;
+using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
 
@@ -24,6 +25,7 @@ internal sealed class WorkExecution : IRunObserver
         Number = number;
         ToolAllowance = allowance;
         Library = parent.Library;
+        Schemas = parent.Schemas;
     }
 
     internal void Buffer(WorkDraft result)
@@ -90,7 +92,8 @@ internal sealed class WorkExecution : IRunObserver
         }
     }
 
-    private void RecordUsage(long? tokens, long? input, long? output, int searches, int errors)
+    private void RecordUsage(long? tokens, long? input, long? output, int searches, int errors,
+        bool failed = false)
     {
         var request = Item.Timeline[_position] with
         {
@@ -104,7 +107,7 @@ internal sealed class WorkExecution : IRunObserver
             MissingUsage = Item.MissingUsage || missing, Tokens = missing ? Item.Tokens : checked(Item.Tokens + tokens!.Value),
             Tools = checked(Item.Tools + searches)
         });
-        if (missing)
+        if (missing && !failed)
         {
             throw new InvalidDataException("The provider omitted usage required for task budgeting.");
         }
@@ -115,6 +118,15 @@ internal sealed class WorkExecution : IRunObserver
 
     /// <inheritdoc/>
     public void ModelStarted(int turn) => BeginRequest();
+
+    /// <inheritdoc/>
+    public void ModelFailed(FailedUsage usage)
+    {
+        lock (_owner)
+        {
+            RecordUsage(usage.Total, usage.Input, usage.Output, 0, 0, failed: true);
+        }
+    }
 
     /// <inheritdoc/>
     public void ModelFinished(ModelTurn response) =>
@@ -151,6 +163,11 @@ internal sealed class WorkExecution : IRunObserver
 
     private void FinishTool(ToolExecution result)
     {
+        if (Item.Route?.Strategy == WorkStrategy.Single && result.Error is null
+            && result.Call.Name is ToolNames.READ_FILE or ToolNames.PDF_READ_PAGE or ToolNames.TABLE_READ)
+        {
+            Reads.Add(result);
+        }
         if (result.Error is not null)
         {
             WorkTelemetry.ToolError();
@@ -159,6 +176,8 @@ internal sealed class WorkExecution : IRunObserver
         }
     }
 
+    internal System.Collections.Immutable.ImmutableArray<WorkSchema> Schemas { get; set; } = [];
+    internal List<ToolExecution> Reads { get; } = [];
     internal IExternalTools? External { get; set; }
     internal SimpleAgent.Models.Documents.KnowledgeBase? Library { get; set; }
     internal WorkItem Item => _owner._item;

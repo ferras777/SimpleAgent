@@ -6,6 +6,16 @@
   <ItemGroup>
     <None Include="../../build/AutonomousPilot/Fixtures/**/*" Link="Fixtures/%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../build/AutonomousPilot/OverloadRetry.cs" Link="Evaluation/OverloadRetry.cs" />
+    <Compile Include="../../build/AutonomousPilot/RoundJournal.cs" Link="Evaluation/RoundJournal.cs" />
+    <Compile Include="../../build/AutonomousPilot/TraceFrame.cs" Link="Evaluation/TraceFrame.cs" />
+    <Compile Include="../../build/AutonomousPilot/TraceTransport.cs" Link="Evaluation/TraceTransport.cs" />
+    <Compile Include="../../build/AutonomousPilot/ReleaseCandidateSuite.cs" Link="Evaluation/ReleaseCandidateSuite.cs" />
+    <Compile Include="../../build/AutonomousPilot/QualificationSuite.cs" Link="Evaluation/QualificationSuite.cs" />
+    <Compile Include="../../build/AutonomousPilot/StabilitySuite.cs" Link="Evaluation/StabilitySuite.cs" />
+    <Compile Include="../../build/AutonomousPilot/EvidenceSuite.cs" Link="Evaluation/EvidenceSuite.cs" />
+    <Compile Include="../../build/AutonomousPilot/CandidateSuite.cs" Link="Evaluation/CandidateSuite.cs" />
+    <Compile Include="../../build/AutonomousPilot/AdaptiveSuite.cs" Link="Evaluation/AdaptiveSuite.cs" />
     <Compile Include="../../build/AutonomousPilot/ReleaseSuite.cs" Link="Evaluation/ReleaseSuite.cs" />
     <Compile Include="../../build/AutonomousPilot/Case.cs" Link="Evaluation/PilotCase.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

@@ -1,0 +1,3 @@
+P1 | yellow | planted | 347
+P3 | yellow | ordered | 490
+P7 | purple | planted | 288

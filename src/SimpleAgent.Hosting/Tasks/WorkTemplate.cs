@@ -94,7 +94,7 @@ internal static class WorkTemplate
             || prior.Sources is not [var source] || source.Tool != SimpleAgent.Models.Tools.ToolNames.CALCULATOR
             || source.Id != result.SourceId || source.Excerpt != result.Quote
             || !line.Equals(RESULT + result.Quote, StringComparison.OrdinalIgnoreCase)
-            || WorkFormula.Parse(item, item.Steps, prior.Step - 1) is not { } formula
+            || WorkFormula.Executed(item, prior) is not { } formula
             || formula.Left == formula.Right || ids.Count != MIN_SOURCES
             || !ids.Contains(formula.Left) || !ids.Contains(formula.Right))
         {

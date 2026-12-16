@@ -2,6 +2,23 @@
 
 [README](../Readme.md) · [Tool guide](agent-tools.md) · [CLI reference](cli-reference.md)
 
+## Windows x64 download
+
+Choose a [3.0.0 release archive](https://github.com/ntulenev/SimpleAgent/releases/tag/v3.0.0)
+and download `SHA256SUMS.txt`. SealBot requires the .NET 10 Windows Desktop Runtime.
+The SimpleAgent CLI requires the .NET 10 Runtime.
+
+1. In PowerShell, compare `Get-FileHash .\*.zip -Algorithm SHA256` with the matching
+   entries in `SHA256SUMS.txt`.
+2. Extract each ZIP into its own folder, including `.playwright`. Start `SealBot.exe`
+   or run `.\SimpleAgent.exe demo --plain` in the CLI folder for an offline example.
+3. For live questions, [configure a provider](providers.md). Keep your key outside the app folder.
+
+When upgrading, stop the worker and back up your profile and job store together.
+Keep the previous binaries in a separate directory. Settings and SQLite schema are
+unchanged from RC2. To roll back, restore the matching backup and binaries.
+See [compatibility notes](release-readiness.md#compatibility-notes).
+
 ## Run the desktop app or CLI
 
 Install the .NET 10 SDK and run either command from the repository root. Set `OPENAI_API_KEY` for live questions in either interface. [API key setup](#ask-a-live-question)

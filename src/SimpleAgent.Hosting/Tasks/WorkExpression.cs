@@ -1,0 +1,120 @@
+using System.Collections.Immutable;
+using SimpleAgent.Models.Tools;
+
+namespace SimpleAgent.Hosting;
+
+/// <summary>A typed calculation over two document inputs, optionally divided by a reused input.</summary>
+/// <param name="Operation">First computation requested by the planner.</param>
+/// <param name="Left">Input from the first side of the operation.</param>
+/// <param name="Right">Input from the second side of the operation.</param>
+/// <param name="Divisor">Document input for a subsequent division, when requested.</param>
+internal sealed record WorkExpression(ArithmeticOperation Operation, string Left, string Right, string? Divisor)
+{
+    internal static WorkExpression Read(WorkItem item, ImmutableArray<string> reads, System.Text.Json.JsonElement node)
+    {
+        const string operation = "operation";
+        const string left = "left";
+        const string right = "right";
+        const int fields = 3;
+        const int outerFields = 4;
+        const string invalid = "Use approved input filenames and a single nested sum or difference.";
+        InvalidDataException Error() => WorkPlanIssue.Invalid("formula_expression", invalid, READS + 1);
+        string Field(System.Text.Json.JsonElement value)
+        {
+            for (int i = 0; i < reads.Length; i++)
+            {
+                if (WorkDocuments.Binding(item, reads[i]) is { } file && value.ValueEquals(file))
+                {
+                    return WorkFact.Reference(i + 1, 1);
+                }
+            }
+            throw Error();
+        }
+        try
+        {
+            var inner = node.GetProperty(left);
+            if (node.EnumerateObject().Count() != outerFields || inner.EnumerateObject().Count() != fields
+                || !node.GetProperty(operation).ValueEquals("divide"))
+            {
+                throw Error();
+            }
+            var op = inner.GetProperty(operation).GetString() switch
+            {
+                "subtract" => ArithmeticOperation.Subtract,
+                "add" => ArithmeticOperation.Add,
+                _ => throw Error()
+            };
+            string a = Field(inner.GetProperty(left));
+            string b = Field(inner.GetProperty(right));
+            if (a == b || op != WorkConstraints.Read(item)?.Dividend)
+            {
+                throw Error();
+            }
+            return new(op, a, b, Field(node.GetProperty(right)));
+        }
+        catch (Exception error) when (error is KeyNotFoundException or InvalidOperationException)
+        {
+            throw Error();
+        }
+    }
+
+    internal IEnumerable<string> Steps()
+    {
+        yield return Step(Operation, Left, Right);
+        if (Divisor is { } divisor)
+        {
+            yield return Step(ArithmeticOperation.Divide, WorkFact.Reference(READS + 1, 1), divisor);
+        }
+    }
+
+    internal static ImmutableArray<string> Compile(WorkItem item, ImmutableArray<string> plan)
+    {
+        if (item.FixedOperands || !item.Results.IsEmpty || item.Files.Length != READS
+            || plan.Length is not (ONE_OPERATION or TWO_OPERATIONS) || item.Skill is not null
+            || !item.Notes.IsEmpty || !item.Replies.IsEmpty || item.KnowledgeCount != 0
+            || WorkConstraints.Read(item) is not { Result: WorkResultKind.Integer } constraints
+            || WorkFinalizer.Unsupported(item.Goal)
+            || WorkDocuments.Binding(item, plan[0]) is not { } first
+            || WorkDocuments.Binding(item, plan[1]) is not { } second || first == second
+            || WorkFormula.Parse(item, plan, READS) is not { } input)
+        {
+            return plan;
+        }
+        bool FromFirst(string id) => WorkFact.References(1).Contains(id);
+        if (FromFirst(input.Left) == FromFirst(input.Right))
+        {
+            return plan;
+        }
+
+        string? divisor = null;
+        if (constraints.Dividend is { } required)
+        {
+            if (plan.Length != TWO_OPERATIONS || input.Operation != required
+                || WorkFormula.Parse(item, plan, READS + 1) is not { Operation: ArithmeticOperation.Divide } division)
+            {
+                throw WorkPlanIssue.Invalid(WorkConstraints.CHAIN, "Compute the requested dividend before division.",
+                    READS + 1);
+            }
+            divisor = constraints.ReusesSubtrahend(item.Goal) ? input.Right : division.Right;
+            if (divisor != input.Left && divisor != input.Right)
+            {
+                throw WorkPlanIssue.Invalid("formula_divisor", "Identify the divisor in the two input facts.",
+                    READS + 1);
+            }
+        }
+        else if (plan.Length != ONE_OPERATION)
+        {
+            return plan;
+        }
+
+        var expression = new WorkExpression(input.Operation, input.Left, input.Right, divisor);
+        return [.. plan.Take(READS), .. expression.Steps(), plan[^1]];
+    }
+
+    private static string Step(ArithmeticOperation operation, string left, string right) =>
+        $"[calc:{operation.ToString().ToLowerInvariant()} {left} {right}]";
+
+    private const int READS = 2;
+    private const int ONE_OPERATION = 4;
+    private const int TWO_OPERATIONS = 5;
+}

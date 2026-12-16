@@ -1,8 +1,70 @@
+using System.Collections.Immutable;
+
 namespace SimpleAgent.Hosting;
 
 /// <summary>Checks an isolated read before its facts become inputs to a later step.</summary>
 internal static class WorkReadRepair
 {
+    internal static ImmutableArray<WorkFact>? Recover(WorkItem item, WorkEvidence entry)
+    {
+        if (item.FixedOperands || item.Files.Length != PAIR || item.Skill is not null || !item.Notes.IsEmpty
+            || item.KnowledgeCount != 0 || !item.Replies.IsEmpty || item.UseWorkflow
+            || WorkFinalizer.Unsupported(item.Goal)
+            || entry.Sources is not [var source] || source.Truncated || !entry.Questions.IsEmpty
+            || !entry.Conflicts.IsEmpty || entry.NeedsLookup || !entry.Assumptions.IsEmpty
+            || WorkConstraints.Read(item) is not { } constraints
+            || constraints.Result == WorkResultKind.General && !constraints.AllowUnknown && !constraints.AllowAmbiguous)
+        {
+            return null;
+        }
+        var rows = WorkRow.Read(item, entry).Where(row => row.Matches(constraints)).ToArray();
+        if (rows.Length is 0 or > WorkFact.MAX_FACTS || rows.All(row => row.Fact is not null)
+            || rows.Any(row => row.Row.Unavailable) && !constraints.AllowUnknown
+            || rows.Select(row => row.Key).Distinct().Count() != rows.Length
+            || rows.Length > 1 && constraints.Result != WorkResultKind.Name)
+        {
+            return null;
+        }
+        // Preserve already selected candidates and their ordinals for downstream report templates.
+        var existing = rows.Any(row => row.Fact is not null) ? entry.Facts : ImmutableArray<WorkFact>.Empty;
+        var missing = rows.Where(row => row.Fact is null).ToArray();
+        if (existing.Length + missing.Length > WorkFact.MAX_FACTS)
+        {
+            return null;
+        }
+        var facts = existing.AddRange(missing.Select((row, i) =>
+            new WorkFact(WorkFact.Reference(entry.Step, existing.Length + i + 1), row.Source.Id, row.Quote)));
+        if (constraints.Result == WorkResultKind.Integer
+            && WorkOperand.Select(item, entry with { Facts = facts }) is null)
+        {
+            return null;
+        }
+        return facts;
+    }
+
+    internal static WorkRepair? Describe(WorkItem item, WorkEvidence evidence, string reason)
+    {
+        string? reference = reason.StartsWith(OPERAND, StringComparison.Ordinal) ? reason[OPERAND.Length..] : null;
+        string? code = reason switch
+        {
+            FORMAT => "invalid_rows",
+            SELECTION => "missing_candidate",
+            _ when reference is not null => "invalid_operand",
+            _ => null
+        };
+        if (code is null || WorkDocuments.Binding(item, item.Steps[evidence.Step - 1]) is not { } document)
+        {
+            return null;
+        }
+        var filter = Fields(item, evidence, document);
+        return new(code, reference, filter?.Category, filter?.Condition);
+    }
+
+    internal static WorkRepair? Issue(WorkItem item, string document) =>
+        item.PendingDraft is { Issue: { } issue } draft && draft.Evidence.Step > 0
+        && draft.Evidence.Step <= item.Steps.Length
+        && WorkDocuments.Binding(item, item.Steps[draft.Evidence.Step - 1]) == document ? issue : null;
+
     internal static string? Check(WorkItem item, WorkEvidence evidence)
     {
         if (evidence.Step < 1 || evidence.Step >= item.Steps.Length
@@ -36,7 +98,8 @@ internal static class WorkReadRepair
             }
             foreach (var id in new[] { formula.Left, formula.Right }.Where(ids.Contains))
             {
-                if (evidence.Facts.FirstOrDefault(fact => fact.Id == id) is not { } input || !Eligible(input))
+                string selected = evidence.Operand?.FactId ?? id;
+                if (evidence.Facts.FirstOrDefault(fact => fact.Id == selected) is not { } input || !Eligible(input))
                 {
                     return OPERAND + id;
                 }
@@ -45,17 +108,19 @@ internal static class WorkReadRepair
         return constraints.Result == WorkResultKind.Name && !evidence.Facts.Any(Eligible) ? SELECTION : null;
     }
 
-    internal static WorkRecordFilter? Filters(WorkItem item, string document)
+    internal static WorkRecordFilter? Filters(WorkItem item, string document) =>
+        item.PendingDraft is { } draft ? Fields(item, draft.Evidence, document) : null;
+
+    private static WorkRecordFilter? Fields(WorkItem item, WorkEvidence rejected, string document)
     {
-        if (item.PendingDraft?.Evidence is not { } rejected || WorkConstraints.Read(item) is not { } constraints)
+        if (WorkConstraints.Read(item) is not { } constraints)
         {
             return null;
         }
         // Only project fields already present in this reader's observation and the original question.
-        var matches = rejected.Sources.Where(source => source.Covers(document))
-            .SelectMany(WorkRecord.Lines).Select(WorkRecord.Parse).OfType<WorkRecord>()
-            .Where(record => constraints.Mentions(record.Category) && constraints.Mentions(record.Condition))
-            .Select(record => new WorkRecordFilter(record.Category, record.Condition))
+        var matches = WorkRow.Read(item, rejected)
+            .Where(record => record.Document == document && record.Matches(constraints))
+            .Select(record => new WorkRecordFilter(record.Row.Category, record.Row.Condition))
             .Distinct().Take(AMBIGUOUS).ToArray();
         return matches is [var filters] ? filters : null;
     }
@@ -64,6 +129,7 @@ internal static class WorkReadRepair
         (reason is FORMAT or SELECTION || reason.StartsWith(OPERAND, StringComparison.Ordinal))
         && (item.Tools >= item.Limits.MaxTools || item.Limits.MaxRequests - item.Requests < RETRY_AND_REPORT);
 
+    private const int PAIR = 2;
     private const int AMBIGUOUS = 2;
     private const int RETRY_AND_REPORT = 3;
     private const string OPERAND =

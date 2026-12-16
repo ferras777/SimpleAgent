@@ -1,0 +1,3 @@
+I1 | lantern A | tested | amber
+I2 | lantern Z | tested | teal
+I9 | lantern Z | predicted | violet

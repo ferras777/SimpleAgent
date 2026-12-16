@@ -1,0 +1,3 @@
+D1 | flyers | delivered | 481
+D6 | posters | delivered | 132
+D7 | posters | printed | 165

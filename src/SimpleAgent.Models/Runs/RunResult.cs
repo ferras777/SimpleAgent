@@ -87,6 +87,62 @@ public sealed class RunResult
         }
     }
 
+    /// <summary>Checks whether a later document read proves a named record despite a speculative phrase miss.</summary>
+    /// <param name="task">Direct document request and its original files.</param>
+    /// <param name="miss">Unverified text checkpoint from the earlier read.</param>
+    public bool ConfirmsRecordAfterMiss(AgentTask task, TaskCheckpoint miss)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(miss);
+        return RecordReport.ConfirmsAfterMiss(task, this, miss);
+    }
+
+    /// <summary>Rebuilds a labelled answer from two uniquely verified records, preserving the model draft.</summary>
+    /// <param name="task">The original task and the authorized attachments.</param>
+    public RunResult WithRecordReport(AgentTask task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        if (RecordReport.Render(task, this) is not { } answer || answer == Answer)
+        {
+            return this;
+        }
+        var result = (RunResult)MemberwiseClone();
+        result.Answer = answer;
+        return result;
+    }
+
+    /// <summary>Restores an exact reversed pair of verified quotes without changing the research transcript.</summary>
+    /// <param name="question">Request for three ordered lines.</param>
+    /// <param name="records">Unambiguous quotes in approved document order.</param>
+    public RunResult WithOrderedRecords(string question, IReadOnlyList<string> records)
+    {
+        if (records is not [var a, var b] || a == b || CodedRecord.Parse(a) is null || CodedRecord.Parse(b) is null
+            || Answer.ReplaceLineEndings(LF).Split(LINE_END, StringSplitOptions.TrimEntries)
+                is not [var decision, var second, var first] || a != first || b != second)
+        {
+            return this;
+        }
+        var result = (RunResult)MemberwiseClone();
+        result.Answer = $"{decision}\n{a}\n{b}";
+        result = result.WithComparison(question, records);
+        return RequestedResult.Supported(question, result.Answer, records) ? result : this;
+    }
+
+    /// <summary>Applies an unambiguous local comparison while retaining the original research answer.</summary>
+    /// <param name="question">Labelled comparison requested by the user.</param>
+    /// <param name="records">Verbatim evidence in verified document order.</param>
+    public RunResult WithComparison(string question, IReadOnlyList<string> records)
+    {
+        string corrected = RequestedResult.CorrectComparison(question, Answer, records);
+        if (corrected == Answer)
+        {
+            return this;
+        }
+        var result = (RunResult)MemberwiseClone();
+        result.Answer = corrected;
+        return result;
+    }
+
     /// <summary>Includes one text-only reviewer response while retaining the research evidence.</summary>
     /// <param name="review">A complete independent answer without additional tools or citations.</param>
     public RunResult WithReview(ModelTurn review)
@@ -129,7 +185,7 @@ public sealed class RunResult
     public ImmutableArray<ReviewDecision> Reviews { get; } = [];
 
     /// <summary>Gets the final visible answer.</summary>
-    public string Answer { get; }
+    public string Answer { get; private set; }
     /// <summary>Gets the worker response ID for follow-ups, independent of stateless review.</summary>
     public ResponseId ResearchResponse { get; }
     /// <summary>Gets the response identifier that supplied the displayed answer.</summary>
@@ -142,4 +198,7 @@ public sealed class RunResult
     public ImmutableArray<SourceCitation> Sources { get; }
     /// <summary>Gets total reported token usage.</summary>
     public long? Tokens { get; }
+
+    private const string LF = "\n";
+    private const char LINE_END = '\n';
 }

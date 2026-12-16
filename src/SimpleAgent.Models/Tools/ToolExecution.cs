@@ -207,8 +207,22 @@ public sealed class ToolExecution
         }
         var copy = (ToolExecution)MemberwiseClone();
         copy.Cells = [.. cells];
+        copy.AddressedCells = ImmutableDictionary<string, string>.Empty;
         return copy;
     }
+
+    /// <summary>Retains the exact addresses and values returned by an addressed worksheet read.</summary>
+    /// <param name="cells">Cells in reader order, keyed by their worksheet addresses.</param>
+    public ToolExecution WithAddressedCells(IReadOnlyDictionary<string, string> cells)
+    {
+        ArgumentNullException.ThrowIfNull(cells);
+        var copy = WithCells(cells.Values);
+        copy.AddressedCells = cells.ToImmutableDictionary(StringComparer.Ordinal);
+        return copy;
+    }
+
+    internal ImmutableDictionary<string, string> AddressedCells { get; private set; }
+        = ImmutableDictionary<string, string>.Empty;
 
     /// <summary>Gets the values read from the selected worksheet range, in row order.</summary>
     public ImmutableArray<string> Cells { get; private set; } = [];
@@ -427,6 +441,8 @@ public sealed class ToolExecution
         var result = checkpoint.Verified ? (ToolExecution)MemberwiseClone()
             : Failed(Call, string.Join(" · ", new[] { Error, checkpoint.Requirement, checkpoint.Source,
                 checkpoint.Evidence }.OfType<string>()));
+        // A failed check still belongs to the source file, but cannot supply evidence.
+        result.DocumentName = DocumentName;
         result.Checkpoint = checkpoint;
         return result;
     }

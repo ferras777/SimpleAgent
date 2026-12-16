@@ -117,8 +117,11 @@ public sealed class ResponsesClient : IModelClient
         }
         var (messages, options) = await ResponsesRequestBuilder.BuildAsync(task, continuation, _options,
             _trace, _timeProvider, token, notes);
+        bool evaluation = ResponsesRequestBuilder.IsEvaluation(options);
+        string? prefix = options.ResponseFormat == DocumentReportFormat.Schema ? task.ReportPrefix : null;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds));
+        ChatResponse? reply = null;
         try
         {
             if (_history is not null)
@@ -126,16 +129,22 @@ public sealed class ResponsesClient : IModelClient
                 var history = _history.Prepare(continuation?.Origin.Id ?? task.PreviousResponse, messages);
                 ResearchWindow.Fit(history, options, _options.Window!.Value, _trace);
                 deadline.Token.ThrowIfCancellationRequested();
-                var reply = await _provider.GetResponseAsync(history, options, deadline.Token);
-                return _history.Complete(history, reply, ResponsesRequestBuilder.IsEvaluation(options));
+                reply = await _provider.GetResponseAsync(history, options, deadline.Token);
+                return _history.Complete(history, reply, evaluation, prefix);
             }
             if (_options.Window is { } limit)
             {
                 ResearchWindow.Fit(messages, options, limit, _trace);
             }
             deadline.Token.ThrowIfCancellationRequested();
-            var response = await _provider.GetResponseAsync(messages, options, deadline.Token);
-            return ResearchTurn.FromResponse(response, ResponsesRequestBuilder.IsEvaluation(options));
+            reply = await _provider.GetResponseAsync(messages, options, deadline.Token);
+            return ResearchTurn.FromResponse(reply, evaluation, prefix);
+        }
+        catch (Exception error) when (reply is not null)
+        {
+            FailedUsage.Attach(error, reply.Usage?.TotalTokenCount, reply.Usage?.InputTokenCount,
+                reply.Usage?.OutputTokenCount);
+            throw;
         }
         catch (ClientResultException ex) when (ex.Status > 0)
         {

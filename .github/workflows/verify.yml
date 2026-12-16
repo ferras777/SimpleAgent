@@ -49,6 +49,28 @@ jobs:
         run: python -m unittest discover -s build -p 'test_*.py'
       - name: Validate release fixtures, scoring and request limits offline
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/release-check --release
+      - name: Verify RC2 fixtures and per-mode limits
+        run: |
+          dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/rc2-check --rc2
+          python build/release_evaluation.py --check-rc2 obj/rc2-check
+      - name: Verify the release candidate pairs and per-mode limits
+        run: |
+          dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/rc-check --rc
+          python build/release_evaluation.py --check-rc obj/rc-check
+      - name: Validate independent Adaptive fixtures, routes and request limits
+        run: |
+          dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/independent-check --independent
+          python build/routed_evaluation.py --check-independent obj/independent-check
+      - name: Check real Adaptive routes and the 120-request cap offline
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/routed-check --routed
+      - name: Check qualification records and request limits offline
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/qualification-check --qualification
+      - name: Check stability suite records and request limits offline
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/stability-check --stability
+      - name: Check evidence suite records and request limits offline
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/evidence-check --evidence
+      - name: Check candidate records and request limits offline
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/candidate-check --candidate
       - name: Check adaptive routing fixtures and request limits offline
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/adaptive-check --adaptive
       - name: Rehearse a worker process interruption and recovery

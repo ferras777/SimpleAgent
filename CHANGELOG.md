@@ -2,6 +2,76 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v3.0.0** is the stable release of SimpleAgent and SealBot. Single remains the default. Both checked strategies passed 24/24 attempts in the [independent evaluation](docs/rc2-evaluation.md). Single passed 22/24. [Download the Windows packages](https://github.com/ntulenev/SimpleAgent/releases/tag/v3.0.0) or [review upgrade steps](docs/getting-started.md#windows-x64-download).
+
+**v3.0.0-rc.2** unifies report rendering and evidence checks on initial and repaired drafts. [RC2](docs/rc2.md) also verifies speculative PDF misses per source and freezes a fresh three-mode evaluation.
+
+**v3.0.0-rc.1+evaluation** records the [matched results](docs/rc1-evaluation.md) with no binary changes. Both checked modes passed all 24 attempts. Single passed 18, below the stable release threshold.
+
+**v3.0.0-rc.1** is the [first release candidate](docs/release-candidate.md) for SimpleAgent and SealBot. It keeps Single as the default and freezes new paired cases for comparing the three saved-task strategies.
+
+**v2.118.1** reports [24 strict passes on 12 new Adaptive tasks](docs/independent-adaptive.md) across two rounds on v2.118.0, including one live fallback. Single remains the default.
+
+**v2.118.0** freezes twelve new document pairs, route expectations and a separate score for two independent Adaptive rounds.
+
+**v2.117.1** accepts a duplicated three-line result only when its label and both citations agree with the structured fields. The [real Adaptive regression](docs/routed-evaluation.md) on v2.117.0 passed 23 of 24 attempts.
+
+**v2.117.0** adds a bounded real Adaptive regression run with recorded route changes, per-task request limits and two-round scoring.
+
+**v2.116.0** lets a later full text read resolve a speculative phrase miss in a verified two-source name lookup. Quoted requirements and missing signed pages still block completion.
+
+**v2.115.0** separates the decision and the two quoted records in direct Single reports. The host renders the requested label and checks the same source evidence.
+
+**v2.114.0** records failed pilot attempts, resumes unstarted slots and retries an explicit overload once within the existing request cap.
+
+**v2.113.1** reports the [qualification results](docs/qualification-evaluation.md), including the interrupted second round. Single remains the default.
+
+**v2.113.0** freezes twelve new file pairs for the [v3 qualification evaluation](docs/qualification-evaluation.md).
+
+**v2.112.0** restores uniquely verifiable citations in Single before requesting another model turn.
+
+**v2.111.1** reports the [stability evaluation](docs/stability-evaluation.md), synchronizes parallel offline replay and isolates process startup tests.
+
+**v2.111.0** freezes twelve independent pairs and the [stability evaluation](docs/stability-evaluation.md) protocol.
+
+**v2.110.0** exercises SQLite upgrade compatibility and adaptive restart with untrusted input in the [readiness checks](docs/release-readiness.md).
+
+**v2.109.0** adds a bounded adaptive fallback to ordered local checks, preserving accepted observations and charges.
+
+**v2.108.0** shares field selection and explicit arithmetic dependencies between direct and checked validation.
+
+**v2.107.0** normalizes complete document observations and deduplicates repeated evidence without losing source history.
+
+**v2.106.0** adds opt-in pilot trace recording and strict offline replay with tool and outcome checks.
+
+**v2.105.1** reports the [evidence evaluation](docs/evidence-evaluation.md) and addresses repeated PDF hits and missing measurements in offline regressions.
+
+**v2.105.0** freezes twelve new paired inputs and scoring for an independent evaluation of evidence handling.
+
+**v2.104.0** restores reversed verified citations and empty selections locally and permits a verified local report at the request cap.
+
+**v2.103.0** binds paired reader instructions to unique question fields in their own documents.
+
+**v2.102.0** provides bounded document structure and question-matched fields to the checked planner.
+
+**v2.101.0** compiles named two-file arithmetic expressions and resolves explicit intermediate dividends locally.
+
+**v2.100.0** checks coded comparisons, names, missing values and conflicts across both execution paths.
+
+**v2.99.1** reports both [candidate evaluation rounds](docs/candidate-evaluation.md). Single remains the default and v3.0.0 is deferred.
+
+**v2.99.0** freezes twelve new document pairs, routing decisions and scoring for a two-round evaluation.
+
+**v2.98.0** keeps reported token counts when a terminal provider response fails before a model turn is available.
+
+**v2.97.0** recovers eligible coded rows from saved observations and scopes structured retry details to the rejected document.
+
+**v2.96.0** binds planned operands to unique verified rows and saves the executed formula. Manual plans keep their exact references.
+
+**v2.95.0** indexes complete observations by document revision and literal row, keeping typed fields and citations stable across extraction order and restarts.
+
+**v2.94.0** renders unambiguous three-line checked answers from verified local records and calculator results, retaining validation and the ordinary synthesis fallback.
+
 **v2.93.0** reports [two fresh evaluation rounds](docs/adaptive-evaluation.md). Single remains the default. Adaptive routing stays optional and v3.0.0 is deferred.
 
 **v2.92.0** adds a fresh [twelve-case evaluation](docs/adaptive-evaluation.md) and records the routing decision before each round.

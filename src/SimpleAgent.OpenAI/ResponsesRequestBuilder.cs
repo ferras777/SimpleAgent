@@ -61,11 +61,17 @@ internal static class ResponsesRequestBuilder
         {
             chat.AdditionalProperties = new() { ["codex.persist"] = true };
         }
-        if ((!local || options.UseCodex) && task.ExtractFacts)
+        bool supportsSchema = !local || options.UseCodex;
+        if (supportsSchema && task.ExtractFacts)
         {
             chat.ResponseFormat = _facts;
         }
-        else if ((!local || options.UseCodex) && task.IsFinalTurn && task.AnswerOnly && options.Model == OpenAiOptions.DEFAULT_MODEL)
+        else if (supportsSchema && task.ReportPrefix is not null && options.Model == OpenAiOptions.DEFAULT_MODEL)
+        {
+            chat.ResponseFormat = DocumentReportFormat.Schema;
+            chat.Instructions += Environment.NewLine + DocumentReportFormat.INSTRUCTIONS;
+        }
+        else if (supportsSchema && task.IsFinalTurn && task.AnswerOnly && options.Model == OpenAiOptions.DEFAULT_MODEL)
         {
             var format = JsonSerializer.SerializeToElement(EvaluationAnswerFormat.Text).GetProperty("format");
             chat.ResponseFormat = ChatResponseFormat.ForJsonSchema(

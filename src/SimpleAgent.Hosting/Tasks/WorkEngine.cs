@@ -202,6 +202,10 @@ internal sealed class WorkEngine : IWorkEngine
             {
                 work.Library = new KnowledgeBase(files.TakeLast(item.KnowledgeCount));
             }
+            if (_run.AgentPolicies.FileRead == ToolPermission.Allow)
+            {
+                work.Schemas = WorkSchema.Discover(item, files);
+            }
             phase = WorkFailure.PLANNING;
             if (item.State == WorkState.Planning && item.Route?.Strategy == WorkStrategy.Single)
             {
@@ -218,7 +222,8 @@ internal sealed class WorkEngine : IWorkEngine
                     () => WorkPlanner.PlanAsync(planner, work, deadline.Token));
                 work.Save(work.Item with
                 {
-                    Steps = steps, ReviewPlan = false, State = planOnly ? WorkState.Paused : WorkState.Running,
+                    Steps = steps, ReviewPlan = false, FixedOperands = false,
+                    State = planOnly ? WorkState.Paused : WorkState.Running,
                     Replans = item.Replans + (item.Steps.IsEmpty ? 0 : 1), PendingDraft = null, Buffered = []
                 }, boundary: true);
             }
@@ -226,18 +231,31 @@ internal sealed class WorkEngine : IWorkEngine
             while (work.Item.Active)
             {
                 deadline.Token.ThrowIfCancellationRequested();
+                var local = WorkFinalizer.Render(work.Item);
                 if (work.Item.Validate && !WorkValidation.HasBudget(work.Item)
+                    && (local is null || work.Item.MissingUsage || work.Item.Tokens > work.Item.Limits.MaxTokens)
                     && !work.Item.Buffered.Any(draft => draft.Evidence.Step == work.Item.Results.Length + 1))
                 {
                     work.Save(work.Item with { State = WorkState.NeedsReview, Error = "Budget exhausted" });
                     break;
                 }
-                await WorkGraph.GatherAsync(work, (child, ct) => StepAsync(child, files, ct), deadline.Token);
+                try
+                {
+                    await WorkGraph.GatherAsync(work, (child, ct) => StepAsync(child, files, ct), deadline.Token);
+                }
+                catch (InvalidDataException error) when (!deadline.IsCancellationRequested
+                    && error.Data[typeof(WorkFailure)] is int step
+                    && WorkFallback.Sequential(work.Item, step) is { } ordered)
+                {
+                    work.Save(ordered, boundary: true);
+                    continue;
+                }
                 var buffered = work.Item.Buffered.FirstOrDefault(entry =>
                     entry.Evidence.Step == work.Item.Results.Length + 1);
                 var current = work.Item;
                 if (buffered is null && WorkFormula.Parse(current, current.Steps, current.Results.Length) is { } formula)
                 {
+                    formula = formula.Bind(current);
                     if (!formula.MatchesMeasures(current))
                     {
                         return work.Save(current with
@@ -268,9 +286,21 @@ internal sealed class WorkEngine : IWorkEngine
                         break;
                     }
                 }
-                var result = buffered is null
-                    ? await WorkTelemetry.MeasureAsync("step", () => StepAsync(work, files, deadline.Token))
-                    : (buffered.Answer, buffered.Evidence);
+                buffered ??= local;
+                (string Answer, WorkEvidence Evidence) result;
+                try
+                {
+                    result = buffered is null
+                        ? await WorkTelemetry.MeasureAsync("step", () => StepAsync(work, files, deadline.Token))
+                        : (buffered.Answer, buffered.Evidence);
+                }
+                catch (InvalidDataException error) when (!deadline.IsCancellationRequested
+                    && error.Data[typeof(EvidenceRejection)] is EvidenceRejection
+                    && WorkFallback.Checked(work.Item, work.Reads) is { } fallback)
+                {
+                    work.Save(fallback, boundary: true);
+                    continue;
+                }
                 if (!result.Evidence.Questions.IsEmpty && !CanRetryLookup(work.Item, result.Evidence))
                 {
                     work.Save(work.Item with
@@ -280,6 +310,10 @@ internal sealed class WorkEngine : IWorkEngine
                         Error = null
                     });
                     break;
+                }
+                if (!result.Evidence.Facts.IsEmpty && WorkOperand.Select(work.Item, result.Evidence) is { } operand)
+                {
+                    result.Evidence = result.Evidence with { Operand = operand };
                 }
                 if (work.Item.Validate && !await AcceptAsync(work, result.Answer, result.Evidence, deadline.Token))
                 {
@@ -340,9 +374,14 @@ internal sealed class WorkEngine : IWorkEngine
         {
             return true;
         }
-        draft = draft with { Reason = WorkValidation.Check(item, draft) };
+        string reason = WorkValidation.Check(item, draft);
+        draft = draft with { Reason = reason, Issue = WorkReadRepair.Describe(item, evidence, reason) };
         bool repair = decision == WorkValidation.REPAIR;
         bool replan = decision == WorkValidation.REPLAN;
+        if (repair && WorkFallback.Sequential(item, evidence.Step) is { } ordered)
+        {
+            item = ordered;
+        }
         work.Save(item with
         {
             PendingDraft = draft, Error = draft.Reason, Rejections = item.Rejections + 1,

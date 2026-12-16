@@ -8,43 +8,21 @@ namespace SimpleAgent.Hosting;
 /// <param name="Value">Literal result field of the row.</param>
 internal sealed record WorkRecord(string Category, string Condition, string Value)
 {
-    internal static WorkRecord? Parse(string quote)
-    {
-        if (quote.IndexOfAny(['\r', '\n']) >= 0)
-        {
-            return null;
-        }
-        var fields = quote.Split(SEPARATOR, StringSplitOptions.TrimEntries);
-        return fields is [var code, var subject, var condition, var value] && code.Any(char.IsAsciiDigit)
-            && code.All(c => char.IsLetterOrDigit(c) || c is DASH or UNDERSCORE) && subject.Any(char.IsLetter)
-            && condition.Any(char.IsLetter) && value.Length > 0
-            ? new(subject, condition, value) : null;
-    }
+    internal static WorkRecord? Parse(string quote) => CodedRecord.Parse(quote) is { } row
+        ? new(row.Category, row.Condition, row.Value) : null;
 
-    internal static IEnumerable<string> Lines(WorkSource source)
-    {
-        if (source.Tool == ToolNames.TABLE_READ)
-        {
-            return source.Cells;
-        }
-        IEnumerable<string> lines = source.Tool switch
-        {
-            ToolNames.PDF_READ_PAGE => DocumentRecords.Read(source.Tool, source.Excerpt),
-            ToolNames.READ_FILE => source.Excerpt.ReplaceLineEndings("\n").Split('\n'),
-            _ => []
-        };
-        return source.Truncated ? lines.SkipLast(1) : lines;
-    }
+    internal static IEnumerable<string> Lines(WorkSource source) =>
+        DocumentRecords.Complete(source.Tool, source.Excerpt, source.Cells, source.Truncated);
 
     internal static bool Eligible(WorkConstraints constraints, WorkSource source, string quote)
     {
         var rows = Lines(source).Select(line => line.Trim()).ToArray();
-        var records = rows.Select(Parse).OfType<WorkRecord>().ToArray();
+        var records = rows.Select(CodedRecord.Parse).OfType<CodedRecord>().ToArray();
         if (records.Length == 0)
         {
             return Parse(quote) is null;
         }
-        if (Parse(quote) is not { } selected || !rows.Contains(quote.Trim(), StringComparer.Ordinal))
+        if (CodedRecord.Parse(quote) is not { } selected || !rows.Contains(quote.Trim(), StringComparer.Ordinal))
         {
             return false;
         }
@@ -52,18 +30,8 @@ internal sealed record WorkRecord(string Category, string Condition, string Valu
         {
             return false;
         }
-        if ((constraints.AllowUnknown || constraints.AllowAmbiguous)
-            && records.Any(row => row.SameField(selected) && row != selected))
-        {
-            return false;
-        }
-        return Matches(selected.Category, records.Select(row => row.Category), constraints)
-            && Matches(selected.Condition, records.Select(row => row.Condition), constraints);
-    }
-
-    private static bool Matches(string selected, IEnumerable<string> candidates, WorkConstraints constraints)
-    {
-        return constraints.Mentions(selected) || !candidates.Any(constraints.Mentions);
+        return RecordSelection.Eligible(selected, records, constraints.Terms,
+            constraints.AllowUnknown || constraints.AllowAmbiguous);
     }
 
     internal static bool Supports(WorkConstraints constraints, string value, IReadOnlyList<string> records)
@@ -83,7 +51,7 @@ internal sealed record WorkRecord(string Category, string Condition, string Valu
         {
             return false;
         }
-        bool equal = left.Value.Equals(right.Value, StringComparison.OrdinalIgnoreCase);
+        bool equal = CodedRecord.EqualValues(left.Value, right.Value);
         if (constraints.AllowAmbiguous)
         {
             return left.SameField(right) && (equal
@@ -147,9 +115,6 @@ internal sealed record WorkRecord(string Category, string Condition, string Valu
     private const string UNKNOWN_RU = "неизвестно";
     private const string AMBIGUOUS = "ambiguous";
     private const string AMBIGUOUS_RU = "неоднозначно";
-    private const char DASH = '-';
-    private const char UNDERSCORE = '_';
-    private const char SEPARATOR = '|';
     private const string YES = "yes";
     private const string NO = "no";
     private const string YES_RU = "да";

@@ -1,0 +1,3 @@
+B2 | cord | ordered | 1500
+B7 | cord | available | 1392
+B9 | wire | available | 1560

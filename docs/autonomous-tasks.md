@@ -83,6 +83,11 @@ Open **Timeline** on a saved task to inspect each model request, including the p
 The task duration covers active execution. Each row measures only a model request. The tool
 counts include local dispatches and hosted searches observed on that turn.
 
+The timeline retains token counts from incomplete or malformed terminal responses when the provider
+supplies them. An absent total remains unknown and prevents the task from spending more against an
+unverified token budget. A connection failure before the reply can still leave an open request
+without usage. No local estimate replaces missing token counts.
+
 ![Example task timeline in SealBot with illustrative token prices](sealbot-task-timeline.png)
 
 Use `task stats NAME` to inspect the same measurements offline. It omits goals, file paths,
@@ -162,6 +167,60 @@ trigger one revised plan, which stops for review. Both use the original remainin
 draft stays outside the committed results. Inspect it with `task show NAME`. Use `task edit`, `task replan`
 or `task resume` after reviewing the issue. An exhausted budget requires a new task. A live command that
 stops for review returns exit code 3. No rejected draft can be exported as a completed report.
+
+### Local checks for two documents
+
+For coded rows such as `R7 | jade | loose | 272`, the host can match the category and condition
+in the question against complete records in the saved observation. It identifies each row by
+filename, file digest and literal text. A calculation can bind to a unique matching fact even
+when the reader listed another row first. The evidence stores the effective formula. Manually
+edited steps keep their exact references.
+
+If the reader omitted a matching row, the host can recover it from a complete local observation.
+A name lookup can retain several candidates for the final comparison. A blocking question, a conflict
+or a truncated observation prevents this recovery. If another read is necessary, the reader gets
+the failure category and any unambiguous fields from its own file.
+
+For an explicit three-line request with `Result: <answer>` and two quotes, the host can render a
+unique supported result directly. It still checks the claims and any calculator inputs. Inspect
+`RenderedLocally` and `RecoveredRows` on the step evidence. Other tasks keep the usual synthesis
+path. A matching row alone cannot establish that the planner picked the right arithmetic operation.
+
+### Planning from document structure
+
+With file reads allowed, the checked planner can inspect a bounded description of the selected
+files. For workbooks and CSV tables it includes sheet and column positions, selected labels and
+inferred types. For a PDF it includes the page count and the current signed page when identifiable.
+For coded records in text, tables and PDF pages, it can also include categories and conditions
+mentioned in the question. Sampling covers up to eight documents, three sheets, twelve columns
+and 64 rows per sheet. These hints can miss fields outside the sample. They cannot serve as citations.
+
+For example, one document may list the programmed signal for a tower and another its required
+signal. When a three-line comparison identifies one field per file, the host binds each read to
+its own field. The reader still has to observe the actual record. A manual edit, ambiguous fields
+or an unsupported question keeps the regular planning path.
+
+A two-operation plan can identify quantities by filename. For example, a planner can express
+the number of packs after adding one full pack to the loose stock as follows.
+
+```json
+{
+  "kind": "expression",
+  "operation": "divide",
+  "left": { "operation": "add", "left": "stock.txt", "right": "pack.xlsx" },
+  "right": "pack.xlsx"
+}
+```
+
+The compiler resolves files to the two planned reads, emits the intermediate calculation and uses
+its output as the dividend. Execution still requires verified operands and the calculator. Existing
+fact references and saved plans remain supported.
+
+Single can reorder a reversed pair of verified coded records and correct a direct yes/no comparison
+when both observations identify the same category. The original model output remains available in
+`RunResult.ResearchAnswer`. Neither path treats missing values as equality. An empty selection can
+be recovered from a complete checked observation if the reader reported no conflict or question.
+A fully supported local report can finish at the request cap without another model call.
 
 ## Answer a question
 

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
+using SimpleAgent.Models.Turns;
 
 namespace SimpleAgent.Hosting;
 
@@ -12,7 +13,7 @@ public sealed record WorkEvidence
     internal static (string Answer, WorkEvidence Evidence) Collect(WorkItem item, RunResult result, int? number = null)
     {
         int step = number ?? item.Results.Length + 1;
-        var sources = ObserveSources(item, result, step);
+        var sources = ObserveSources(item, result.Executions, result.Sources, step);
         var evidence = new WorkEvidence { Step = step, Sources = sources };
         if (item.Route?.Strategy == WorkStrategy.Single)
         {
@@ -22,10 +23,17 @@ public sealed record WorkEvidence
         if (item.Validate && step < item.Steps.Length
             && WorkDocuments.Binding(item, item.Steps[step - 1]) is { } document)
         {
-            var facts = WorkFact.Extract(result.Answer, evidence, document, out var blocked);
+            bool signed = WorkFact.RequiresSignedPage(item, document);
+            var facts = WorkFact.Extract(result.Answer, evidence, document, out var blocked, out bool recoverable,
+                signedPage: signed);
             if (blocked is not null)
             {
                 return (blocked.Questions.FirstOrDefault() ?? blocked.Conflicts[0], blocked);
+            }
+            if (recoverable && WorkReadRepair.Recover(item, evidence with { Facts = facts }) is { } recovered)
+            {
+                facts = recovered;
+                evidence = evidence with { RecoveredRows = true };
             }
             if (!facts.IsEmpty)
             {
@@ -104,12 +112,13 @@ public sealed record WorkEvidence
         return matches.Take(MAX_MATCHES).ToArray() is [var match] ? match : null;
     }
 
-    private static ImmutableArray<WorkSource> ObserveSources(WorkItem item, RunResult result, int step)
+    internal static ImmutableArray<WorkSource> ObserveSources(WorkItem item, IEnumerable<ToolExecution> executions,
+        IEnumerable<SourceCitation> citations, int step)
     {
         var entries = ImmutableArray.CreateBuilder<WorkSource>();
         string NextId() => FormattableString.Invariant($"S{step}.{entries.Count + 1}");
         var files = item.Files.Select(file => Path.GetFileName(file.Path)).ToArray();
-        foreach (var run in result.Executions.Where(run => run.Error is null
+        foreach (var run in executions.Where(run => run.Error is null
             && run.Call.Name is not (ToolNames.SELECT_ATTACHMENT or ToolNames.ASK_USER or ToolNames.WRITE_REPORT)
             && !string.IsNullOrWhiteSpace(run.Output)).Take(MAX_SOURCES))
         {
@@ -133,7 +142,7 @@ public sealed record WorkEvidence
                 Documents = [.. files.Where(file => documents.Contains(file, StringComparer.OrdinalIgnoreCase))]
             });
         }
-        foreach (var source in result.Sources.Take(MAX_SOURCES - entries.Count))
+        foreach (var source in citations.Take(MAX_SOURCES - entries.Count))
         {
             entries.Add(new(NextId(), ToolNames.WEB, Clip(source.Url), Clip(source.Title), string.Empty));
         }
@@ -179,6 +188,15 @@ public sealed record WorkEvidence
     /// <summary>Gets whether exact copied rows were resolved to saved fact IDs during local validation.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool RecoveredRows { get; init; }
+    /// <summary>Gets a document operand selected from this read by its verified fields.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WorkOperand? Operand { get; init; }
+    /// <summary>Gets the resolved formula that produced the saved calculation.</summary>
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal WorkFormula? ExecutedFormula { get; init; }
+    /// <summary>Gets whether the host assembled the final answer entirely from accepted evidence.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RenderedLocally { get; init; }
     /// <summary>Gets the worker's explicit completion assessment.</summary>
     public bool Fulfilled { get; init; }
     /// <summary>Gets whether the model explicitly flagged a missing lookup.</summary>

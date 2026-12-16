@@ -20,6 +20,11 @@ internal static class RequestedCalculation
             return attempts.Any(calculation => calculation.Value == expected);
         }
 
+        if (RecordSelection.Dividend(question) is { } operation)
+        {
+            return RecordSelection.VerifiedDivision(question, operation, attempts, a, b, expected);
+        }
+
         // Retain which cited inputs can reach each observed value, in execution order.
         var inputs = new Dictionary<decimal, int> { [a] = FIRST };
         inputs[b] = inputs.GetValueOrDefault(b) | SECOND;

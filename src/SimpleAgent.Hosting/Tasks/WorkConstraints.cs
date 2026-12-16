@@ -39,8 +39,7 @@ internal sealed record WorkConstraints(WorkResultKind Result, ImmutableArray<str
                 subject = target;
             }
         }
-        ArithmeticOperation? dividend = _sum.IsMatch(question) ? ArithmeticOperation.Add
-            : _remainder.IsMatch(question) && _subtract.IsMatch(question) ? ArithmeticOperation.Subtract : null;
+        var dividend = RecordSelection.Dividend(question);
         return new(kind, [.. Words(question).Distinct(StringComparer.OrdinalIgnoreCase)], subject,
             _unknown.IsMatch(question), _ambiguous.IsMatch(question), dividend);
     }
@@ -55,6 +54,9 @@ internal sealed record WorkConstraints(WorkResultKind Result, ImmutableArray<str
             Dividend = null
         };
     }
+
+    internal bool ReusesSubtrahend(string goal) =>
+        Dividend is not null && RecordSelection.ReusesSubtrahend(goal);
 
     internal static void Validate(WorkItem item, ImmutableArray<string> steps)
     {
@@ -75,6 +77,12 @@ internal sealed record WorkConstraints(WorkResultKind Result, ImmutableArray<str
             {
                 throw WorkPlanIssue.Invalid(CHAIN, "Use the preceding sum or difference as dividend.", index + 1);
             }
+            if (constraints.ReusesSubtrahend(item.Goal)
+                && WorkFormula.Parse(item, steps, index) is { Operation: ArithmeticOperation.Divide } quotient
+                && WorkFormula.Parse(item, steps, index - 1)?.Right != quotient.Right)
+            {
+                throw WorkPlanIssue.Invalid("formula_divisor", "Divide by the quantity subtracted.", index + 1);
+            }
         }
     }
 
@@ -84,21 +92,14 @@ internal sealed record WorkConstraints(WorkResultKind Result, ImmutableArray<str
     internal static bool Contains(string text, string term) =>
         Words(text).Any(word => Equivalent(word, term));
 
-    internal static bool Equivalent(string left, string right) =>
-        left.Equals(right, StringComparison.OrdinalIgnoreCase)
-        || Math.Min(left.Length, right.Length) >= MIN_STEM
-            && (left.Equals(right + PLURAL, StringComparison.OrdinalIgnoreCase)
-                || right.Equals(left + PLURAL, StringComparison.OrdinalIgnoreCase));
+    internal static bool Equivalent(string left, string right) => RecordSelection.Equivalent(left, right);
 
-    internal static IEnumerable<string> Words(string text) => _word.Matches(text).Select(match => match.Value);
+    internal static IEnumerable<string> Words(string text) => RecordSelection.Words(text);
 
     internal const string CHAIN = "formula_dividend";
     private const string END_BINDING = "] ";
-    private const int MIN_STEM = 3;
-    private const string PLURAL = "s";
     private const RegexOptions OPTIONS = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase
         | RegexOptions.NonBacktracking;
-    private static readonly Regex _word = new(@"[\p{L}\p{N}_-]+", OPTIONS);
     private static readonly Regex _deduction = new(
         @"\bafter (?:deducting|subtracting|removing) ([\p{L}-]+) (?:with|that|which)\b", OPTIONS);
     private static readonly Regex _choice = new(@"\b(?:yes(?:,| or) no|да или нет)\b", OPTIONS);
@@ -107,7 +108,4 @@ internal sealed record WorkConstraints(WorkResultKind Result, ImmutableArray<str
     private static readonly Regex _integer = new(@"\b(?:integer|whole number|целое число)\b", OPTIONS);
     private static readonly Regex _unknown = new(@"\b(?:or unknown|или неизвестно)\b", OPTIONS);
     private static readonly Regex _ambiguous = new(@"\b(?:or ambiguous|или неоднозначно)\b", OPTIONS);
-    private static readonly Regex _sum = new(@"\bdivide the sum by\b", OPTIONS);
-    private static readonly Regex _remainder = new(@"\bdivide the remainder by\b", OPTIONS);
-    private static readonly Regex _subtract = new(@"\bsubtract\b", OPTIONS);
 }

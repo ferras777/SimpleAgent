@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using SimpleAgent.Models.Tools;
 using System.Text.Json;
 
 namespace SimpleAgent.Hosting;
@@ -14,20 +15,28 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
     internal static IEnumerable<string> References(int step) =>
         Enumerable.Range(1, MAX_FACTS).Select(ordinal => Reference(step, ordinal));
 
+    internal static bool RequiresSignedPage(WorkItem item, string document) =>
+        document.EndsWith(PDF, StringComparison.OrdinalIgnoreCase)
+            && DocumentRecords.RequiresCurrentSignedPage(item.Goal);
+
     internal static string Question(WorkItem item, string step, string document) =>
         FORMAT + "\n" + JsonSerializer.Serialize(new
         {
             constraints = WorkConstraints.Read(item)?.ForRead(step),
-            currentSignedPageRequired = document.EndsWith(PDF, StringComparison.OrdinalIgnoreCase)
-                && SimpleAgent.Models.Tools.DocumentRecords.RequiresCurrentSignedPage(item.Goal),
+            currentSignedPageRequired = RequiresSignedPage(item, document),
             current = step, boundDocument = document, final = false, decisions = item.Replies,
-            repair = item.PendingDraft?.Reason, repairFilters = WorkReadRepair.Filters(item, document)
+            repair = item.PendingDraft?.Reason, repairFilters = WorkReadRepair.Filters(item, document),
+            issue = WorkReadRepair.Issue(item, document)
         }, PromptJson.Options);
 
     internal static ImmutableArray<WorkFact> Extract(string answer, WorkEvidence evidence, string document,
-        out WorkEvidence? blocked)
+        out WorkEvidence? blocked) => Extract(answer, evidence, document, out blocked, out _);
+
+    internal static ImmutableArray<WorkFact> Extract(string answer, WorkEvidence evidence, string document,
+        out WorkEvidence? blocked, out bool recoverable, bool signedPage = false)
     {
         blocked = null;
+        recoverable = false;
         try
         {
             using var json = JsonDocument.Parse(answer);
@@ -62,6 +71,7 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
                     return [];
                 }
             }
+            recoverable = rows.EnumerateArray().All(row => row.ValueKind == JsonValueKind.String);
             var facts = ImmutableArray.CreateBuilder<WorkFact>();
             foreach (var row in rows.EnumerateArray())
             {
@@ -72,6 +82,14 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
                 }
                 var matches = evidence.Sources.Where(source => source.Covers(document)
                     && source.Excerpt.Contains(quote, StringComparison.Ordinal)).ToArray();
+                if (matches.Length > 1)
+                {
+                    // Resolve only exact primary-source records from this bound revision. Keep the audit trail.
+                    var primary = matches.Where(source => source.Documents is not { Length: > 1 }
+                        && (!signedPage || source.Tool == ToolNames.PDF_READ_PAGE && source.CurrentSignedPage)
+                        && WorkRecord.Lines(source).Contains(quote, StringComparer.Ordinal));
+                    matches = [.. primary.OrderBy(source => source.Truncated).Take(1)];
+                }
                 if (matches.Length != 1)
                 {
                     return [];
@@ -111,6 +129,6 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
     private const string QUESTION = "question";
     private const string CONFLICT = "conflict";
     private const string LOOKUP = "needsLookup";
-    private const int MAX_FACTS = 8;
+    internal const int MAX_FACTS = 8;
     private const string FACTS = "facts";
 }

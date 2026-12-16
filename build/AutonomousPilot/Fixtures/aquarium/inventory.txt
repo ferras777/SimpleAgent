@@ -1,0 +1,3 @@
+I4 | tanks | active | 17
+I6 | tanks | empty | 11
+I7 | pumps | active | 25

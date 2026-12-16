@@ -57,13 +57,28 @@ internal sealed class ResponsesStreamReader
                     DescribeSearch(data.GetProperty("item"));
                     break;
                 case "response.completed":
-                    return _parser.Parse(data.GetProperty("response"));
                 case "response.incomplete":
-                    var details = data.GetProperty("response").GetProperty("incomplete_details");
-                    throw new InvalidDataException($"Incomplete model response ({details.Required("reason")}).");
                 case "response.failed":
                 case "error":
-                    throw new InvalidDataException("The API reported a failed response.");
+                    data.TryGetProperty("response", out var response);
+                    try
+                    {
+                        if (kind == "response.completed")
+                        {
+                            return _parser.Parse(response);
+                        }
+                        if (kind == "response.incomplete")
+                        {
+                            var details = response.GetProperty("incomplete_details");
+                            throw new InvalidDataException($"Incomplete model response ({details.Required("reason")}).");
+                        }
+                        throw new InvalidDataException("The API reported a failed response.");
+                    }
+                    catch (Exception error) when (response.ValueKind == JsonValueKind.Object)
+                    {
+                        ResponseUsage.Attach(error, response);
+                        throw;
+                    }
             }
         }
 

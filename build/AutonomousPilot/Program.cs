@@ -23,33 +23,60 @@ internal static class Program
             await RestartCheck.RunAsync(directory, args[0] == RestartCheck.CHILD);
             return;
         }
+        string? playback = null;
+        bool resume = args is [RESUME, _, _];
+        bool record = resume || args is [RECORD, _, _];
+        bool rescore = args is [RESCORE, _, _, _];
+        if (args is [REPLAY or RESCORE, var destination, var suite, var sourceRoot])
+        {
+            playback = Path.GetFullPath(sourceRoot);
+            args = [CHECK, destination, suite];
+        }
+        if (record)
+        {
+            args = [LIVE, args[1], args[^1]];
+        }
         var cases = args switch
         {
             [CHECK or LIVE, _] => Case.All,
             [CHECK or LIVE, _, FRESH] => Case.Fresh,
             [CHECK or LIVE, _, HOLDOUT] => Case.Holdout,
             [CHECK or LIVE, _, MIXED] => Case.Mixed,
+            [CHECK or LIVE, _, RC2] => SecondCandidateSuite.Cases,
+            [CHECK or LIVE, _, RC] => ReleaseCandidateSuite.Cases,
+            [CHECK or LIVE, _, INDEPENDENT] => IndependentSuite.Cases,
+            [CHECK or LIVE, _, QUALIFICATION or ROUTED] => QualificationSuite.Cases,
+            [CHECK or LIVE, _, STABILITY] => StabilitySuite.Cases,
+            [CHECK or LIVE, _, EVIDENCE] => EvidenceSuite.Cases,
+            [CHECK or LIVE, _, CANDIDATE] => CandidateSuite.Cases,
             [CHECK or LIVE, _, ADAPTIVE] => AdaptiveSuite.Cases,
             [CHECK or LIVE, _, RELEASE] => ReleaseSuite.Cases,
             [CHECK or LIVE, _, STRUCTURED] => Case.Structured,
             _ => throw new ArgumentException("Use --check or --live, a new directory and optional suite flag.")
         };
-        bool adaptive = cases == AdaptiveSuite.Cases;
+        bool adaptive = cases == AdaptiveSuite.Cases || cases == CandidateSuite.Cases
+            || cases == EvidenceSuite.Cases || cases == StabilitySuite.Cases || cases == QualificationSuite.Cases
+            || cases == IndependentSuite.Cases || cases == ReleaseCandidateSuite.Cases
+            || cases == SecondCandidateSuite.Cases;
         bool release = cases == ReleaseSuite.Cases || adaptive;
-        int ceiling = release ? ReleaseSuite.CEILING : Meter.CEILING;
-        if (Directory.Exists(args[1])
-            || cases.Length * _modes.Length * Composition.LIMIT > ceiling)
+        bool routed = args is [CHECK or LIVE, _, ROUTED or INDEPENDENT];
+        string[] modes = routed ? [ROUTED_MODE] : _modes;
+        int ceiling = release && !routed ? ReleaseSuite.CEILING : Meter.CEILING;
+        if (Directory.Exists(args[1]) != resume || resume && !release
+            || cases.Length * modes.Length * Composition.LIMIT > ceiling)
         {
             throw new ArgumentException("Check the request ceiling and choose a new output directory.");
         }
         bool live = args[0] == LIVE;
         string root = Directory.CreateDirectory(args[1]).FullName;
-        if (release)
+        if (release && !resume)
         {
             var routes = adaptive ? cases.ToDictionary(sample => sample.Id, SelectStrategy) : null;
             await ReleaseSuite.VerifyAsync(root, live, cases, routes);
         }
-        using var report = new StreamWriter(File.Open(Path.Combine(root, "results.jsonl"), FileMode.CreateNew))
+        using var lease = record && release ? RoundJournal.Open(root, resume, args[^1], modes, cases) : null;
+        using var report = new StreamWriter(File.Open(Path.Combine(root, "results.jsonl"),
+            resume ? FileMode.Create : FileMode.CreateNew))
         {
             AutoFlush = true
         };
@@ -61,29 +88,38 @@ internal static class Program
                 ? [Path.Combine(source, sample.WestName), Path.Combine(source, sample.EastName)]
                 : sample.WriteFiles(source);
             CheckKey(sample);
-            foreach (int offset in Enumerable.Range(0, _modes.Length))
+            foreach (int offset in Enumerable.Range(0, modes.Length))
             {
-                string mode = _modes[(index + offset) % _modes.Length];
+                string mode = modes[(index + offset) % modes.Length];
                 string name = $"{sample.Id}-{mode}";
-                string store = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
-                using var meter = new Meter(live, ceiling);
+                string store = Path.Combine(root, name);
+                if (resume && RoundJournal.Restore(store, sample.Id, mode) is { } saved)
+                {
+                    report.WriteLine(saved);
+                    continue;
+                }
+                Directory.CreateDirectory(store);
+                TraceTransport? trace = playback is not null
+                    ? new(Path.Combine(playback, name), null, parallel: mode is PARALLEL or ROUTED_MODE)
+                    : record ? new(store, new HttpClientHandler { AllowAutoRedirect = false }) : null;
+                using var meter = new Meter(live, ceiling, trace);
                 using var host = Composition.Build(store, meter, live);
                 await host.StartAsync();
                 var services = host.Services;
                 var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
-                if (!live)
+                if (!live && playback is null)
                 {
                     await CheckLimitAsync(services.GetRequiredService<IModelConnection>().Http, meter);
                 }
                 else
                 {
-                    await RunAsync(sample, mode, name, services, files, paths, meter, report);
+                    await RunAsync(sample, mode, name, services, files, paths, meter, report, store, rescore);
                 }
                 total += meter.Calls;
                 await host.StopAsync();
             }
         }
-        if (!live)
+        if (!live && playback is null)
         {
             await CheckCeilingAsync(total, ceiling);
         }
@@ -95,22 +131,26 @@ internal static class Program
         var setup = new WorkSetup { Adaptive = true, Files = [sample.WestName, sample.EastName] };
         var limits = new WorkOptions { MaxRequests = Composition.LIMIT };
         var run = new SimpleAgent.Logic.RunOptions { MaxTurns = Composition.LIMIT };
-        return WorkRoute.Choose(sample.Goal, setup, limits, run)!.Strategy switch
+        return StrategyName(WorkRoute.Choose(sample.Goal, setup, limits, run)!.Strategy);
+    }
+
+    private static string StrategyName(WorkStrategy strategy) =>
+        strategy switch
         {
             WorkStrategy.Single => SINGLE,
             WorkStrategy.CheckedSequential => SEQUENTIAL,
             WorkStrategy.CheckedParallel => PARALLEL,
             _ => throw new InvalidDataException("Unknown adaptive strategy.")
         };
-    }
 
     private static async Task RunAsync(Case sample, string mode, string name, IServiceProvider services,
-        Attachment[] files, string[] paths, Meter meter, StreamWriter report)
+        Attachment[] files, string[] paths, Meter meter, StreamWriter report, string store, bool rescore)
     {
         var runner = services.GetRequiredService<IAgentRunner>();
         var engine = services.GetRequiredService<IWorkEngine>();
         var task = AgentTask.ForChat(sample.Goal, files, null);
-        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == PARALLEL };
+        var setup = mode == ROUTED_MODE ? new WorkSetup { Files = paths, Adaptive = true }
+            : new WorkSetup { Files = paths, Validate = true, Parallel = mode == PARALLEL };
         var timer = Stopwatch.StartNew();
         RunResult? run = null;
         WorkItem? job = null;
@@ -137,9 +177,27 @@ internal static class Program
         }
         timer.Stop();
         var row = Score(sample, mode, run, job, meter, timer.ElapsedMilliseconds, failure, rejection, usage);
+        meter.Trace?.Complete(store, new
+        {
+            failure, reason = rejection?.Code, answer = run?.Answer, usage = run?.Tokens,
+            tools = run?.Executions.Select(e => new { e.Call.Name, e.Call.Arguments, e.Output, e.Error }),
+            state = job is null ? null : new
+            {
+                job.State, job.Error, job.Steps, job.Results, job.Evidence, job.PendingDraft, job.Buffered,
+                job.Repairs, job.Rejections, job.Requests, job.Tools, job.Tokens, job.MissingUsage
+            },
+            decision = new { sample.Id, mode, meter.Calls }
+        }, rescore && mode == SINGLE && run is not null
+            && sample.Correct(run.Answer) && sample.Located(run.Answer, run, null)
+            && sample.CalculatorVerified(run, null) is not false,
+            verifiedReread: run?.Executions.Any(read => read.Checkpoint is { Verified: false, Marker: not null }) == true);
+        if (meter.Trace is { Recording: true })
+        {
+            RoundJournal.Save(store, row);
+        }
         report.WriteLine(row);
         Console.Error.WriteLine(row);
-        if (failure != null && (meter.TransportError || meter.Calls == 0))
+        if (meter.Fatal || failure != null && meter.Calls == 0)
         {
             throw new InvalidOperationException("Run interrupted. Inspect the partial report.");
         }
@@ -156,9 +214,17 @@ internal static class Program
         return JsonSerializer.Serialize(new
         {
             sample.Id, Mode = mode, Composition.MODEL, Composition.LIMIT, meter.Calls, meter.Overlap,
+            InitialStrategy = job?.Route is { } route ? StrategyName(route.FallbackFrom ?? route.Strategy) : null,
+            FinalStrategy = job?.Route is { } final ? StrategyName(final.Strategy) : null,
+            Fallback = job?.Route?.FallbackFrom is not null, RouteReason = job?.Route?.Reason,
             Milliseconds = elapsed, Tokens = tokens, MissingUsage = missing,
             Status = failure ?? job?.State.ToString() ?? "Completed", Answer = answer,
             Correct = completed && sample.Correct(answer), Located = completed && sample.Located(answer, run, job),
+            CorrectedLocally = run is not null && run.Answer != run.ResearchAnswer && run.Reviews.IsEmpty,
+            RenderedLocally = job?.Evidence.Any(step => step.RenderedLocally) ?? false,
+            BoundOperands = job?.Evidence.Count(step => step.Operand is not null) ?? 0,
+            RecoveredReads = job?.Evidence.Count(step => !step.RenderedLocally && step.RecoveredRows
+                && !step.Facts.IsEmpty) ?? 0,
             RecoveredRows = job?.Evidence.Any(step => step.RecoveredRows) ?? false,
             CalculatorVerified = sample.CalculatorVerified(run, job),
             Rejected = job?.Rejections ?? 0, Repairs = job?.Repairs ?? 0, Graph = job?.Graph,
@@ -211,10 +277,23 @@ internal static class Program
         throw new InvalidOperationException("The offline run must exercise the entire shared allowance.");
     }
 
+    private const string RESCORE = "--rescore";
+    private const string REPLAY = "--replay";
+    private const string RESUME = "--resume";
+    private const string RECORD = "--record";
     private const string SINGLE = "single";
     private const string SEQUENTIAL = "sequential";
     private const string PARALLEL = "parallel";
     private const string CHECK = "--check";
+    private const string RC2 = "--rc2";
+    private const string RC = "--rc";
+    private const string INDEPENDENT = "--independent";
+    private const string ROUTED = "--routed";
+    private const string ROUTED_MODE = "routed";
+    private const string QUALIFICATION = "--qualification";
+    private const string STABILITY = "--stability";
+    private const string EVIDENCE = "--evidence";
+    private const string CANDIDATE = "--candidate";
     private const string ADAPTIVE = "--adaptive";
     private const string RELEASE = "--release";
     private const string MIXED = "--mixed";

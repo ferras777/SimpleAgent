@@ -1,0 +1,4 @@
+L1 | crew C | assigned | 4
+L2 | crew B | requested | 6
+L3 | crew B | assigned | 2
+L4 | crew A | assigned | 6

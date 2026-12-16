@@ -1,0 +1,4 @@
+A3 | ceramics | teaches | Dario
+A4 | ceramics | teaches | Rosa
+A5 | ceramics | studies | Kyle
+A6 | painting | teaches | Theo

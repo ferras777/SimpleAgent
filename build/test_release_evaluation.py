@@ -80,6 +80,142 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.assess([path], adaptive=True)
 
+    def test_candidate_has_distinct_inputs_and_its_own_frozen_projection(self):
+        self.assertFalse(set(release.CANDIDATE) & (set(release.ROUTES) | set(release.CASES)))
+        path = self.paths[0]
+        manifest = path / "round.json"
+        data = json.loads(manifest.read_text())
+        data["routes"] = release.CANDIDATE
+        manifest.write_text(json.dumps(data))
+        for case in release.CANDIDATE:
+            shutil.copytree(release.FIXTURES / case, path / case)
+        for row in self.rows:
+            row["Id"] = list(release.CANDIDATE)[release.CASES.index(row["Id"])]
+            row["CalculatorVerified"] = True if row["Id"] in release.pilot.ARITHMETIC else None
+        self.save(path)
+        with self.assertRaises(ValueError):
+            release.assess([path], adaptive=True)
+        report = release.assess([path], candidate=True)
+        self.assertEqual(180, report["requests"])
+        self.assertEqual(60, report["projection"][0]["requests"])
+        self.assertFalse(report["evaluation_passed"])
+
+    def test_evidence_has_distinct_inputs_and_its_own_frozen_projection(self):
+        self.assertFalse(set(release.EVIDENCE) & (set(release.ROUTES) | set(release.CASES)
+                                                  | set(release.CANDIDATE)))
+        path = self.paths[0]
+        manifest = path / "round.json"
+        data = json.loads(manifest.read_text())
+        data["routes"] = release.EVIDENCE
+        manifest.write_text(json.dumps(data))
+        for case in release.EVIDENCE:
+            shutil.copytree(release.FIXTURES / case, path / case)
+        for row in self.rows:
+            row["Id"] = list(release.EVIDENCE)[release.CASES.index(row["Id"])]
+            row["CalculatorVerified"] = True if row["Id"] in release.pilot.ARITHMETIC else None
+        self.save(path)
+        with self.assertRaises(ValueError):
+            release.assess([path], adaptive=True)
+        report = release.assess([path], evidence=True)
+        self.assertEqual(180, report["requests"])
+        self.assertEqual(60, report["projection"][0]["requests"])
+        self.assertFalse(report["evaluation_passed"])
+
+    def test_stability_has_distinct_inputs_and_its_own_frozen_projection(self):
+        self.assertFalse(set(release.STABILITY) & (set(release.ROUTES) | set(release.CASES)
+                                                  | set(release.CANDIDATE) | set(release.EVIDENCE)))
+        path = self.paths[0]
+        manifest = path / "round.json"
+        data = json.loads(manifest.read_text())
+        data["routes"] = release.STABILITY
+        manifest.write_text(json.dumps(data))
+        for case in release.STABILITY:
+            shutil.copytree(release.FIXTURES / case, path / case)
+        for row in self.rows:
+            row["Id"] = list(release.STABILITY)[release.CASES.index(row["Id"])]
+            row["CalculatorVerified"] = True if row["Id"] in release.pilot.ARITHMETIC else None
+        self.save(path)
+        with self.assertRaises(ValueError):
+            release.assess([path], adaptive=True)
+        report = release.assess([path], stability=True)
+        self.assertEqual(180, report["requests"])
+        self.assertEqual(60, report["projection"][0]["requests"])
+        self.assertFalse(report["evaluation_passed"])
+
+    def test_qualification_has_distinct_inputs_and_its_own_frozen_projection(self):
+        self.assertFalse(set(release.QUALIFICATION) & (set(release.ROUTES) | set(release.CASES)
+                                                  | set(release.CANDIDATE) | set(release.EVIDENCE)
+                                                  | set(release.STABILITY)))
+        path = self.paths[0]
+        manifest = path / "round.json"
+        data = json.loads(manifest.read_text())
+        data["routes"] = release.QUALIFICATION
+        manifest.write_text(json.dumps(data))
+        for case in release.QUALIFICATION:
+            shutil.copytree(release.FIXTURES / case, path / case)
+        for row in self.rows:
+            row["Id"] = list(release.QUALIFICATION)[release.CASES.index(row["Id"])]
+            row["CalculatorVerified"] = True if row["Id"] in release.pilot.ARITHMETIC else None
+        self.save(path)
+        with self.assertRaises(ValueError):
+            release.assess([path], adaptive=True)
+        report = release.assess([path], qualification=True)
+        self.assertEqual(180, report["requests"])
+        self.assertEqual(60, report["projection"][0]["requests"])
+        self.assertFalse(report["evaluation_passed"])
+
+    def test_rc_requires_fresh_files_and_strict_passes_in_each_mode(self):
+        import routed_evaluation
+        for older in (release.CASES, release.ROUTES, release.CANDIDATE, release.EVIDENCE,
+                      release.STABILITY, release.QUALIFICATION, routed_evaluation.INDEPENDENT):
+            self.assertTrue(set(older).isdisjoint(release.RC))
+        with self.assertRaises(ValueError):
+            release.assess(self.paths, rc=True)
+        for row in self.rows:
+            row["Id"] = list(release.RC)[release.CASES.index(row["Id"])]
+            row["CalculatorVerified"] = True if row["Id"] in release.pilot.ARITHMETIC else None
+        for path in self.paths:
+            for case in release.RC:
+                shutil.copytree(release.FIXTURES / case, path / case)
+            manifest = path / "round.json"
+            data = json.loads(manifest.read_text())
+            manifest.write_text(json.dumps(dict(data, routes=release.RC, live=False)))
+            release.check_rc(path)
+            manifest.write_text(json.dumps(dict(data, routes=release.RC)))
+            with self.assertRaises(ValueError):
+                release.check_rc(path)
+            self.save(path)
+        self.assertTrue(release.assess(self.paths, rc=True)["evaluation_passed"])
+        next(r for r in self.rows if r["Id"] == "garland" and r["Mode"] == "single")["CalculatorVerified"] = False
+        self.save(self.paths[1])
+        self.assertFalse(release.assess(self.paths, rc=True)["evaluation_passed"])
+
+    def test_rc2_checks_both_rounds_and_rejects_prior_sets(self):
+        import routed_evaluation
+        for older in (release.CASES, release.ROUTES, release.CANDIDATE, release.EVIDENCE,
+                      release.STABILITY, release.QUALIFICATION, release.RC, routed_evaluation.INDEPENDENT):
+            self.assertTrue(set(older).isdisjoint(release.RC2))
+        for row in self.rows:
+            row["Id"] = list(release.RC2)[release.CASES.index(row["Id"])]
+            row["CalculatorVerified"] = True if row["Id"] in release.pilot.ARITHMETIC else None
+        for path in self.paths:
+            for case in release.RC2:
+                shutil.copytree(release.FIXTURES / case, path / case)
+            manifest = path / "round.json"
+            data = json.loads(manifest.read_text())
+            manifest.write_text(json.dumps(dict(data, routes=release.RC2, live=False)))
+            release.check_rc(path, release.RC2)
+            with self.assertRaises(ValueError):
+                release.check_rc(path)
+            manifest.write_text(json.dumps(dict(data, routes=release.RC2)))
+            self.save(path)
+        with self.assertRaises(ValueError):
+            release.assess(self.paths, rc=True)
+        self.assertTrue(release.assess(self.paths, rc2=True)["evaluation_passed"])
+        next(r for r in self.rows if r["Id"] == "marbles" and r["Mode"] == "parallel")["CalculatorVerified"] = False
+        self.save(self.paths[1])
+        self.assertFalse(release.assess(self.paths, rc2=True)["evaluation_passed"])
+
     def test_detects_reordering_and_input_changes(self):
         self.rows.reverse()
         self.save(self.paths[0])

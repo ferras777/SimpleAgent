@@ -2,7 +2,7 @@
 
 **SimpleAgent** is a .NET 10 research agent built with Microsoft Agent Framework. It can search the web, read documents, join spreadsheets and check calculations. The CLI and **SealBot**, its Windows desktop app, share the same agent and tools.
 
-[Get started](docs/getting-started.md) · [SealBot guide](docs/sealbot.md) · [CLI reference](docs/cli-reference.md) · [Release history](CHANGELOG.md)
+[Get started](docs/getting-started.md) · [SealBot guide](docs/sealbot.md) · [CLI reference](docs/cli-reference.md) · [Release history](CHANGELOG.md) · [Download 3.0 for Windows](https://github.com/ntulenev/SimpleAgent/releases/tag/v3.0.0)
 
 ## SealBot for Windows
 
@@ -36,6 +36,18 @@ The **SimpleAgent CLI** shows each model turn, tool call and source. Record a ru
 | [![SealBot joins the duty roster with the employee directory and plots weekend shifts by department.](docs/sealbot-desktop.gif)](docs/sealbot-desktop.gif) | [![The terminal demo looks up the moons of Mars and calculates the number of prints for a gallery.](docs/run-inspector.gif)](docs/run-inspector.gif) |
 
 Both demos run local tools with prerecorded or scripted model responses.
+
+<a name="trace-a-saved-task-back-to-its-sources"></a>
+
+## Verify and schedule saved tasks
+
+In this example, **Adaptive** chooses to check a rental log and an Excel price list in parallel. Follow the links in SealBot’s [Agent dashboard](docs/autonomous-tasks.md#agent-dashboard) to verify the total of **39 kayaks × 195 cents = 7,605 cents**.
+
+**Automations** lets you schedule a reviewed plan before its first step. Choose a UTC start time, priority and frequency (once, daily or weekly). The separate [worker](docs/autonomous-tasks.md#schedule-worker) runs it even when SealBot is closed.
+
+| [Adaptive · Trace a saved task back to its sources](docs/routing.md#adaptive-saved-tasks) | [Automations · Schedule a weekly Berlin events roundup](docs/autonomous-tasks.md#agent-dashboard) |
+| --- | --- |
+| [![Open a rental report, inspect the original log entry and check the calculation.](docs/sealbot-adaptive.gif)](docs/sealbot-adaptive.gif) | [![Review the Berlin events plan, select weekly and see the next run at 08:00 UTC.](docs/sealbot-automations.gif)](docs/sealbot-automations.gif) |
 
 ## Documentation
 
