@@ -25,6 +25,7 @@ internal sealed class WorkExecution : IRunObserver
         Number = number;
         ToolAllowance = allowance;
         Library = parent.Library;
+        Schemas = parent.Schemas;
     }
 
     internal void Buffer(WorkDraft result)
@@ -170,6 +171,7 @@ internal sealed class WorkExecution : IRunObserver
         }
     }
 
+    internal System.Collections.Immutable.ImmutableArray<WorkSchema> Schemas { get; set; } = [];
     internal IExternalTools? External { get; set; }
     internal SimpleAgent.Models.Documents.KnowledgeBase? Library { get; set; }
     internal WorkItem Item => _owner._item;

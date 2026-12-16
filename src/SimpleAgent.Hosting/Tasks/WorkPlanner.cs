@@ -16,6 +16,7 @@ internal static class WorkPlanner
         string context = JsonSerializer.Serialize(new
         {
             constraints = WorkConstraints.Read(item),
+            documentSchemas = work.Schemas,
             goal = item.Goal, skill = item.Skill, preferences = item.Notes,
             passages = work.Library?.Search(item.Goal, token),
             files = item.Files.Select(file => Path.GetFileName(file.Path)),

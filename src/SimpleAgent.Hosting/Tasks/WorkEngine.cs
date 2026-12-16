@@ -202,6 +202,10 @@ internal sealed class WorkEngine : IWorkEngine
             {
                 work.Library = new KnowledgeBase(files.TakeLast(item.KnowledgeCount));
             }
+            if (_run.AgentPolicies.FileRead == ToolPermission.Allow)
+            {
+                work.Schemas = WorkSchema.Discover(item, files);
+            }
             phase = WorkFailure.PLANNING;
             if (item.State == WorkState.Planning && item.Route?.Strategy == WorkStrategy.Single)
             {
