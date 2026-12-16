@@ -480,6 +480,46 @@ public sealed class WorkConstraintTests
         Assert.Equal(source.Id, Assert.Single(WorkFact.Extract(response, entry, "a.txt", out _)).SourceId);
     }
 
+    [Fact]
+    public void AdaptiveFallbackKeepsOnlyVerifiedObservationsAndCannotSwitchTwice()
+    {
+        const string goal = "Does the recorded gate match the assigned gate? Give yes, no or unknown.\n" +
+            "Give three plain lines: Result: <answer>, exact row from a.txt and exact row from b.txt";
+        var item = TaskFor(goal) with
+        {
+            Route = new(WorkStrategy.Single, "initial"), State = WorkState.Running, Validate = false,
+            Steps = [WorkRoute.DIRECT_STEP], Requests = 3, Tokens = 121, Tools = 2
+        };
+        var read = ToolExecution.FromText(new(new("call"), "read_file", "{}"), "A1 | gate | recorded | 6")
+            .WithDocument("a.txt", "a.txt");
+        var fallback = Assert.IsType<WorkItem>(WorkFallback.Checked(item, [read]));
+        Assert.True(fallback.Validate);
+        Assert.Equal(WorkStrategy.Single, fallback.Route!.FallbackFrom);
+        Assert.Equal(WorkStrategy.CheckedSequential, fallback.Route.Strategy);
+        Assert.Equal((3, 121L, 2), (fallback.Requests, fallback.Tokens, fallback.Tools));
+        Assert.Equal(WorkValidation.ACCEPT, WorkValidation.Check(fallback, Assert.Single(fallback.Buffered)));
+        Assert.Null(WorkFallback.Checked(fallback, []));
+        Assert.Null(WorkFallback.Checked(item with { MissingUsage = true }, []));
+        Assert.Null(WorkFallback.Checked(item with { Web = true }, []));
+        Assert.Null(WorkFallback.Checked(item with { Requests = item.Limits.MaxRequests - 1 }, []));
+        Assert.Null(WorkFallback.Checked(item with { Route = null }, []));
+        Assert.Null(WorkFallback.Checked(item with { State = WorkState.Cancelled }, []));
+        var sibling = Assert.Single(fallback.Buffered);
+        var parallel = item with
+        {
+            Route = new(WorkStrategy.CheckedParallel, "parallel"), Parallel = true, Validate = true,
+            Steps = ["[file:a.txt] Read", "+ [file:b.txt] Read", "Report"], Buffered = [sibling]
+        };
+        var ordered = Assert.IsType<WorkItem>(WorkFallback.Sequential(parallel, 2));
+        Assert.Equal(sibling, Assert.Single(ordered.Buffered));
+        Assert.False(ordered.Parallel);
+        Assert.Equal("[file:b.txt] Read", ordered.Steps[1]);
+        Assert.Equal(WorkStrategy.CheckedParallel, ordered.Route!.FallbackFrom);
+        Assert.Null(WorkFallback.Sequential(ordered, 2));
+        Assert.Null(WorkFallback.Sequential(parallel with { ConnectorId = "external" }, 2));
+        Assert.Null(WorkFallback.Sequential(parallel with { Tools = item.Limits.MaxTools }, 2));
+    }
+
     private static WorkItem TaskFor(string goal) => new()
     {
         Name = "typed", Goal = goal, Model = "m", Provider = "local", Limits = new WorkOptions(),

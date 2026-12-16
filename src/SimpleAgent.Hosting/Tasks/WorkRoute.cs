@@ -10,6 +10,11 @@ namespace SimpleAgent.Hosting;
 /// <param name="Reason">Explanation drawn from a fixed set without task content.</param>
 public sealed record WorkRoute(WorkStrategy Strategy, string Reason)
 {
+    /// <summary>Gets the initial strategy when a limited recovery changed the route.</summary>
+    public WorkStrategy? FallbackFrom { get; init; }
+
+    internal static bool Supported(string path) => _extensions.Contains(Path.GetExtension(path));
+
     internal static WorkRoute? Choose(string goal, WorkSetup setup, WorkOptions limits, RunOptions run)
     {
         if (!setup.Adaptive)
@@ -22,7 +27,7 @@ public sealed record WorkRoute(WorkStrategy Strategy, string Reason)
             throw new ArgumentException(
                 "Adaptive routing accepts local files and plan review. Use manual mode for other options.");
         }
-        if (setup.Files.Length != PAIR || !setup.Files.All(path => _extensions.Contains(Path.GetExtension(path))))
+        if (setup.Files.Length != PAIR || !setup.Files.All(Supported))
         {
             return new(WorkStrategy.Single, "Use one session outside the supported two-document layout.");
         }

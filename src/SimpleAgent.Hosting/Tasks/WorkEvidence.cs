@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
+using SimpleAgent.Models.Turns;
 
 namespace SimpleAgent.Hosting;
 
@@ -12,7 +13,7 @@ public sealed record WorkEvidence
     internal static (string Answer, WorkEvidence Evidence) Collect(WorkItem item, RunResult result, int? number = null)
     {
         int step = number ?? item.Results.Length + 1;
-        var sources = ObserveSources(item, result, step);
+        var sources = ObserveSources(item, result.Executions, result.Sources, step);
         var evidence = new WorkEvidence { Step = step, Sources = sources };
         if (item.Route?.Strategy == WorkStrategy.Single)
         {
@@ -111,12 +112,13 @@ public sealed record WorkEvidence
         return matches.Take(MAX_MATCHES).ToArray() is [var match] ? match : null;
     }
 
-    private static ImmutableArray<WorkSource> ObserveSources(WorkItem item, RunResult result, int step)
+    internal static ImmutableArray<WorkSource> ObserveSources(WorkItem item, IEnumerable<ToolExecution> executions,
+        IEnumerable<SourceCitation> citations, int step)
     {
         var entries = ImmutableArray.CreateBuilder<WorkSource>();
         string NextId() => FormattableString.Invariant($"S{step}.{entries.Count + 1}");
         var files = item.Files.Select(file => Path.GetFileName(file.Path)).ToArray();
-        foreach (var run in result.Executions.Where(run => run.Error is null
+        foreach (var run in executions.Where(run => run.Error is null
             && run.Call.Name is not (ToolNames.SELECT_ATTACHMENT or ToolNames.ASK_USER or ToolNames.WRITE_REPORT)
             && !string.IsNullOrWhiteSpace(run.Output)).Take(MAX_SOURCES))
         {
@@ -140,7 +142,7 @@ public sealed record WorkEvidence
                 Documents = [.. files.Where(file => documents.Contains(file, StringComparer.OrdinalIgnoreCase))]
             });
         }
-        foreach (var source in result.Sources.Take(MAX_SOURCES - entries.Count))
+        foreach (var source in citations.Take(MAX_SOURCES - entries.Count))
         {
             entries.Add(new(NextId(), ToolNames.WEB, Clip(source.Url), Clip(source.Title), string.Empty));
         }

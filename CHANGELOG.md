@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.109.0** adds a bounded adaptive fallback to ordered local checks, preserving accepted observations and charges.
+
 **v2.108.0** shares field selection and explicit arithmetic dependencies between direct and checked validation.
 
 **v2.107.0** normalizes complete document observations and deduplicates repeated evidence without losing source history.
