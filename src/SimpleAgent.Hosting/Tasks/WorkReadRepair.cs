@@ -52,10 +52,9 @@ internal static class WorkReadRepair
             return null;
         }
         // Only project fields already present in this reader's observation and the original question.
-        var matches = rejected.Sources.Where(source => source.Covers(document))
-            .SelectMany(WorkRecord.Lines).Select(WorkRecord.Parse).OfType<WorkRecord>()
-            .Where(record => constraints.Mentions(record.Category) && constraints.Mentions(record.Condition))
-            .Select(record => new WorkRecordFilter(record.Category, record.Condition))
+        var matches = WorkRow.Read(item, rejected)
+            .Where(record => record.Document == document && record.Matches(constraints))
+            .Select(record => new WorkRecordFilter(record.Row.Category, record.Row.Condition))
             .Distinct().Take(AMBIGUOUS).ToArray();
         return matches is [var filters] ? filters : null;
     }

@@ -81,29 +81,9 @@ internal static class WorkFinalizer
         return WorkValidation.Check(item, draft) == WorkValidation.ACCEPT ? draft : null;
     }
 
-    private static IEnumerable<(WorkRecord Row, WorkFact? Fact)> Candidates(WorkItem item,
-        WorkConstraints constraints, string name)
-    {
-        foreach (var entry in item.Evidence.Take(PAIR))
-        {
-            if (WorkDocuments.Binding(item, item.Steps[entry.Step - 1]) != name)
-            {
-                continue;
-            }
-            foreach (var source in entry.Sources.Where(source => source.Covers(name)))
-            {
-                foreach (string quote in WorkRecord.Lines(source))
-                {
-                    if (WorkRecord.Parse(quote) is { } row && constraints.Mentions(row.Category)
-                        && constraints.Mentions(row.Condition) && WorkRecord.Eligible(constraints, source, quote))
-                    {
-                        var fact = entry.Facts.FirstOrDefault(f => f.SourceId == source.Id && f.Quote == quote);
-                        yield return (row, fact);
-                    }
-                }
-            }
-        }
-    }
+    private static IEnumerable<WorkRow> Candidates(WorkItem item, WorkConstraints constraints, string name) =>
+        item.Evidence.Take(PAIR).SelectMany(entry => WorkRow.Read(item, entry))
+            .Where(record => record.Document == name && record.Matches(constraints));
 
     private static WorkFact? Calculation(WorkItem item, WorkConstraints constraints)
     {
