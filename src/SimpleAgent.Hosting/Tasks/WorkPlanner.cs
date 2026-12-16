@@ -14,6 +14,7 @@ internal static class WorkPlanner
         var item = work.Item;
         string context = JsonSerializer.Serialize(new
         {
+            constraints = WorkConstraints.Read(item),
             goal = item.Goal, skill = item.Skill, preferences = item.Notes,
             passages = work.Library?.Search(item.Goal, token),
             files = item.Files.Select(file => Path.GetFileName(file.Path)),
@@ -63,6 +64,10 @@ internal static class WorkPlanner
                     throw;
                 }
                 instructions += CORRECTION + $" Failed rule: {issue.Code}.";
+                if (issue.Code == WorkConstraints.CHAIN)
+                {
+                    instructions += " Divide the preceding calculation result using its fact ID as left operand.";
+                }
                 if (issue.Code == WorkSubject.MISSING)
                 {
                     instructions += " Repeat the shared subject verbatim in both operand reads.";
@@ -136,7 +141,7 @@ internal static class WorkPlanner
         var plan = item.Steps.Take(item.Results.Length).Concat(pending).ToImmutableArray();
         WorkItem.ValidateSteps(plan);
         WorkGraph.Validate(item, plan);
-        WorkSubject.Validate(item, plan);
+        WorkConstraints.Validate(item, plan);
         return plan;
     }
 

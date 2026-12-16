@@ -420,6 +420,7 @@ internal sealed class WorkEngine : IWorkEngine
     {
         string context = JsonSerializer.Serialize(new
         {
+            constraints = WorkConstraints.Read(item),
             goal = item.Goal, current = step, activeDocument = active,
             boundDocument = bound,
             final = index + 1 == item.Steps.Length,
