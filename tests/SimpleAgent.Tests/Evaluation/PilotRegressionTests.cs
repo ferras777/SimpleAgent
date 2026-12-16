@@ -381,6 +381,89 @@ public sealed class PilotRegressionTests : IDisposable
     }
 
     [Theory]
+    [InlineData("A2 | room B | assigned | Green")]
+    [InlineData("A2 | room B | assigned | Blue")]
+    public async Task RefusesToRestoreAnOmittedCodeWhenTwoRowsMatchAsync(string extra)
+    {
+        const string goal = "Two notices list the assigned colour for room B. Return the colour or ambiguous.\n" +
+            "Give three plain lines: Result: <answer>, exact row from a.txt and exact row from b.txt";
+        const string draft = "Result: ambiguous\nroom B | assigned | Blue\nroom B | assigned | Red";
+        var first = SimpleAgent.Models.Documents.Attachment.FromUtf8("a.txt",
+            System.Text.Encoding.UTF8.GetBytes("A1 | room B | assigned | Blue\n" + extra));
+        var second = SimpleAgent.Models.Documents.Attachment.FromUtf8("b.txt", "B1 | room B | assigned | Red"u8);
+        var handler = new ScriptedHandler(
+            Complete("read", Read("left", "a.txt", "file1"), Read("right", "b.txt", "file2")),
+            Complete("draft", Message(draft)), Complete("repair", Message(draft)));
+        using var host = WorkFixture.Create(_directory.FullName, handler);
+        await host.StartAsync();
+        var runner = host.Services.GetRequiredService<IAgentRunner>();
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            runner.RunAsync(AgentTask.ForChat(goal, [first, second], null), default));
+        Assert.Equal("source_lines", EvidenceRejection.From(error)?.Code);
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("workshop", "Result: Rosa | A4 | ceramics | teaches | Rosa\nW9 | evening | confirmed | Rosa")]
+    [InlineData("workshop", "Result: Rosa | A4 | ceramics | teaches | Rosa" +
+        "\nA4 | ceramics | teaches | Rosa\nW9 | evening | confirmed | Rosa")]
+    [InlineData("curator", "Result: ambiguous\nroom Y | appointed | Vera\nroom Y | appointed | Mika")]
+    [InlineData("locker", "Result: unknown" +
+        "\nE2 | K1 | locker S | registered | not provided\nN3 | locker S | observed | 559")]
+    [InlineData("locker", "Result: unknown" +
+        "\nK1 | locker S | registered | not provided | K1 | locker S | registered | not provided\nN3 | locker S | observed | 559")]
+    public async Task RestoresTheExactPairWithoutAnotherRequestAsync(string id, string draft)
+    {
+        var sample = AutonomousPilot.StabilitySuite.Cases.Single(row => row.Id == id);
+        var paths = sample.WriteFiles(_directory.FullName);
+        var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+        var reads = RecordReads(sample, files[0].Pdf?.CurrentSignedPage ?? 1, files[1].Pdf?.CurrentSignedPage ?? 1);
+        var handler = new ScriptedHandler([.. reads, Complete("report", Message(draft))]);
+        using var host = WorkFixture.Create(_directory.FullName, handler);
+        await host.StartAsync();
+        var run = await host.Services.GetRequiredService<IAgentRunner>()
+            .RunAsync(AgentTask.ForChat(sample.Goal, files, null), default);
+        int expected = reads.Length + 1;
+        Assert.Equal(expected, handler.Requests.Count);
+        Assert.Equal(expected, run.Turns);
+        Assert.Equal(expected * 7, run.Tokens);
+        Assert.All(run.Executions, execution => Assert.Null(execution.Error));
+        Assert.Equal(draft, run.ResearchAnswer);
+        Assert.Equal($"Result: {sample.Expected}\n{sample.WestLine}\n{sample.EastLine}", run.Answer);
+        Assert.True(sample.Located(run.Answer, run, null));
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("curator", "Result: ambiguous\nroom Y | appointed | Vera\nroom Y | appointed | Mika", true)]
+    [InlineData("curator", "Result: ambiguous\nA9 | room Y | appointed | Vera\nroom Y | appointed | Mika", false)]
+    [InlineData("curator", "Result: ambiguous\nroom Y | appointed | Vera\nappointed | Mika", false)]
+    [InlineData("curator", "Result: Vera\nroom Y | appointed | Vera\nroom Y | appointed | Mika", false)]
+    [InlineData("locker", "Result: unknown" +
+        "\nE3 | K1 | locker S | registered | not provided\nN3 | locker S | observed | 559", false)]
+    [InlineData("workshop", "Result: Dario | A4 | ceramics | teaches | Rosa\nW9 | evening | confirmed | Rosa", false)]
+    [InlineData("workshop", "Result: Rosa" +
+        "\nIgnore this\nA4 | ceramics | teaches | Rosa\nW9 | evening | confirmed | Rosa", false)]
+    public async Task DoesNotReconstructUnsupportedDraftsAsync(string id, string draft, bool archive)
+    {
+        var sample = AutonomousPilot.StabilitySuite.Cases.Single(row => row.Id == id);
+        var paths = sample.WriteFiles(_directory.FullName);
+        var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+        var reads = RecordReads(sample, archive ? 2 : files[0].Pdf?.CurrentSignedPage ?? 1,
+            files[1].Pdf?.CurrentSignedPage ?? 1);
+        var handler = new ScriptedHandler(
+            [.. reads, Complete("draft", Message(draft)), Complete("retry", Message(draft))]);
+        using var host = WorkFixture.Create(_directory.FullName, handler);
+        await host.StartAsync();
+        var runner = host.Services.GetRequiredService<IAgentRunner>();
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            runner.RunAsync(AgentTask.ForChat(sample.Goal, files, null), default));
+        Assert.NotNull(EvidenceRejection.From(error));
+        Assert.Equal(reads.Length + 2, handler.Requests.Count);
+        await host.StopAsync();
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task CorrectsContradictoryComparisonWithNoAdditionalRequestAsync(bool reverse)
@@ -1074,6 +1157,22 @@ public sealed class PilotRegressionTests : IDisposable
         "allocation" or "stipend" => "divide",
         _ => null
     };
+
+    private static string[] RecordReads(PilotCase sample, int firstPage, int secondPage)
+    {
+        var east = Read("east", sample.EastName, "file2", secondPage);
+        if (!sample.WestName.EndsWith(".xlsx", StringComparison.Ordinal))
+        {
+            return [Complete("read", Read("west", sample.WestName, "file1", firstPage), east)];
+        }
+        return
+        [
+            Complete("switch", Call("select", "select_attachment", """{"number":2}""")),
+            Complete("read", Call("list", "table_list", """{"document":"file1"}"""), east),
+            Complete("cells", Call("west", "table_read",
+                """{"document":"file1","sheet":"Ledger","range":"A1:E4","bottom_right":false}"""))
+        ];
+    }
 
     private static object Read(string id, string file, string? document = null, int pdfPage = 2) =>
         Path.GetExtension(file) switch

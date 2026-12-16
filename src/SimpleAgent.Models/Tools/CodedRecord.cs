@@ -60,6 +60,27 @@ public sealed record CodedRecord(string Category, string Condition, string Value
             || value.Equals(expected, StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static bool RequestsName(string goal) => _name.IsMatch(goal);
+
+    internal static bool CanRender(string goal, CodedRecord left, CodedRecord right)
+    {
+        if (_unsupported.IsMatch(goal))
+        {
+            return false;
+        }
+        if (RequestedResult.IsUnavailable(left.Value) || RequestedResult.IsUnavailable(right.Value))
+        {
+            return _unknown.IsMatch(goal) && left.Category.Equals(right.Category, StringComparison.OrdinalIgnoreCase);
+        }
+        if (RequestsName(goal))
+        {
+            return left.Value.Equals(right.Value, StringComparison.OrdinalIgnoreCase);
+        }
+        return _ambiguous.IsMatch(goal) ? left.SameField(right)
+            : left.Category.Equals(right.Category, StringComparison.OrdinalIgnoreCase)
+                && Comparison(goal, left, right) is not null;
+    }
+
     internal static string? Comparison(string goal, CodedRecord left, CodedRecord right)
     {
         var choice = _choice.Match(goal);

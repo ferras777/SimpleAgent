@@ -25,7 +25,8 @@ internal static class Program
         }
         string? playback = null;
         bool record = args is [RECORD, _, _];
-        if (args is [REPLAY, var destination, var suite, var sourceRoot])
+        bool rescore = args is [RESCORE, _, _, _];
+        if (args is [REPLAY or RESCORE, var destination, var suite, var sourceRoot])
         {
             playback = Path.GetFullPath(sourceRoot);
             args = [CHECK, destination, suite];
@@ -95,7 +96,7 @@ internal static class Program
                 }
                 else
                 {
-                    await RunAsync(sample, mode, name, services, files, paths, meter, report, store);
+                    await RunAsync(sample, mode, name, services, files, paths, meter, report, store, rescore);
                 }
                 total += meter.Calls;
                 await host.StopAsync();
@@ -123,7 +124,7 @@ internal static class Program
     }
 
     private static async Task RunAsync(Case sample, string mode, string name, IServiceProvider services,
-        Attachment[] files, string[] paths, Meter meter, StreamWriter report, string store)
+        Attachment[] files, string[] paths, Meter meter, StreamWriter report, string store, bool rescore)
     {
         var runner = services.GetRequiredService<IAgentRunner>();
         var engine = services.GetRequiredService<IWorkEngine>();
@@ -165,7 +166,9 @@ internal static class Program
                 job.Repairs, job.Rejections, job.Requests, job.Tools, job.Tokens, job.MissingUsage
             },
             decision = new { sample.Id, mode, meter.Calls }
-        });
+        }, rescore && mode == SINGLE && run is not null && run.Answer != run.ResearchAnswer
+            && sample.Correct(run.Answer) && sample.Located(run.Answer, run, null)
+            && sample.CalculatorVerified(run, null) is not false);
         report.WriteLine(row);
         Console.Error.WriteLine(row);
         if (failure != null && (meter.TransportError || meter.Calls == 0))
@@ -245,6 +248,7 @@ internal static class Program
         throw new InvalidOperationException("The offline run must exercise the entire shared allowance.");
     }
 
+    private const string RESCORE = "--rescore";
     private const string REPLAY = "--replay";
     private const string RECORD = "--record";
     private const string SINGLE = "single";

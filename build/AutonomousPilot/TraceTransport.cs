@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
+using SimpleAgent.Models.Runs;
 
 namespace AutonomousPilot;
 
@@ -102,11 +103,19 @@ internal sealed class TraceTransport : HttpMessageHandler
         return new InvalidDataException($"Replay diverged at request {_next + 1}.");
     }
 
-    internal void Complete(string output, object observations)
+    private bool RejectedReport()
     {
+        using var previous = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(_store, STATE)));
+        return previous.RootElement.TryGetProperty(REASON, out var reason)
+            && reason.GetString() is EvidenceRejection.SOURCE_LINES or EvidenceRejection.RESULT_FIELD;
+    }
+
+    internal void Complete(string output, object observations, bool verifiedCorrection = false)
+    {
+        bool recovered = _sender is null && verifiedCorrection && RejectedReport();
         if (_sender is null)
         {
-            if (_mismatch || _next != _expected.Length || _count != _expected.Length)
+            if (_mismatch || _next != _count || _next == 0 || !recovered && _next != _expected.Length)
             {
                 throw new InvalidDataException("Replay request mismatch or unused responses.");
             }
@@ -121,7 +130,7 @@ internal sealed class TraceTransport : HttpMessageHandler
         }
         byte[] current = JsonSerializer.SerializeToUtf8Bytes(observations);
         Save(Path.Combine(output, STATE), current);
-        if (_sender is null && !File.ReadAllBytes(Path.Combine(_store, STATE)).SequenceEqual(current))
+        if (_sender is null && !recovered && !File.ReadAllBytes(Path.Combine(_store, STATE)).SequenceEqual(current))
         {
             throw new InvalidDataException("Replay changed the observed tools, validation decision or saved state.");
         }
@@ -143,6 +152,7 @@ internal sealed class TraceTransport : HttpMessageHandler
         base.Dispose(disposing);
     }
 
+    private const string REASON = "reason";
     private const string EXCHANGES = "responses.json";
     private const string STATE = "observations.json";
     private const string JSON = "application/json";

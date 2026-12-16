@@ -54,6 +54,23 @@ missing frames and unused responses can invalidate a replay. The first divergenc
 drawing conclusions. Replays cannot qualify as live rounds. Older result files without response
 frames can only support targeted regression tests.
 
+### Reassess a rejected Single answer offline
+
+Use `--rescore` when a change to local citation handling can eliminate an earlier model repair.
+It has no network sender. Every consumed request must match the next recorded digest. A changed
+outcome or unused trailing frames are allowed only for a previous `source_lines` or `result_field`
+rejection in Single when a local correction passes the case key, exact source and calculator
+checks. All other attempts still require a complete replay and identical observations.
+
+```powershell
+dotnet run --project build/AutonomousPilot -c Release -- --rescore obj/new-one --stability obj/stability-one
+dotnet run --project build/AutonomousPilot -c Release -- --rescore obj/new-two --stability obj/stability-two
+```
+
+Use a fresh destination and private captures from the corresponding suite. A report produced
+this way is marked offline. Keep the original live results for the release decision.
+See the [v2.112.0 regression results](stability-evaluation.md#offline-regression-in-v21120).
+
 ## Proposed v3.0.0 release criteria
 
 Run the [release readiness checklist](release-readiness.md) on the frozen candidate.

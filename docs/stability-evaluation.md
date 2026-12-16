@@ -84,6 +84,19 @@ were consumed and all 72 observation files matched byte for byte. Scored rows ma
 excluding elapsed time and HTTP overlap. No paid attempt was retried or replaced. The raw
 captures stay local. The change to offline scheduling does not affect the frozen scores.
 
+## Offline regression in v2.112.0
+
+The [offline rescore](evaluation.md#reassess-a-rejected-single-answer-offline) of both recordings
+passed 72 of 72 attempts. Observations for the other 69 attempts matched byte for byte.
+The agent used 408 recorded responses and made zero paid requests. This is a regression check
+on known inputs. The original v2.111.0 scores and the decision above stand.
+
+| Earlier rejection | Verified correction | Recorded responses used |
+| --- | --- | ---: |
+| workshop, round 1 | Separated the name from a complete attached row after finding one matching tutor. | 2 of 3 |
+| curator, round 1 | Restored the two record codes after reading the current signed pages. Search hits alone were insufficient. | 4 of 4 |
+| locker, round 2 | Verified the address and complete record against the same worksheet read. | 4 of 5 |
+
 ## Frozen protocol
 
 Use the same v2.111.0 build and `gpt-5.4-mini` for two rounds. Each round visits 12 new file pairs.
