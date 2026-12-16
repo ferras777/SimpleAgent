@@ -239,7 +239,17 @@ internal sealed class WorkEngine : IWorkEngine
                     work.Save(work.Item with { State = WorkState.NeedsReview, Error = "Budget exhausted" });
                     break;
                 }
-                await WorkGraph.GatherAsync(work, (child, ct) => StepAsync(child, files, ct), deadline.Token);
+                try
+                {
+                    await WorkGraph.GatherAsync(work, (child, ct) => StepAsync(child, files, ct), deadline.Token);
+                }
+                catch (InvalidDataException error) when (!deadline.IsCancellationRequested
+                    && error.Data[typeof(WorkFailure)] is int step
+                    && WorkFallback.Sequential(work.Item, step) is { } ordered)
+                {
+                    work.Save(ordered, boundary: true);
+                    continue;
+                }
                 var buffered = work.Item.Buffered.FirstOrDefault(entry =>
                     entry.Evidence.Step == work.Item.Results.Length + 1);
                 var current = work.Item;
@@ -277,9 +287,20 @@ internal sealed class WorkEngine : IWorkEngine
                     }
                 }
                 buffered ??= local;
-                var result = buffered is null
-                    ? await WorkTelemetry.MeasureAsync("step", () => StepAsync(work, files, deadline.Token))
-                    : (buffered.Answer, buffered.Evidence);
+                (string Answer, WorkEvidence Evidence) result;
+                try
+                {
+                    result = buffered is null
+                        ? await WorkTelemetry.MeasureAsync("step", () => StepAsync(work, files, deadline.Token))
+                        : (buffered.Answer, buffered.Evidence);
+                }
+                catch (InvalidDataException error) when (!deadline.IsCancellationRequested
+                    && error.Data[typeof(EvidenceRejection)] is EvidenceRejection
+                    && WorkFallback.Checked(work.Item, work.Reads) is { } fallback)
+                {
+                    work.Save(fallback, boundary: true);
+                    continue;
+                }
                 if (!result.Evidence.Questions.IsEmpty && !CanRetryLookup(work.Item, result.Evidence))
                 {
                     work.Save(work.Item with
@@ -357,6 +378,10 @@ internal sealed class WorkEngine : IWorkEngine
         draft = draft with { Reason = reason, Issue = WorkReadRepair.Describe(item, evidence, reason) };
         bool repair = decision == WorkValidation.REPAIR;
         bool replan = decision == WorkValidation.REPLAN;
+        if (repair && WorkFallback.Sequential(item, evidence.Step) is { } ordered)
+        {
+            item = ordered;
+        }
         work.Save(item with
         {
             PendingDraft = draft, Error = draft.Reason, Rejections = item.Rejections + 1,

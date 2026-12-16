@@ -73,6 +73,14 @@ request. The task saves the chosen strategy and reason across restarts. Editing 
 a direct step switches to manual planning. `task stats` reports `strategy` and `route_reason`
 without embedding the goal or filenames.
 
+An adaptive task can switch once to checked sequential execution. A failed independent read
+keeps successful sibling drafts for normal validation. A direct evidence rejection on a supported
+two-file, three-line question can start ordered checks. The host reuses eligible complete
+observations and checks their claims before committing them. The original task retains all
+request, token, tool and elapsed-time charges. Missing usage, cancellation, external tools or
+insufficient budget prevent the switch. The saved route records `FallbackFrom`. A projection
+over three fixed modes measures initial routing only and cannot measure this recovery.
+
 The [two-round evaluation](adaptive-evaluation.md) projected 18 strict passes in 24
 attempts for this policy versus 19 for Single. The adaptive option stays off by default.
 
@@ -85,9 +93,9 @@ must appear in request order. The check ignores surrounding whitespace and recog
 name and measure headers in tab or pipe records. Request a header explicitly if needed.
 
 A mismatch allows one read-only correction within the remaining turn and token limits.
-Unresolved citations stop the run. The check establishes that the lines were read. It cannot
-decide whether the conclusion follows from them. Checked autonomous tasks validate their
-own saved observations across steps.
+Unresolved citations stop the run. For coded records, both execution paths check explicit
+field selection and supported result formats. An explicit division of a sum or remainder must
+use the corresponding intermediate calculation. These checks do not prove free-form conclusions.
 
 Inspect **Research mode** in Activity or the CLI trace. Evaluation JSONL records `research_mode`.
 The `research.run` span exposes `agent.mode`. The mode decision does not consume any model requests.

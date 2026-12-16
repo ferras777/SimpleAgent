@@ -163,6 +163,11 @@ internal sealed class WorkExecution : IRunObserver
 
     private void FinishTool(ToolExecution result)
     {
+        if (Item.Route?.Strategy == WorkStrategy.Single && result.Error is null
+            && result.Call.Name is ToolNames.READ_FILE or ToolNames.PDF_READ_PAGE or ToolNames.TABLE_READ)
+        {
+            Reads.Add(result);
+        }
         if (result.Error is not null)
         {
             WorkTelemetry.ToolError();
@@ -172,6 +177,7 @@ internal sealed class WorkExecution : IRunObserver
     }
 
     internal System.Collections.Immutable.ImmutableArray<WorkSchema> Schemas { get; set; } = [];
+    internal List<ToolExecution> Reads { get; } = [];
     internal IExternalTools? External { get; set; }
     internal SimpleAgent.Models.Documents.KnowledgeBase? Library { get; set; }
     internal WorkItem Item => _owner._item;
