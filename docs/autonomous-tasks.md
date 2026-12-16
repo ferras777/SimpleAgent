@@ -10,7 +10,12 @@ its own instruction and file. The final step uses the original goal and prior re
 
 Open the checklist icon beside **Trace**. Choose **New task**, give it a unique name, describe the
 deliverable and select any files. **Allow web research** is off by default. **Start task** makes
-a planning request. Leave the review checkbox selected to inspect the plan before execution.
+a planning request in manual mode. Leave the review checkbox selected to inspect the plan before execution.
+
+Select **Choose a strategy automatically for local files** to use
+[adaptive routing](routing.md#adaptive-saved-tasks). Only the goal and attachments participate.
+Turn it off to restore manual settings. The task overview shows the saved strategy and reason.
+Reviewing a Single plan uses no model requests. Checked plans use the regular planning request.
 
 ![A paused task in SealBot with two example results and one pending step](sealbot-tasks.png)
 
