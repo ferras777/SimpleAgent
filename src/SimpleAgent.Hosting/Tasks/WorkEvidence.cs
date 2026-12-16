@@ -179,6 +179,9 @@ public sealed record WorkEvidence
     /// <summary>Gets whether exact copied rows were resolved to saved fact IDs during local validation.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool RecoveredRows { get; init; }
+    /// <summary>Gets whether the host assembled the final answer entirely from accepted evidence.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RenderedLocally { get; init; }
     /// <summary>Gets the worker's explicit completion assessment.</summary>
     public bool Fulfilled { get; init; }
     /// <summary>Gets whether the model explicitly flagged a missing lookup.</summary>

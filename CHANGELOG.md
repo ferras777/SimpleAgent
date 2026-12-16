@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.94.0** renders unambiguous three-line checked answers from verified local records and calculator results, retaining validation and the ordinary synthesis fallback.
+
 **v2.93.0** reports [two fresh evaluation rounds](docs/adaptive-evaluation.md). Single remains the default. Adaptive routing stays optional and v3.0.0 is deferred.
 
 **v2.92.0** adds a fresh [twelve-case evaluation](docs/adaptive-evaluation.md) and records the routing decision before each round.

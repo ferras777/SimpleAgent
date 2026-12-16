@@ -73,7 +73,9 @@ public sealed class PilotRegressionTests : IDisposable
                 Assert.Equal(local ? graph + " → 4" : graph, job.Graph);
                 if (facts)
                 {
-                    Assert.Equal(6, job.Requests);
+                    bool rendered = suite == "mixed" && sample.Id != "clinic";
+                    Assert.Equal(rendered, job.Evidence[^1].RenderedLocally);
+                    Assert.Equal(rendered ? 5 : 6, job.Requests);
                     Assert.Equal(local ? 3 : 2, job.Tools);
                     Assert.Equal(sample.WestLine, Assert.Single(job.Evidence[0].Facts).Quote);
                     Assert.Equal(sample.EastLine, Assert.Single(job.Evidence[1].Facts).Quote);
@@ -144,7 +146,7 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StartAsync();
         var setup = new WorkSetup { Files = paths, Validate = true, Parallel = true };
         var job = await host.Services.GetRequiredService<IWorkEngine>()
-            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+            .CreateAsync(sample.Id, "Review the evidence. " + sample.Goal, setup, null, default);
         Assert.Equal(valid ? WorkState.Completed : WorkState.NeedsReview, job.State);
         if (valid)
         {
@@ -706,7 +708,7 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StartAsync();
         var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
         var job = await host.Services.GetRequiredService<IWorkEngine>()
-            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+            .CreateAsync(sample.Id, "Review the evidence. " + sample.Goal, setup, null, default);
         Assert.True(job.State == WorkState.Completed, job.Error);
         Assert.Equal(1, job.Repairs);
         Assert.Equal(2, job.Tools);
@@ -769,7 +771,7 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StartAsync();
         var setup = new WorkSetup { Files = paths, Validate = true, Parallel = parallel };
         var job = await host.Services.GetRequiredService<IWorkEngine>()
-            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+            .CreateAsync(sample.Id, "Review the evidence. " + sample.Goal, setup, null, default);
         Assert.True(job.State == WorkState.Completed, job.Error);
         Assert.Equal(0, job.Replans);
         Assert.Equal(id == "shuttle" ? 1 : 0, job.Repairs);
@@ -848,7 +850,8 @@ public sealed class PilotRegressionTests : IDisposable
             .CreateAsync(sample.Id, sample.Goal, setup, null, default);
         Assert.True(job.State == WorkState.Completed, job.Error);
         Assert.Equal(1, job.Repairs);
-        Assert.Equal(8, job.Requests);
+        Assert.True(job.Evidence[^1].RenderedLocally);
+        Assert.Equal(7, job.Requests);
         Assert.Equal(2, attempts);
         Assert.Equal(2, job.Timeline.Count(request => !request.Planning && request.Step == (west ? 2 : 1)));
         Assert.Empty(job.Buffered);
@@ -883,9 +886,62 @@ public sealed class PilotRegressionTests : IDisposable
         var result = await engine.ContinueAsync(sample.Id, false, null, default);
         Assert.Equal(WorkState.Completed, result.State);
         Assert.Equal(plan.Route, result.Route);
-        Assert.Equal(6, handler.Requests.Count);
+        Assert.Equal(5, handler.Requests.Count);
+        Assert.True(result.Evidence[^1].RenderedLocally);
         Assert.True(sample.Correct(result.Results[^1]));
         Assert.True(sample.CalculatorVerified(null, result));
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("gallery", true)]
+    [InlineData("ferry", false)]
+    [InlineData("parcel", true)]
+    [InlineData("kiln", false)]
+    [InlineData("curtain", false)]
+    [InlineData("roast", true)]
+    [InlineData("exams", false)]
+    [InlineData("bottles", true)]
+    public async Task RendersFromSavedFactsWithoutTheLastModelRequestAsync(string id, bool parallel)
+    {
+        var sample = AutonomousPilot.AdaptiveSuite.Cases.Single(row => row.Id == id);
+        var paths = sample.WriteFiles(_directory.FullName);
+        var reads = await ReleaseReadsAsync(paths);
+        string mode = parallel ? "parallel" : "sequential";
+        var handler = new ScriptedHandler
+        {
+            Respond = request =>
+            {
+                if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
+                {
+                    return Reply(sample, mode, request, facts: true,
+                        plannedOperation: sample.Operation?.ToString().ToLowerInvariant());
+                }
+                if (request.TryGetProperty("previous_response_id", out _))
+                {
+                    return Reply(sample, mode, request, facts: true);
+                }
+                string file = BoundFile(request) ?? throw new InvalidOperationException("Unexpected synthesis call.");
+                return Complete(file, reads[file]);
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = parallel };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.Equal(WorkState.Completed, job.State);
+        Assert.Equal(5, job.Requests);
+        Assert.True(job.Evidence[^1].RenderedLocally);
+        Assert.True(sample.Correct(job.Results[^1]));
+        Assert.True(sample.Located(job.Results[^1], null, job));
+        Assert.True(sample.CalculatorVerified(null, job) is not false);
+        var pending = job with { Evidence = job.Evidence[..^1], Results = job.Results[..^1] };
+        Assert.Null(WorkFinalizer.Render(pending with { Web = true }));
+        Assert.Null(WorkFinalizer.Render(pending with { Goal = "Review carefully. " + job.Goal }));
+        Assert.Null(WorkFinalizer.Render(pending with { Notes = ["Check exceptions"] }));
+        var missing = pending.Evidence[0] with { Facts = [] };
+        Assert.Null(WorkFinalizer.Render(pending with { Evidence = pending.Evidence.SetItem(0, missing) }));
         await host.StopAsync();
     }
 
