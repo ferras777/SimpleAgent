@@ -435,9 +435,21 @@ The comparison ignores case and trims outer whitespace. It checks identity only.
 resolve aliases, parse quoted delimiters or decide whether a status meets the requested
 conditions. Free-form questions retain the existing citation checks.
 
+### Targeted recovery
+
+Single, Workflow and Team check explicit record, result and calculator requirements.
+A failed check identifies the next action. For example, a spreadsheet group label requires
+a direct cell read, while an invalid result field only needs reformatting. The correction
+uses the existing turn budget and read-only tools. A previous evidence repair consumes this
+opportunity. A reviewer correction must also pass the checks before publication.
+
+A failed run carries the usage of completed model responses, including review calls. The pilot
+marks usage incomplete when a response omits tokens or the request and response counts differ.
+Checked tasks retain their own step validation and repair limits.
+
 ### Checking a labelled result
 
-An explicit template such as `Result: <answer>` enables a separate first-line check in Single
+An explicit template such as `Result: <answer>` enables a separate first-line check in chat
 and checked tasks. An integer must be an integer without additional text. A yes/no field
 must contain one of the requested choices. A requested name must be a whole field in each
 delimited supporting record. Copying an entire row into the result is rejected. For a three-line
@@ -450,12 +462,21 @@ from its spelling. Free-form responses do not need this template.
 
 For an explicit instruction such as "use the calculator", Single verifies a numeric first-line
 answer against a successful calculation. If two requested records each end with a decimal field
-separated by a pipe or tab, both operands must match those amounts in either order. The check
+separated by a pipe or tab, the answer must follow from both cited inputs.
+For multiple operations, a later call may use an earlier result derived from those inputs.
+The check
 does not infer the intended operator. Single can retry once within the existing budget. A checked
 task must cite the matching calculator observation. A conditional instruction for arithmetic
 does not require a tool call for a name or yes/no answer.
 
 ### Checking the subject before calculation
+
+For checked two-file plans with two reads, a calculation and a final answer, the planner
+checks for one subject named twice in the first line of the goal. For example, “Maya's credit”
+and “paid to Maya” require both read instructions to mention Maya. A missing name triggers
+the existing bounded plan correction before either branch starts. This rule recognizes simple
+capitalized names after for, to, from or для and English possessives. It leaves comparisons
+between different subjects alone. The bound reader still receives only its own instruction.
 
 For records shaped like `code | subject | measure | amount`, the host can stop a wrong-subject
 selection before calling the calculator. Suppose the goal names Maya, the payment row is for

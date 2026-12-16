@@ -18,6 +18,19 @@ namespace SimpleAgent.Tests;
 public sealed class ReviewAgentTests
 {
     [Fact]
+    public async Task RejectsReviewerCorrectionThatDropsRequiredResultLabelAsync()
+    {
+        var scenario = new Scenario(Read(), new ModelTurn(new("draft"), [], "Result: 41", [], 2));
+        using var http = new HttpClient(new ScriptedHandler(REVIEW));
+        var task = new AgentTask("Give an integer. Result: <answer>", false,
+            Attachment.FromUtf8("answer.txt", "42"u8));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            Runner(scenario, http, 3).RunAsync(task.WithMode(ResearchMode.Team), default));
+        Assert.Equal(new EvidenceRejection("result_field", 3, 12), EvidenceRejection.From(error));
+        Assert.Equal(12, Assert.IsType<RunUsage>(error.Data[typeof(RunUsage)]).Tokens);
+    }
+
+    [Fact]
     public async Task IsolatedReviewKeepsEvidenceAndCountsBothAgentsAsync()
     {
         var scenario = new Scenario(new ModelTurn(new("read"),

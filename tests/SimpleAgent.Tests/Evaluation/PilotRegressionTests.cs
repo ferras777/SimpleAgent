@@ -675,10 +675,11 @@ public sealed class PilotRegressionTests : IDisposable
     {
         if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
         {
+            string lookup = sample.Id == "refund" ? "Read Maya" : "Read";
             List<object> steps =
             [
-                new { kind = "read", file = sample.WestName, instruction = "Read", parallel = false },
-                new { kind = "read", file = sample.EastName, instruction = "Read", parallel = mode == "parallel" }
+                new { kind = "read", file = sample.WestName, instruction = lookup, parallel = false },
+                new { kind = "read", file = sample.EastName, instruction = lookup, parallel = mode == "parallel" }
             ];
             if (facts && Operation(sample) is { } operation)
             {

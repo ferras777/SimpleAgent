@@ -63,6 +63,10 @@ internal static class WorkPlanner
                     throw;
                 }
                 instructions += CORRECTION + $" Failed rule: {issue.Code}.";
+                if (issue.Code == WorkSubject.MISSING)
+                {
+                    instructions += " Repeat the shared subject verbatim in both operand reads.";
+                }
             }
         }
     }
@@ -132,6 +136,7 @@ internal static class WorkPlanner
         var plan = item.Steps.Take(item.Results.Length).Concat(pending).ToImmutableArray();
         WorkItem.ValidateSteps(plan);
         WorkGraph.Validate(item, plan);
+        WorkSubject.Validate(item, plan);
         return plan;
     }
 

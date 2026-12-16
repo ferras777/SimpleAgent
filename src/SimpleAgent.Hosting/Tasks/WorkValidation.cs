@@ -105,6 +105,10 @@ internal static class WorkValidation
                 foreach (var claim in claims)
                 {
                     var source = sources[claim.SourceId!];
+                    if (source.Tool is ToolNames.TABLE_QUERY or ToolNames.TABLE_LIST)
+                    {
+                        return $"Use table_read for an exact spreadsheet cell from {name}";
+                    }
                     if (source.Tool is ToolNames.PDF_READ_PAGE or ToolNames.TABLE_READ or ToolNames.PDF_SEARCH)
                     {
                         var records = source.Tool == ToolNames.TABLE_READ

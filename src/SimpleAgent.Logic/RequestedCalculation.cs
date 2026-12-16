@@ -15,16 +15,29 @@ internal static class RequestedCalculation
         }
         var attempts = draft.Executions.Where(e => e.Error is null && e.Call.Name == ToolNames.CALCULATOR)
             .Select(e => e.Calculation).OfType<Calculation>();
-        return attempts.Any(calculation => calculation.Value == expected && InputsMatch(calculation, records));
-    }
-
-    private static bool InputsMatch(Calculation calculation, List<string> records)
-    {
         if (records is not [var first, var second] || !Amount(first, out decimal a) || !Amount(second, out decimal b))
         {
-            return true;
+            return attempts.Any(calculation => calculation.Value == expected);
         }
-        return calculation.Left == a && calculation.Right == b || calculation.Left == b && calculation.Right == a;
+
+        // Retain which cited inputs can reach each observed value, in execution order.
+        var inputs = new Dictionary<decimal, int> { [a] = FIRST };
+        inputs[b] = inputs.GetValueOrDefault(b) | SECOND;
+        foreach (var calculation in attempts)
+        {
+            if (!inputs.TryGetValue(calculation.Left, out int left)
+                || !inputs.TryGetValue(calculation.Right, out int right))
+            {
+                continue;
+            }
+            int used = left | right;
+            if (used == BOTH && calculation.Value == expected)
+            {
+                return true;
+            }
+            inputs[calculation.Value] = inputs.GetValueOrDefault(calculation.Value) | used;
+        }
+        return false;
     }
 
     private static bool Amount(string row, out decimal amount)
@@ -38,6 +51,9 @@ internal static class RequestedCalculation
         decimal.TryParse(text.Replace(COMMA, DOT).Replace(MINUS, DASH), NUMBER_STYLE,
             CultureInfo.InvariantCulture, out number);
 
+    private const int FIRST = 1;
+    private const int SECOND = 2;
+    private const int BOTH = FIRST | SECOND;
     private const char PIPE = '|';
     private const char TAB = '\t';
     private const char MINUS = '−';
