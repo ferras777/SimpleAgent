@@ -6,20 +6,26 @@ namespace SimpleAgent.Models.Runs;
 /// <summary>Restores only recognizable citation formatting for a unique pair of complete local records.</summary>
 internal static class RecordReport
 {
-    internal static string? Render(AgentTask task, RunResult draft)
+    internal static string? Label(AgentTask task)
     {
         if (task.Files.Length != PAIR || !task.ExternalTools.IsEmpty || !task.Passages.IsEmpty
-            || task.SkillInstructions is not null || task.PreviousResponse is not null
-            || RequestedResult.ReportLabel(task.Question) is not { } label)
+            || task.SkillInstructions is not null || task.PreviousResponse is not null)
+        {
+            return null;
+        }
+        int first = DocumentRecords.Position(task.Question, task.Files[0].Name);
+        int second = DocumentRecords.Position(task.Question, task.Files[1].Name);
+        return first >= 0 && second >= 0 && first != second ? RequestedResult.ReportLabel(task.Question) : null;
+    }
+
+    internal static string? Render(AgentTask task, RunResult draft)
+    {
+        if (Label(task) is not { } label)
         {
             return null;
         }
         var files = task.Files.Select(file => (File: file, Index: DocumentRecords.Position(task.Question, file.Name)))
             .OrderBy(file => file.Index).ToArray();
-        if (files[0].Index < 0 || files[0].Index == files[1].Index)
-        {
-            return null;
-        }
         string goal = task.Question.Split(LINE_END)[0];
         var terms = RecordSelection.Words(goal).ToArray();
         var first = Candidates(files[0].File, task.Question, terms, draft);

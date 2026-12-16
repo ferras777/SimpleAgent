@@ -10,6 +10,7 @@
     <Compile Include="../../build/AutonomousPilot/RoundJournal.cs" Link="Evaluation/RoundJournal.cs" />
     <Compile Include="../../build/AutonomousPilot/TraceFrame.cs" Link="Evaluation/TraceFrame.cs" />
     <Compile Include="../../build/AutonomousPilot/TraceTransport.cs" Link="Evaluation/TraceTransport.cs" />
+    <Compile Include="../../build/AutonomousPilot/QualificationSuite.cs" Link="Evaluation/QualificationSuite.cs" />
     <Compile Include="../../build/AutonomousPilot/StabilitySuite.cs" Link="Evaluation/StabilitySuite.cs" />
     <Compile Include="../../build/AutonomousPilot/EvidenceSuite.cs" Link="Evaluation/EvidenceSuite.cs" />
     <Compile Include="../../build/AutonomousPilot/CandidateSuite.cs" Link="Evaluation/CandidateSuite.cs" />

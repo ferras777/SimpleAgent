@@ -136,7 +136,8 @@ public sealed class ResponsesClient : IModelClient
             }
             deadline.Token.ThrowIfCancellationRequested();
             reply = await _provider.GetResponseAsync(messages, options, deadline.Token);
-            return ResearchTurn.FromResponse(reply, ResponsesRequestBuilder.IsEvaluation(options));
+            return ResearchTurn.FromResponse(reply, ResponsesRequestBuilder.IsEvaluation(options),
+                options.ResponseFormat == DocumentReportFormat.Schema ? task.ReportPrefix : null);
         }
         catch (Exception error) when (reply is not null)
         {

@@ -54,6 +54,11 @@ internal static class ResponsesRequestBuilder
         {
             chat.ResponseFormat = _facts;
         }
+        else if (!local && task.ReportPrefix is not null && options.Model == OpenAiOptions.DEFAULT_MODEL)
+        {
+            chat.ResponseFormat = DocumentReportFormat.Schema;
+            chat.Instructions += Environment.NewLine + DocumentReportFormat.INSTRUCTIONS;
+        }
         else if (!local && task.IsFinalTurn && task.AnswerOnly && options.Model == OpenAiOptions.DEFAULT_MODEL)
         {
             var format = JsonSerializer.SerializeToElement(EvaluationAnswerFormat.Text).GetProperty("format");
