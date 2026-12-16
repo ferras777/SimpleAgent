@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SimpleAgent.Models.Documents;
+using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Tables;
 using SimpleAgent.Hosting;
 using Xunit;
@@ -8,6 +9,34 @@ namespace SimpleAgent.Tests;
 
 public sealed class WorkConstraintTests
 {
+    [Theory]
+    [InlineData("F1 | coats | shipped | 18", true)]
+    [InlineData("F2 | coats | reserved | 18", false)]
+    [InlineData("F3 | shirts | shipped | 18", false)]
+    public void DirectAndCheckedSelectionAgree(string quote, bool accepted)
+    {
+        const string goal = "How many coats shipped? Give an integer or unknown.";
+        string[] rows = ["F1 | coats | shipped | 18", "F2 | coats | reserved | 18", "F3 | shirts | shipped | 18"];
+        var source = new WorkSource("S1.1", "read_file", "a.txt", string.Join("\n", rows), "", true);
+        Assert.Equal(accepted, WorkRecord.Eligible(WorkConstraints.ReadQuestion(goal), source, quote));
+        Assert.Equal(accepted, RecordSelection.Eligible(CodedRecord.Parse(quote)!,
+            rows.Select(row => CodedRecord.Parse(row)!), RecordSelection.Words(goal), true));
+    }
+
+    [Fact]
+    public void DivisionRequiresTheObservedDifferenceAndSameDivisor()
+    {
+        const string goal = "Subtract crates and divide the remainder by the same number.";
+        var difference = Calculation.Evaluate(ArithmeticOperation.Subtract, 12, 4);
+        var division = Calculation.Evaluate(ArithmeticOperation.Divide, 8, 4);
+        bool Valid(params Calculation[] calls) => RecordSelection.VerifiedDivision(goal,
+            RecordSelection.Dividend(goal)!.Value, calls, 12, 4, calls.Last().Value);
+        Assert.True(Valid(difference, division));
+        Assert.False(Valid(division));
+        Assert.False(Valid(difference, Calculation.Evaluate(ArithmeticOperation.Divide, 8, 12)));
+        Assert.False(Valid(Calculation.Evaluate(ArithmeticOperation.Add, 4, 4), division));
+    }
+
     [Theory]
     [InlineData("Which candidate has valid training and a current permit? Give the name.", "Name", false)]
     [InlineData("Does the booked city match the final city? Give yes or no.", "Equality", false)]
