@@ -34,6 +34,12 @@ The **SimpleAgent CLI** shows each model turn, tool call and source. Record a ru
 
 Both demos run local tools with prerecorded or scripted model responses.
 
+## Trace a saved task back to its sources
+
+In this saved example, [Adaptive routing](docs/routing.md#adaptive-saved-tasks) selects parallel checks for a rental log and an Excel price list. Open the report in SealBot’s [Agent dashboard](docs/autonomous-tasks.md#sealbot) to verify the rental entry and the math behind it **(39 kayaks × 195 cents = 7,605 cents)**.
+
+[![SealBot checks two files in parallel. The report links to the log entry for 39 kayaks and the calculator result of 39 × 195 cents.](docs/sealbot-adaptive.gif)](docs/autonomous-tasks.md#step-evidence)
+
 ## Documentation
 
 | Topic | Guides |
