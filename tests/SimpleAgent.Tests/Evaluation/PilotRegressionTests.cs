@@ -1146,6 +1146,37 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StopAsync();
     }
 
+    [Fact]
+    public async Task RoutedSinglePublishesVerifiableSourcesAndChargesEveryTurnAsync()
+    {
+        var sample = AutonomousPilot.QualificationSuite.Cases.Single(row => row.Id == "patron");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var pdf = await AgentHost.LoadAttachmentAsync(paths[0], default);
+        var report = JsonSerializer.Serialize(new
+        {
+            result = sample.Expected, first = sample.WestLine, second = sample.EastLine
+        });
+        var handler = new ScriptedHandler(
+            Complete("primary", Read("page", sample.WestName, "file1", pdf.Pdf!.CurrentSignedPage!.Value)),
+            Complete("switch", Call("select", "select_attachment", """{"number":2}""")),
+            Complete("second", Read("right", sample.EastName, "file2")),
+            Complete("report", Message(report)));
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        var job = await engine.CreateAsync(sample.Id, sample.Goal,
+            new WorkSetup { Files = paths, Adaptive = true }, null, default);
+        Assert.Equal(WorkState.Completed, job.State);
+        Assert.Equal(WorkStrategy.Single, job.Route!.Strategy);
+        Assert.Null(job.Route.FallbackFrom);
+        Assert.Equal(4, handler.Requests.Count);
+        Assert.Equal(handler.Requests.Count, job.Requests);
+        Assert.False(job.MissingUsage);
+        Assert.True(sample.Correct(job.Results[^1]));
+        Assert.True(sample.Located(job.Results[^1], null, job));
+        await host.StopAsync();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
