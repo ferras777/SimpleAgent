@@ -33,6 +33,26 @@ and [two Linux guest boots](https://github.com/ntulenev/SimpleAgent/actions/runs
 approval loss and UTC offsets. Guest startup runs a test worker with a local transport.
 Windows login startup and sudden power loss remain untested.
 
+## Record and replay model traffic
+
+For the synthetic document pilot, replace `--live` with `--record` to keep model responses
+for subsequent offline regression checks. Recording is a paid run using the normal request caps.
+A trace contains complete provider responses, tool outputs and task findings. Store it privately
+in an ignored local directory. HTTP headers and credentials are excluded.
+
+```powershell
+dotnet run --project build/AutonomousPilot -c Release -- --record obj/capture --evidence
+dotnet run --project build/AutonomousPilot -c Release -- --replay obj/replay --evidence obj/capture
+```
+
+Replay has no network sender. It runs the current harness and local tools on the suite fixtures.
+It compares each request body digest in order, then checks the final observations, including
+the checked plan, committed and pending evidence and rejection counts. Changed inputs, different
+branch ordering, a different date in the instructions, missing frames and unused responses can
+invalidate a replay. The first divergence stops the run. Review the saved observations before
+drawing conclusions. Replays cannot qualify as live rounds. Older result files without response
+frames can only support targeted regression tests.
+
 ## Proposed v3.0.0 release criteria
 
 The [v2.105.0 evaluation](evidence-evaluation.md) did not pass. Single remains the default.

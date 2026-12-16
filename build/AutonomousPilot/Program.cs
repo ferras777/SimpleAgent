@@ -23,6 +23,17 @@ internal static class Program
             await RestartCheck.RunAsync(directory, args[0] == RestartCheck.CHILD);
             return;
         }
+        string? playback = null;
+        bool record = args is [RECORD, _, _];
+        if (args is [REPLAY, var destination, var suite, var sourceRoot])
+        {
+            playback = Path.GetFullPath(sourceRoot);
+            args = [CHECK, destination, suite];
+        }
+        if (record)
+        {
+            args = [LIVE, args[1], args[^1]];
+        }
         var cases = args switch
         {
             [CHECK or LIVE, _] => Case.All,
@@ -68,24 +79,26 @@ internal static class Program
                 string mode = _modes[(index + offset) % _modes.Length];
                 string name = $"{sample.Id}-{mode}";
                 string store = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
-                using var meter = new Meter(live, ceiling);
+                TraceTransport? trace = playback is not null ? new(Path.Combine(playback, name), null)
+                    : record ? new(store, new HttpClientHandler { AllowAutoRedirect = false }) : null;
+                using var meter = new Meter(live, ceiling, trace);
                 using var host = Composition.Build(store, meter, live);
                 await host.StartAsync();
                 var services = host.Services;
                 var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
-                if (!live)
+                if (!live && playback is null)
                 {
                     await CheckLimitAsync(services.GetRequiredService<IModelConnection>().Http, meter);
                 }
                 else
                 {
-                    await RunAsync(sample, mode, name, services, files, paths, meter, report);
+                    await RunAsync(sample, mode, name, services, files, paths, meter, report, store);
                 }
                 total += meter.Calls;
                 await host.StopAsync();
             }
         }
-        if (!live)
+        if (!live && playback is null)
         {
             await CheckCeilingAsync(total, ceiling);
         }
@@ -107,7 +120,7 @@ internal static class Program
     }
 
     private static async Task RunAsync(Case sample, string mode, string name, IServiceProvider services,
-        Attachment[] files, string[] paths, Meter meter, StreamWriter report)
+        Attachment[] files, string[] paths, Meter meter, StreamWriter report, string store)
     {
         var runner = services.GetRequiredService<IAgentRunner>();
         var engine = services.GetRequiredService<IWorkEngine>();
@@ -139,6 +152,17 @@ internal static class Program
         }
         timer.Stop();
         var row = Score(sample, mode, run, job, meter, timer.ElapsedMilliseconds, failure, rejection, usage);
+        meter.Trace?.Complete(store, new
+        {
+            failure, reason = rejection?.Code, answer = run?.Answer, usage = run?.Tokens,
+            tools = run?.Executions.Select(e => new { e.Call.Name, e.Call.Arguments, e.Output, e.Error }),
+            state = job is null ? null : new
+            {
+                job.State, job.Error, job.Steps, job.Results, job.Evidence, job.PendingDraft, job.Buffered,
+                job.Repairs, job.Rejections, job.Requests, job.Tools, job.Tokens, job.MissingUsage
+            },
+            decision = new { sample.Id, mode, meter.Calls }
+        });
         report.WriteLine(row);
         Console.Error.WriteLine(row);
         if (failure != null && (meter.TransportError || meter.Calls == 0))
@@ -218,6 +242,8 @@ internal static class Program
         throw new InvalidOperationException("The offline run must exercise the entire shared allowance.");
     }
 
+    private const string REPLAY = "--replay";
+    private const string RECORD = "--record";
     private const string SINGLE = "single";
     private const string SEQUENTIAL = "sequential";
     private const string PARALLEL = "parallel";
