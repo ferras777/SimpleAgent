@@ -173,6 +173,51 @@ public sealed class TasksTests : IDisposable
         Assert.True(board.Tasks);
     }
 
+    [Fact]
+    public async Task AdaptiveUsesOnlyLocalFilesAndPreservesManualChoicesAsync()
+    {
+        IWorkStore store = new WorkStore(Options.Create(new WorkOptions { Root = _root.FullName }));
+        var panel = new TasksViewModel(store, (_, _) => throw new InvalidOperationException())
+        {
+            Parallel = true, Web = true, Mcp = true, Profile = "notes", Validate = true,
+            PickFiles = () => ["a.pdf", "b.txt"]
+        };
+        Assert.True(panel.ManualOptions);
+        await panel.Attach.ExecuteAsync();
+        panel.Adaptive = true;
+        Assert.False(panel.ManualOptions);
+        var setup = panel.CreateSetup();
+        Assert.True(setup.Adaptive);
+        Assert.True(setup.PlanOnly);
+        Assert.Equal(["a.pdf", "b.txt"], setup.Files);
+        Assert.False(setup.Web || setup.Mcp || setup.Validate || setup.Parallel);
+        Assert.Null(setup.Profile);
+        panel.Adaptive = false;
+        var manual = panel.CreateSetup();
+        Assert.True(manual.Web && manual.Mcp && manual.Validate && manual.Parallel);
+        Assert.Equal("notes", manual.Profile);
+        Assert.False(manual.Adaptive);
+    }
+
+    [Fact]
+    public async Task ShowsPersistedStrategyAndResetsOnNewTaskAsync()
+    {
+        IWorkStore store = new WorkStore(Options.Create(new WorkOptions { Root = _root.FullName }));
+        store.Create(Example() with
+        {
+            Validate = true, Route = new WorkRoute(WorkStrategy.CheckedSequential, "One worker.")
+        });
+        var panel = new TasksViewModel(store, (_, _) => throw new InvalidOperationException());
+        panel.Selected = Assert.Single(panel.Items);
+        Assert.True(panel.Adaptive);
+        Assert.Contains("Checked sequential", panel.RouteDescription);
+        Assert.Contains("One worker.", panel.RouteDescription);
+        await panel.New.ExecuteAsync();
+        Assert.False(panel.Adaptive);
+        Assert.Empty(panel.RouteDescription);
+        Assert.False(panel.Validate);
+    }
+
     private static WorkItem Example() => new()
     {
         Name = "sample", Goal = "Check", Model = "fixture", Provider = "responses", Limits = new WorkOptions(),

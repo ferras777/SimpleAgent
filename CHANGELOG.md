@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.91.0** exposes adaptive local task routing in SealBot and shows the saved strategy and reason in the task overview.
+
 **v2.90.0** adds opt-in [adaptive routing](docs/routing.md#adaptive-saved-tasks) for saved local tasks. The CLI reports and persists the selected strategy and reason.
 
 **v2.89.0** retries a rejected document lookup before committing incorrect operands, preserves successful sibling reads and includes scoped repair filters. See [checked document tasks](docs/checked-documents.md).
