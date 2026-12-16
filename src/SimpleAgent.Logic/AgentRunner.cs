@@ -123,9 +123,9 @@ public sealed class AgentRunner : IAgentRunner
                 && !task.AnswerOnly && RequestedResult.IsRequested(task.Question))
             {
                 List<string> verified = [];
-                if (RequestedLines.Supported(task, draft, verified, unique: true))
+                if (RequestedLines.Supported(task, draft, verified, unique: true, unordered: true))
                 {
-                    draft = draft.WithComparison(task.Question, verified);
+                    draft = draft.WithOrderedRecords(task.Question, verified).WithComparison(task.Question, verified);
                 }
             }
             if (EvidenceIssue(task, draft) is { } initialIssue)

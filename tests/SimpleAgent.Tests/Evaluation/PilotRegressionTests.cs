@@ -331,10 +331,12 @@ public sealed class PilotRegressionTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
-    [InlineData(false, false)]
-    public async Task ChecksPermitAfterEmptySearchesAndBatchedPageReadsAsync(bool firstValid, bool finalValid)
+    [InlineData(true, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, false)]
+    public async Task ChecksPermitAfterEmptySearchesAndBatchedPageReadsAsync(bool firstValid, bool finalValid,
+        bool recoverable)
     {
         var sample = PilotCase.Mixed.Single(c => c.Id == "permit");
         string[] paths = sample.WriteFiles(_directory.FullName);
@@ -352,7 +354,7 @@ public sealed class PilotRegressionTests : IDisposable
                 2 => Complete("read",
                     Call("one", "pdf_read_page", """{"page":2,"offset":0,"document":"file1","expected_text":null}"""),
                     Call("two", "pdf_read_page", """{"page":2,"offset":0,"document":"file2","expected_text":null}""")),
-                3 => Complete("draft", Message(firstValid ? ordered : reversed)),
+                3 => Complete("draft", Message(firstValid ? ordered : recoverable ? reversed : "Result: no")),
                 4 => Complete("revised", Message(finalValid ? ordered : reversed)),
                 _ => throw new InvalidOperationException()
             }
@@ -374,7 +376,32 @@ public sealed class PilotRegressionTests : IDisposable
             Assert.Contains("Requested lines", error.Message);
             Assert.Equal(new EvidenceRejection("source_lines", 4, 28), EvidenceRejection.From(error));
         }
-        Assert.Equal(firstValid ? 3 : 4, turn);
+        Assert.Equal(firstValid || recoverable ? 3 : 4, turn);
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CorrectsContradictoryComparisonWithNoAdditionalRequestAsync(bool reverse)
+    {
+        var sample = AutonomousPilot.CandidateSuite.Cases.Single(row => row.Id == "tunnel");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+        string rows = reverse ? $"{sample.EastLine}\n{sample.WestLine}" : $"{sample.WestLine}\n{sample.EastLine}";
+        string answer = "Result: yes\n" + rows;
+        var handler = new ScriptedHandler(
+            Complete("read", Read("west", sample.WestName, "file1"),
+                Read("east", sample.EastName, "file2", files[1].Pdf!.CurrentSignedPage!.Value)),
+            Complete("report", Message(answer)));
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var run = await host.Services.GetRequiredService<IAgentRunner>()
+            .RunAsync(AgentTask.ForChat(sample.Goal, files, null), default);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(answer, run.ResearchAnswer);
+        Assert.True(sample.Correct(run.Answer));
+        Assert.True(sample.Located(run.Answer, run, null));
         await host.StopAsync();
     }
 
@@ -946,7 +973,7 @@ public sealed class PilotRegressionTests : IDisposable
                 return Complete(file, reads[file]);
             }
         };
-        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: id == "curtain" ? 5 : 10);
         await host.StartAsync();
         var setup = new WorkSetup { Files = paths, Validate = true, Parallel = parallel };
         var job = await host.Services.GetRequiredService<IWorkEngine>()
