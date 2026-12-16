@@ -441,6 +441,8 @@ public sealed class ToolExecution
         var result = checkpoint.Verified ? (ToolExecution)MemberwiseClone()
             : Failed(Call, string.Join(" · ", new[] { Error, checkpoint.Requirement, checkpoint.Source,
                 checkpoint.Evidence }.OfType<string>()));
+        // A failed check still belongs to the source file, but cannot supply evidence.
+        result.DocumentName = DocumentName;
         result.Checkpoint = checkpoint;
         return result;
     }

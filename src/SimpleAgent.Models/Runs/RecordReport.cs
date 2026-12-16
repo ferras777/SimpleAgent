@@ -21,30 +21,56 @@ internal static class RecordReport
 
     internal static bool ConfirmsAfterMiss(AgentTask task, RunResult draft, TaskCheckpoint miss)
     {
+        string goal = task.Question.Split(LINE_END)[0];
         if (task.ReportPrefix is null || miss is not { Verified: false, Marker: { } marker }
-            || !CodedRecord.RequestsName(task.Question.Split(LINE_END)[0])
             || _literal.IsMatch(task.Question) || RecordSelection.Words(marker).Count() < MIN_PHRASE_WORDS
-            || task.Question.Split(LINE_END)[0].IndexOfAny(_quotes) >= 0
-            || !task.Question.Split(LINE_END)[0].Contains(marker, StringComparison.OrdinalIgnoreCase)
-            || Render(task, draft) != draft.Answer)
+            || goal.IndexOfAny(_quotes) >= 0 || !goal.Contains(marker, StringComparison.OrdinalIgnoreCase)
+            || draft.Answer.ReplaceLineEndings(LF).Split(LINE_END) is not [_, var first, var second])
+        {
+            return false;
+        }
+        var reads = draft.Executions.SkipWhile(read => read.Checkpoint != miss).ToArray();
+        if (reads.Length < PAIR || reads[0].DocumentName is not { } source
+            || reads[0].Call.Name is not (ToolNames.READ_FILE or ToolNames.PDF_READ_PAGE))
         {
             return false;
         }
 
-        var reads = draft.Executions.SkipWhile(read => read.Checkpoint != miss).ToArray();
-        // Failed checks retain the reader's source on the checkpoint, never as successful evidence.
-        if (reads.Length < PAIR || reads[0].Call.Name != ToolNames.READ_FILE)
+        bool pdf = reads[0].Call.Name == ToolNames.PDF_READ_PAGE;
+        if (pdf ? !DocumentRecords.RequiresCurrentSignedPage(task.Question) : !CodedRecord.RequestsName(goal))
         {
             return false;
         }
-        string source = miss.Source.Split(HANDLE_SEPARATOR)[^1];
-        var records = draft.Answer.Split(LINE_END).Skip(1);
-        return reads.Skip(1).Where(read => read.Call.Name == ToolNames.READ_FILE && read.Error is null
-                && read.Checkpoint is null && read.DocumentName == source)
-            .SelectMany(read => read.Output.ReplaceLineEndings(LF).Split(LINE_END))
-            .Any(line => records.Contains(line) && CodedRecord.Parse(line) is { } row
-                && marker.StartsWith(row.Category + " ", StringComparison.OrdinalIgnoreCase));
+        var files = task.Files.OrderBy(file => DocumentRecords.Position(task.Question, file.Name)).ToArray();
+        if (files is not [var a, var b] || a.Name == b.Name || source != a.Name && source != b.Name)
+        {
+            return false;
+        }
+        string line = source == a.Name ? first : second;
+        if (CodedRecord.Parse(line) is not { } row || !NamesField(marker, row))
+        {
+            return false;
+        }
+        if (Render(task, draft) != draft.Answer)
+        {
+            // Numeric reports also need validation against observed calculator operations in the runner.
+            var terms = RecordSelection.Words(goal).ToArray();
+            if (CalculationRequest.RequiredValue(task.Question, draft.Answer) is null
+                || Candidates(a, task.Question, terms, draft) is not [var left] || left.Text != first
+                || Candidates(b, task.Question, terms, draft) is not [var right] || right.Text != second)
+            {
+                return false;
+            }
+        }
+        return reads.Skip(1).Where(read => read.Call.Name == reads[0].Call.Name && read.Error is null
+                && read.Checkpoint is null && read.DocumentName == source && (!pdf || read.CurrentSignedPage))
+            .SelectMany(read => DocumentRecords.Complete(read.Call.Name, read.Output, read.Cells, truncated: false))
+            .Contains(line, StringComparer.Ordinal);
     }
+
+    private static bool NamesField(string marker, CodedRecord row) =>
+        marker.StartsWith(row.Category + " ", StringComparison.OrdinalIgnoreCase)
+        || marker.Equals($"{row.Condition} {row.Category}", StringComparison.OrdinalIgnoreCase);
 
     internal static string? Render(AgentTask task, RunResult draft)
     {
@@ -93,7 +119,7 @@ internal static class RecordReport
         {
             return null;
         }
-        string answer = $"{label} {value}\n{left.Text}\n{right.Text}";
+        string answer = RequestedResult.RenderReport(label, value, left.Text, right.Text);
         return RequestedResult.Supported(task.Question, answer, [left.Text, right.Text]) ? answer : null;
     }
 
@@ -136,7 +162,6 @@ internal static class RecordReport
         @"exact (?:text|words?)|найди\w*|проверь\w*|фраз\w*|дослов\w*)\b",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly char[] _quotes = ['"', '\'', '‘', '“', '«', '`'];
-    private const char HANDLE_SEPARATOR = '/';
     private const int MIN_PHRASE_WORDS = 2;
     private const int PAIR = 2;
     private const int REPORT_LINES = 3;

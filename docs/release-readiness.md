@@ -16,6 +16,8 @@ overrides for these checks. Record the commit and the workflow run IDs alongside
 
 ### Release candidate
 
+[RC2](rc2.md) adds evidence checks after repair and freezes 12 new document pairs.
+
 [RC1 failed the stable quality gate](rc1-evaluation.md). Single passed 9/12 in each
 round. Both checked modes and the offline release checks passed.
 

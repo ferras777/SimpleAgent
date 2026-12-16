@@ -1,0 +1,3 @@
+A3 | group S | assigned | Rowan
+A4 | group U | assigned | Elm
+A7 | group S | proposed | Elm

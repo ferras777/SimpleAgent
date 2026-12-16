@@ -190,6 +190,32 @@ class ReleaseTests(unittest.TestCase):
         self.save(self.paths[1])
         self.assertFalse(release.assess(self.paths, rc=True)["evaluation_passed"])
 
+    def test_rc2_checks_both_rounds_and_rejects_prior_sets(self):
+        import routed_evaluation
+        for older in (release.CASES, release.ROUTES, release.CANDIDATE, release.EVIDENCE,
+                      release.STABILITY, release.QUALIFICATION, release.RC, routed_evaluation.INDEPENDENT):
+            self.assertTrue(set(older).isdisjoint(release.RC2))
+        for row in self.rows:
+            row["Id"] = list(release.RC2)[release.CASES.index(row["Id"])]
+            row["CalculatorVerified"] = True if row["Id"] in release.pilot.ARITHMETIC else None
+        for path in self.paths:
+            for case in release.RC2:
+                shutil.copytree(release.FIXTURES / case, path / case)
+            manifest = path / "round.json"
+            data = json.loads(manifest.read_text())
+            manifest.write_text(json.dumps(dict(data, routes=release.RC2, live=False)))
+            release.check_rc(path, release.RC2)
+            with self.assertRaises(ValueError):
+                release.check_rc(path)
+            manifest.write_text(json.dumps(dict(data, routes=release.RC2)))
+            self.save(path)
+        with self.assertRaises(ValueError):
+            release.assess(self.paths, rc=True)
+        self.assertTrue(release.assess(self.paths, rc2=True)["evaluation_passed"])
+        next(r for r in self.rows if r["Id"] == "marbles" and r["Mode"] == "parallel")["CalculatorVerified"] = False
+        self.save(self.paths[1])
+        self.assertFalse(release.assess(self.paths, rc2=True)["evaluation_passed"])
+
     def test_detects_reordering_and_input_changes(self):
         self.rows.reverse()
         self.save(self.paths[0])

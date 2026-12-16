@@ -222,7 +222,7 @@ internal sealed class RunContext : IAsyncDisposable
         _observer.ToolFinished(result);
         if (result.Checkpoint is { } check)
         {
-            History.Observe(check);
+            History.Observe(check, _task.ReportPrefix is null ? null : result.DocumentName);
             _observer.CheckpointObserved(check, Remaining - 1);
         }
     }

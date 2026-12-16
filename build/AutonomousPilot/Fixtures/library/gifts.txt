@@ -1,0 +1,3 @@
+G2 | large print | donated | 615
+G5 | large print | ordered | 640
+G8 | audio | donated | 560

@@ -14,6 +14,8 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
+[3.0 RC2](rc2.md) separates offline regression on RC1 recordings from a new live comparison.
+
 [3.0 RC1](rc1-evaluation.md) passed 66 of 72 attempts across three modes.
 Single missed the quality threshold in both rounds. Keep the stable release on hold.
 
@@ -109,13 +111,13 @@ Each HTTP send consumes a slot. A partial answer, ambiguous disconnect or authen
 does not qualify for retry. Replay uses the recorded transport outcomes offline. Older traces
 retain their original behavior. The retry policy is local to this pilot.
 
-### Reassess a rejected Single answer offline
+### Reassess a Single answer offline
 
-Use `--rescore` when a change to local citation handling can eliminate an earlier model repair.
-It has no network sender. Every consumed request must match the next recorded digest. A changed
-outcome or unused trailing frames are allowed only for a previous `source_lines` or `result_field`
-rejection in Single when a local correction passes the case key, exact source and calculator
-checks. All other attempts still require a complete replay and identical observations.
+Use `--rescore` to test a local correction without sending requests. Each consumed request
+must match the next recorded digest. Single can recover a source or result rejection, or
+an invalid-data stop after a recorded marker miss. The corrected report must pass the
+case key, exact source and calculator checks. A successful answer can skip a redundant
+repair only with the same answer and tools. Use `--replay` for strict reproduction.
 
 ```powershell
 dotnet run --project build/AutonomousPilot -c Release -- --rescore obj/new-one --stability obj/stability-one
@@ -128,7 +130,7 @@ See the [v2.112.0 regression results](stability-evaluation.md#offline-regression
 
 ## Proposed v3.0.0 release criteria
 
-The [first 3.0 candidate](release-candidate.md) introduces a fresh twelve-pair suite
+The [second 3.0 candidate](rc2.md) introduces a fresh twelve-pair suite
 for comparing Single, checked sequential and checked parallel on identical inputs.
 
 Run the [release readiness checklist](release-readiness.md) on the frozen candidate.

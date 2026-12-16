@@ -87,7 +87,7 @@ public sealed class RunResult
         }
     }
 
-    /// <summary>Checks whether a later plain read proves a named record despite a speculative phrase miss.</summary>
+    /// <summary>Checks whether a later document read proves a named record despite a speculative phrase miss.</summary>
     /// <param name="task">Direct document request and its original files.</param>
     /// <param name="miss">Unverified text checkpoint from the earlier read.</param>
     public bool ConfirmsRecordAfterMiss(AgentTask task, TaskCheckpoint miss)

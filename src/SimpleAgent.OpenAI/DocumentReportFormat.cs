@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.AI;
+using SimpleAgent.Models.Tools;
 
 namespace SimpleAgent.OpenAI;
 
@@ -31,9 +32,17 @@ internal static class DocumentReportFormat
                     {
                         throw new InvalidDataException(INVALID);
                     }
-                    return result;
+                    result = line;
                 }
-                return $"{prefix} {result}\n{first}\n{second}";
+                if (result.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    result = result[prefix.Length..].Trim();
+                    if (result.Length == 0 || result.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException(INVALID);
+                    }
+                }
+                return RequestedResult.RenderReport(prefix, result, first, second);
             }
         }
         catch (JsonException error)

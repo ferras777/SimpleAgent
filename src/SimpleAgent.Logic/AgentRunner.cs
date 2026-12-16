@@ -125,14 +125,6 @@ public sealed class AgentRunner : IAgentRunner
                 : await RunHarnessAsync(run, clarification, token);
             bool directReport = mode == ResearchMode.Single && !task.HostValidatesEvidence && !task.ExtractFacts
                 && !task.AnswerOnly && RequestedResult.IsRequested(task.Question);
-            if (directReport)
-            {
-                List<string> verified = [];
-                if (RequestedLines.Supported(task, draft, verified, unique: true, unordered: true))
-                {
-                    draft = draft.WithOrderedRecords(task.Question, verified).WithComparison(task.Question, verified);
-                }
-            }
             if (CheckDraft(task, directReport, ref draft) is { } initialIssue)
             {
                 (string Code, string Message)? rejection = initialIssue;
@@ -151,7 +143,7 @@ public sealed class AgentRunner : IAgentRunner
                 ? await ReviewWorkflow.ExecuteAsync(task, run, _reviewer!, draft,
                     cancellation => RunHarnessAsync(run, clarification, cancellation), token)
                 : draft;
-            if (review && EvidenceIssue(task, completed) is { } reviewedIssue)
+            if (review && ReportEvidence.Issue(task, completed) is { } reviewedIssue)
             {
                 throw Rejected(reviewedIssue, completed);
             }
@@ -167,13 +159,21 @@ public sealed class AgentRunner : IAgentRunner
 
     private static (string Code, string Message)? CheckDraft(AgentTask task, bool directReport, ref RunResult draft)
     {
-        var issue = EvidenceIssue(task, draft);
+        if (directReport)
+        {
+            List<string> verified = [];
+            if (RequestedLines.Supported(task, draft, verified, unique: true, unordered: true))
+            {
+                draft = draft.WithOrderedRecords(task.Question, verified).WithComparison(task.Question, verified);
+            }
+        }
+        var issue = ReportEvidence.Issue(task, draft);
         if (issue is null || !directReport)
         {
             return issue;
         }
         var restored = draft.WithRecordReport(task);
-        if (ReferenceEquals(restored, draft) || EvidenceIssue(task, restored) is not null)
+        if (ReferenceEquals(restored, draft) || ReportEvidence.Issue(task, restored) is not null)
         {
             return issue;
         }
@@ -186,27 +186,6 @@ public sealed class AgentRunner : IAgentRunner
         var error = new InvalidDataException(issue.Message);
         error.Data[typeof(EvidenceRejection)] = new EvidenceRejection(issue.Code, draft.Turns, draft.Tokens);
         return error;
-    }
-
-    private static (string Code, string Message)? EvidenceIssue(AgentTask task, RunResult draft)
-    {
-        if (task.HostValidatesEvidence || task.ExtractFacts || task.AnswerOnly)
-        {
-            return null;
-        }
-        List<string> records = [];
-        if (!RequestedLines.Supported(task, draft, records))
-        {
-            return (EvidenceRejection.SOURCE_LINES, "Requested lines could not be verified against the named files.");
-        }
-        if (!RequestedResult.Supported(task.Question, draft.Answer, records))
-        {
-            return (EvidenceRejection.RESULT_FIELD,
-                "The result field does not match the requested format or cited records.");
-        }
-        return RequestedCalculation.Supported(task.Question, draft, records) ? null
-            : (EvidenceRejection.CALCULATION,
-                "The requested calculator result could not be verified against the answer and cited amounts.");
     }
 
     private async Task<RunResult> RunHarnessAsync(RunContext run, IUserClarification? clarification,
