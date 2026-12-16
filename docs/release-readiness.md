@@ -14,7 +14,13 @@ overrides for these checks. Record the commit and the workflow run IDs alongside
 | Worker recovery | Run the restart rehearsal and the [guest reboot workflow](../.github/workflows/reboot.yml) at the candidate revision. Verify quota, unchanged files, one catch-up and UTC scheduling. |
 | Desktop | Require the [offline workflow](../.github/workflows/verify.yml) performance job, including three starts, 10,000 trace events, scroll revisits and 50 lifecycle cycles. Compare retained memory and timing with the previous artifact when available. |
 
-### Release candidate
+### 3.0.0 decision
+
+[RC2 met the release criteria](rc2-evaluation.md). The stable version retains the
+candidate's source, settings and Single default. Review the [Windows installation
+steps](getting-started.md#windows-x64-download) and compatibility notes before upgrading.
+
+### Release candidates
 
 [RC2](rc2.md) adds evidence checks after repair and freezes 12 new document pairs.
 
@@ -34,7 +40,8 @@ The subsequent [RC1 comparison](rc1-evaluation.md) tested all three modes on new
 
 The public API review against v2.105.1 found additive members, including `WorkRoute.FallbackFrom`,
 `AgentTask.ReportPrefix` and `TaskCheckpoint.Marker`. The two-argument `WorkRoute` constructor
-remains available. Recheck the diff on the final release candidate.
+remains available. The final review of RC2 also found an additive `RequestedResult.RenderReport`
+helper. A failed checkpoint now retains its document name for verification.
 
 ### Compatibility notes
 

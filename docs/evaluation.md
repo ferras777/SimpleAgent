@@ -14,6 +14,8 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
+[3.0 release decision](rc2-evaluation.md) · 70/72 strict passes, two stops, zero incorrect completed reports.
+
 [3.0 RC2](rc2.md) separates offline regression on RC1 recordings from a new live comparison.
 
 [3.0 RC1](rc1-evaluation.md) passed 66 of 72 attempts across three modes.
@@ -157,10 +159,10 @@ timeouts, refusals and requests for review. A change to the candidate starts a n
 | Cost and latency | Report requests, tokens and median elapsed time per mode with complete usage. For a default change, require no lost Single passes and either more strict passes or at least 20% lower median latency than Single in both rounds. Report the difference in requests and tokens alongside the decision. |
 | Recovery | Verify restart after worker interruption, one catch-up, preserved quota and no replay of completed steps. Changed files and expired approvals must block use. Verify UTC scheduling across a time-zone change. |
 
-These thresholds are proposed project policy. Passing the release checks and changing the
-default are separate decisions. The default may remain Single at v3.0.0. Run the independent
-evaluation only with its own approved budget. The five earlier suites and all eight sets of twelve release pairs are now
-regression inputs and cannot serve as new held-out cases.
+The project used these thresholds for the 3.0.0 release. Changing the default is a
+separate decision. Single remains the default. Each independent evaluation needs its
+own approved budget. The five earlier suites and all nine sets of twelve release pairs
+are now regression inputs and cannot serve as new held-out cases.
 
 ## Compare two revisions
 
