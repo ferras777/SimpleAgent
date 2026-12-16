@@ -35,6 +35,11 @@ public static class RequestedResult
             return false;
         }
 
+        if (_unknown.IsMatch(value) && _allowUnknown.IsMatch(question))
+        {
+            return records.Any(record => record.Contains(PIPE)
+                && IsUnavailable(record[(record.LastIndexOf(PIPE) + 1)..].Trim()));
+        }
         if (_integer.IsMatch(question))
         {
             return _whole.IsMatch(value);
@@ -53,11 +58,21 @@ public static class RequestedResult
                 .Contains(value, StringComparer.OrdinalIgnoreCase));
     }
 
+    /// <summary>Recognizes an explicit missing value in the final field of a record.</summary>
+    /// <param name="value">Trimmed field text from the source.</param>
+    public static bool IsUnavailable(string value) => _missing.Contains(value);
+
     private const char PIPE = '|';
     private const char TAB = '\t';
     private const string ENGLISH = "english";
     private const string LABEL = "label";
     private const RegexOptions OPTIONS = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    private static readonly Regex _unknown = new(@"\A(?:unknown|неизвестно)\z", OPTIONS);
+    private static readonly Regex _allowUnknown = new(@"\b(?:or unknown|или неизвестно)\b", OPTIONS);
+    private static readonly HashSet<string> _missing = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "unknown", "неизвестно", "pending", "not recorded", "unavailable", "not provided", "нет данных", "не указано"
+    };
     private static readonly Regex _format = new(
         @"\b(?<label>(?:result|answer|результат|ответ):)\s*<(?:answer|result|value|name|ответ|значение)>", OPTIONS);
     private static readonly Regex _threeLines = new(

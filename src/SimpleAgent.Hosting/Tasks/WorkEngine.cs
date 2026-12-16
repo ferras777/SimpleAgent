@@ -232,6 +232,13 @@ internal sealed class WorkEngine : IWorkEngine
                             Error = "Check the selected fact against the subject and measure named in the goal."
                         });
                     }
+                    if (WorkRecord.MissingOperand(current, formula))
+                    {
+                        // Only the final synthesis remains. Keep both reads and do not invent a numeric fact.
+                        work.Save(current with { Steps = current.Steps.RemoveAt(current.Results.Length) },
+                            boundary: true);
+                        continue;
+                    }
                     if (current.Tools < current.Limits.MaxTools)
                     {
                         work.Save(current with { Tools = current.Tools + 1 });

@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.88.0** distinguishes unavailable values from contradictory rules in checked answers. Explicitly missing inputs can bypass an inapplicable calculation without fabricating a result.
+
 **v2.87.0** checks selected coded records against observed categories and conditions, validates cross-file names and equality decisions and rejects mismatched arithmetic inputs.
 
 **v2.86.0** derives typed constraints for checked local tasks, scopes them to each reader and checks repeated operand subjects and explicit intermediate dividends during planning.

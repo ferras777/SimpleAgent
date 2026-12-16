@@ -657,15 +657,7 @@ public sealed class PilotRegressionTests : IDisposable
     {
         var sample = AutonomousPilot.ReleaseSuite.Cases.Single(row => row.Id == id);
         var paths = sample.WriteFiles(_directory.FullName);
-        var reads = new Dictionary<string, object>();
-        foreach (var path in paths)
-        {
-            var file = await AgentHost.LoadAttachmentAsync(path, default);
-            reads[file.Name] = file.Sheets is [var sheet]
-                ? Call("read", "table_read",
-                    JsonSerializer.Serialize(new { sheet = sheet.Name, range = $"A1:E{sheet.Rows}" }))
-                : Read("read", file.Name, pdfPage: file.Pdf?.CurrentSignedPage ?? 1);
-        }
+        var reads = await ReleaseReadsAsync(paths);
         int reports = 0;
         var handler = new ScriptedHandler
         {
@@ -690,11 +682,7 @@ public sealed class PilotRegressionTests : IDisposable
                 }
                 if (request.TryGetProperty("stream", out var stream) && stream.GetBoolean())
                 {
-                    var input = request.GetProperty("input");
-                    string text = (input.ValueKind == JsonValueKind.String ? input : input[0].GetProperty("content"))
-                        .GetString()!;
-                    using var context = JsonDocument.Parse(text.Split('\n')[^1]);
-                    if (context.RootElement.GetProperty("boundDocument").GetString() is { } file)
+                    if (BoundFile(request) is { } file)
                     {
                         return Complete(file, reads[file]);
                     }
@@ -723,6 +711,93 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StopAsync();
     }
 
+    [Theory]
+    [InlineData("gate", false)]
+    [InlineData("tuning", true)]
+    [InlineData("paint", true)]
+    [InlineData("shuttle", false)]
+    public async Task VerifiesRequestedUncertaintyAgainstActualRowsAsync(string id, bool parallel)
+    {
+        var sample = AutonomousPilot.ReleaseSuite.Cases.Single(row => row.Id == id);
+        var paths = sample.WriteFiles(_directory.FullName);
+        var reads = await ReleaseReadsAsync(paths);
+        string mode = parallel ? "parallel" : "sequential";
+        int reports = 0;
+        var handler = new ScriptedHandler
+        {
+            Respond = request =>
+            {
+                if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
+                {
+                    return Reply(sample, mode, request, facts: true, plannedOperation: id == "paint" ? "add" : null);
+                }
+                if (request.TryGetProperty("previous_response_id", out _))
+                {
+                    return Reply(sample, mode, request, facts: true);
+                }
+                if (BoundFile(request) is { } file)
+                {
+                    return Complete(file, reads[file]);
+                }
+                if (id == "shuttle" && reports++ == 0)
+                {
+                    return Reply(sample with { Expected = "no" }, mode, request, facts: true);
+                }
+                if (sample.Expected != "ambiguous")
+                {
+                    return Reply(sample, mode, request, facts: true);
+                }
+                string answer = $"Result: ambiguous\n{sample.WestLine}\n{sample.EastLine}";
+                return Complete("conflict", Message(JsonSerializer.Serialize(new
+                {
+                    answer, fulfilled = true, claims = new[]
+                    {
+                        new { claim = sample.WestLine, quote = sample.WestLine, source = "S1.1" },
+                        new { claim = sample.EastLine, quote = sample.EastLine, source = "S2.1" }
+                    },
+                    conflicts = new[] { "The two rules specify different values." },
+                    assumptions = Array.Empty<string>(), questions = Array.Empty<string>()
+                })));
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = parallel };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.True(job.State == WorkState.Completed, job.Error);
+        Assert.Equal(0, job.Replans);
+        Assert.Equal(id == "shuttle" ? 1 : 0, job.Repairs);
+        Assert.Equal(2, job.Tools);
+        Assert.Equal(3, job.Results.Length);
+        Assert.True(sample.Correct(job.Results[^1]));
+        Assert.True(sample.Located(job.Results[^1], null, job));
+        await host.StopAsync();
+    }
+
+    private static async Task<Dictionary<string, object>> ReleaseReadsAsync(string[] paths)
+    {
+        var reads = new Dictionary<string, object>();
+        foreach (var path in paths)
+        {
+            var file = await AgentHost.LoadAttachmentAsync(path, default);
+            reads[file.Name] = file.Sheets is [var sheet]
+                ? Call("read", "table_read",
+                    JsonSerializer.Serialize(new { sheet = sheet.Name, range = $"A1:E{sheet.Rows}" }))
+                : Read("read", file.Name, pdfPage: file.Pdf?.CurrentSignedPage ?? 1);
+        }
+        return reads;
+    }
+
+    private static string? BoundFile(JsonElement request)
+    {
+        var input = request.GetProperty("input");
+        string text = (input.ValueKind == JsonValueKind.String ? input : input[0].GetProperty("content"))
+            .GetString()!;
+        using var context = JsonDocument.Parse(text.Split('\n')[^1]);
+        return context.RootElement.GetProperty("boundDocument").GetString();
+    }
+
     private static string? Operation(PilotCase sample) => sample.Id switch
     {
         "stock" or "registry" or "dispatch" => "add",
@@ -746,7 +821,8 @@ public sealed class PilotRegressionTests : IDisposable
 
     private static string Reply(PilotCase sample, string mode, JsonElement request, bool duplicate = false,
         bool facts = false, bool literal = false, string? invoiceOperand = null, string? calculationSource = null,
-        (string West, string East)? supplier = null, int pdfPage = 2, string? literalTotal = null)
+        (string West, string East)? supplier = null, int pdfPage = 2, string? literalTotal = null,
+        string? plannedOperation = null)
     {
         if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
         {
@@ -756,7 +832,7 @@ public sealed class PilotRegressionTests : IDisposable
                 new { kind = "read", file = sample.WestName, instruction = lookup, parallel = false },
                 new { kind = "read", file = sample.EastName, instruction = lookup, parallel = mode == "parallel" }
             ];
-            if (facts && Operation(sample) is { } operation)
+            if (facts && (plannedOperation ?? Operation(sample)) is { } operation)
             {
                 steps.Add(new { kind = "calculate", operation, left = invoiceOperand ?? "F1.1", right = "F2.1" });
             }
