@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.86.0** derives typed constraints for checked local tasks, scopes them to each reader and checks repeated operand subjects and explicit intermediate dividends during planning.
+
 **v2.85.0** reports [two independent evaluation rounds](docs/release-evaluation.md#results-on-v2840). Single remains the default.
 
 **v2.84.0** adds an [independent release evaluation](docs/release-evaluation.md) with twelve new document pairs and ordered calculation checks.

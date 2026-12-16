@@ -6,9 +6,16 @@ namespace SimpleAgent.Hosting;
 /// <summary>Checks that paired operand reads retain an explicitly repeated subject.</summary>
 internal static class WorkSubject
 {
-    internal static void Validate(WorkItem item, ImmutableArray<string> steps)
+    internal static string? RepeatedName(string question)
     {
-        if (!item.Validate || !item.Results.IsEmpty || item.Web || item.ConnectorId is not null
+        var names = _subject.Matches(question).Select(match => match.Groups[NAME].Value).ToArray();
+        return names is [var first, var second] && first.Equals(second, StringComparison.OrdinalIgnoreCase)
+            ? first : null;
+    }
+
+    internal static void Validate(WorkItem item, ImmutableArray<string> steps, string? subject)
+    {
+        if (subject is null || !item.Results.IsEmpty
             || steps.Length != PAIRED_STEPS || WorkFormula.Parse(item, steps, FORMULA) is not { } formula
             || !UsesBothReads(formula) || WorkDocuments.Binding(item, steps[0]) is null
             || WorkDocuments.Binding(item, steps[1]) is null)
@@ -16,17 +23,13 @@ internal static class WorkSubject
             return;
         }
 
-        string question = item.Goal.Split('\n')[0];
-        var names = _subject.Matches(question).Select(match => match.Groups[NAME].Value).ToArray();
-        if (names is not [var first, var second] || !first.Equals(second, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
         for (int i = 0; i < FORMULA; i++)
         {
             var text = steps[i][(steps[i].IndexOf(END_BINDING, StringComparison.Ordinal) + END_BINDING.Length)..];
-            if (!Regex.IsMatch(text, $@"(?<![\p{{L}}\p{{N}}_]){Regex.Escape(first)}(?![\p{{L}}\p{{N}}_])",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            bool present = char.IsUpper(subject[0])
+                ? WorkConstraints.Words(text).Contains(subject, StringComparer.OrdinalIgnoreCase)
+                : WorkConstraints.Contains(text, subject);
+            if (!present)
             {
                 throw WorkPlanIssue.Invalid(MISSING, "Repeat the shared subject in each operand read.", i + 1);
             }
