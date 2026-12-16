@@ -2,6 +2,8 @@
 
 [Evaluation guide](evaluation.md#autonomous-release-assessment) · [Cases and keys](../build/AutonomousPilot/Case.cs)
 
+For the subsequent 12-case assessment, see the [two independent rounds](release-evaluation.md#results-on-v2840).
+
 **Checked sequential passed all four cases. Checked parallel passed three and Single passed two.**
 Every completed answer passed all checks. Single stopped twice and parallel paused once for review.
 Keep Single as the default pending an independent [release assessment](evaluation.md#proposed-v300-release-criteria).
