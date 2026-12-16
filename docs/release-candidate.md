@@ -2,6 +2,9 @@
 
 [Release checks](release-readiness.md) · [Task routing](routing.md) · [Getting started](getting-started.md)
 
+**[RC1 results](rc1-evaluation.md)** · Both checked modes passed 24/24.
+Single passed 18/24. RC1 remains a prerelease.
+
 This prerelease freezes the existing agent behavior from v2.118.1 for validation.
 Single remains the default in the CLI and SealBot. For saved two-document tasks,
 `task start --adaptive` can choose a direct session, checked sequential reads or

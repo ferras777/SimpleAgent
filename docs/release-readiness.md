@@ -16,6 +16,9 @@ overrides for these checks. Record the commit and the workflow run IDs alongside
 
 ### Release candidate
 
+[RC1 failed the stable quality gate](rc1-evaluation.md). Single passed 9/12 in each
+round. Both checked modes and the offline release checks passed.
+
 [3.0.0-rc.1](release-candidate.md) keeps the agent code from v2.118.1 and freezes
 a fresh three-mode evaluation. The tag is a prerelease. Keep the stable decision
 separate from the decision to change the default.
@@ -25,8 +28,7 @@ separate from the decision to change the default.
 The [independent run](independent-adaptive.md) met the quality and usage targets for
 Adaptive. The Single to checked sequential fallback ran once on live traffic.
 Checked parallel to checked sequential recovery still relies on scripted coverage.
-A frozen comparison across the individual modes remains open under the current release
-criteria. Use new inputs for that comparison.
+The subsequent [RC1 comparison](rc1-evaluation.md) tested all three modes on new inputs.
 
 The public API review against v2.105.1 found additive members, including `WorkRoute.FallbackFrom`,
 `AgentTask.ReportPrefix` and `TaskCheckpoint.Marker`. The two-argument `WorkRoute` constructor
