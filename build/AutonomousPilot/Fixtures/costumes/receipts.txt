@@ -1,0 +1,3 @@
+C3 | jackets | returned | 81
+C4 | hats | returned | 15
+C7 | jackets | repaired | 26

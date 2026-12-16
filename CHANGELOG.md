@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.111.0** freezes twelve independent pairs and the [stability evaluation](docs/stability-evaluation.md) protocol.
+
 **v2.110.0** exercises SQLite upgrade compatibility and adaptive restart with untrusted input in the [readiness checks](docs/release-readiness.md).
 
 **v2.109.0** adds a bounded adaptive fallback to ordered local checks, preserving accepted observations and charges.

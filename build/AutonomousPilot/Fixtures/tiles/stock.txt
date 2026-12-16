@@ -1,0 +1,3 @@
+B1 | cobalt | damaged | 24
+B3 | coral | loose | 297
+B8 | cobalt | loose | 429
