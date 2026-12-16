@@ -63,9 +63,7 @@ internal sealed record WorkRecord(string Category, string Condition, string Valu
 
     private static bool Matches(string selected, IEnumerable<string> candidates, WorkConstraints constraints)
     {
-        bool Requested(string field) => WorkConstraints.Words(field)
-            .All(word => constraints.Terms.Any(term => WorkConstraints.Equivalent(word, term)));
-        return Requested(selected) || !candidates.Any(Requested);
+        return constraints.Mentions(selected) || !candidates.Any(constraints.Mentions);
     }
 
     internal static bool Supports(WorkConstraints constraints, string value, IReadOnlyList<string> records)

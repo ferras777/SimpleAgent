@@ -6,6 +6,9 @@
 no incorrect completed answers. Each checked mode passed 10 of 24. Across both rounds,
 four completed answers in the checked modes failed the strict checks.
 
+The twelve file pairs now also serve as [offline regression cases](checked-documents.md).
+Use fresh cases for a new independent measurement.
+
 ## Results on v2.84.0
 
 On 16 December 2026 we ran both rounds on the same binaries and inputs. The first round

@@ -14,6 +14,7 @@ internal static class WorkValidation
         {
             ACCEPT => ACCEPT,
             INPUT_MISMATCH => REVIEW,
+            _ when WorkReadRepair.CannotRetry(item, reason) => REVIEW,
             _ when item.PendingDraft is not null || !HasBudget(item) || item.State == WorkState.Pausing => REVIEW,
             CONFLICT => REPLAN,
             _ => REPAIR
@@ -35,7 +36,7 @@ internal static class WorkValidation
         var evidence = draft.Evidence;
         if (!evidence.Structured)
         {
-            return "Missing structured findings";
+            return WorkReadRepair.Check(item, evidence) ?? "Missing structured findings";
         }
         if (!evidence.Conflicts.IsEmpty && !RequestedConflict(item, draft))
         {
@@ -124,6 +125,10 @@ internal static class WorkValidation
                     }
                 }
             }
+        }
+        if (WorkReadRepair.Check(item, evidence) is { } retry)
+        {
+            return retry;
         }
         if (evidence.Step == item.Steps.Length && !WorkEntities.Supported(item.Goal, draft, required, sources))
         {

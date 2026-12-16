@@ -126,6 +126,31 @@ public sealed class WorkConstraintTests
         Assert.Equal(expected, SimpleAgent.Models.Tools.RequestedResult.Supported(goal, answer, [first, second]));
     }
 
+    [Theory]
+    [InlineData(2, 1, "review")]
+    [InlineData(3, 0, "review")]
+    [InlineData(3, 1, "repair")]
+    public async Task ReservesBudgetForACorrectedReadAndReport(int remaining, int tools, string expected)
+    {
+        var item = TaskFor("Which runner has a valid licence? Give the name.") with
+        {
+            Steps = ["[file:a.txt] Read valid licence", "Report"], State = WorkState.Running,
+            Limits = new WorkOptions { MaxRequests = 10, MaxTools = 5 }, Requests = 10 - remaining, Tools = 5 - tools
+        };
+        var evidence = new WorkEvidence
+        {
+            Step = 1, Sources = [new WorkSource("S1.1", "read_file", "a.txt",
+                "A2 | licence | expired | Ava\nA3 | licence | valid | Yasmin", "", true)]
+        };
+        var draft = new WorkDraft("malformed", evidence, string.Empty);
+        Assert.Equal(expected, await WorkValidation.RouteAsync(item, draft, default));
+        Assert.Equal("review", await WorkValidation.RouteAsync(item with { PendingDraft = draft }, draft, default));
+        var retry = item with { PendingDraft = draft };
+        Assert.Null(WorkReadRepair.Filters(retry, "b.txt"));
+        Assert.Equal(new WorkRecordFilter("licence", "valid"), WorkReadRepair.Filters(retry, "a.txt"));
+        Assert.Null(WorkReadRepair.Filters(retry with { Goal = "Read valid and expired licence rows" }, "a.txt"));
+    }
+
     private static WorkItem TaskFor(string goal) => new()
     {
         Name = "typed", Goal = goal, Model = "m", Provider = "local", Limits = new WorkOptions(),

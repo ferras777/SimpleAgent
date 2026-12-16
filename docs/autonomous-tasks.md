@@ -3,8 +3,8 @@
 [README](../Readme.md) · [CLI reference](cli-reference.md) · [Single-run checkpoints](durable-execution.md)
 
 A task starts with a goal. One structured model request creates a plan. A fresh Microsoft Agent
-Framework Harness session runs each step with the original goal, approved inputs and prior results.
-The last step produces the deliverable. Completed steps survive restarts.
+Framework Harness session runs each step. A [checked document read](checked-documents.md) sees
+its own instruction and file. The final step uses the original goal and prior results. Completed steps survive restarts.
 
 ## SealBot
 
@@ -455,8 +455,9 @@ must contain one of the requested choices. A requested name must be a whole fiel
 delimited supporting record. Copying an entire row into the result is rejected. For a three-line
 request, the other two lines must match the verified records in the requested order.
 
-This is a format and evidence check. The host cannot infer whether a yes/no decision is true
-from its spelling. Free-form responses do not need this template.
+Checked tasks can also [verify a direct equality decision](checked-documents.md) against two
+coded records. Other yes/no questions still depend on the reasoning in the answer.
+Free-form responses do not need this template.
 
 ### Requested calculator evidence
 
@@ -481,7 +482,8 @@ between different subjects alone. The bound reader still receives only its own i
 For records shaped like `code | subject | measure | amount`, the host can stop a wrong-subject
 selection before calling the calculator. Suppose the goal names Maya, the payment row is for
 Maya and the selected credit is for Ivo. If the same read also contains Maya's credit for the
-same measure, the task pauses for review. Select the correct fact ID before resuming.
+same measure, the host can [retry that read](checked-documents.md) once before committing
+the wrong operand. Repeated failures or insufficient budget require review.
 The host leaves explicit cross-subject comparisons alone when both subjects appear in the goal.
 This narrow check does not resolve aliases, arbitrary column layouts or missing rows.
 
