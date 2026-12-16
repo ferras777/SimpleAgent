@@ -42,7 +42,7 @@ internal static class Program
             [CHECK or LIVE, _, FRESH] => Case.Fresh,
             [CHECK or LIVE, _, HOLDOUT] => Case.Holdout,
             [CHECK or LIVE, _, MIXED] => Case.Mixed,
-            [CHECK or LIVE, _, QUALIFICATION] => QualificationSuite.Cases,
+            [CHECK or LIVE, _, QUALIFICATION or ROUTED] => QualificationSuite.Cases,
             [CHECK or LIVE, _, STABILITY] => StabilitySuite.Cases,
             [CHECK or LIVE, _, EVIDENCE] => EvidenceSuite.Cases,
             [CHECK or LIVE, _, CANDIDATE] => CandidateSuite.Cases,
@@ -54,9 +54,11 @@ internal static class Program
         bool adaptive = cases == AdaptiveSuite.Cases || cases == CandidateSuite.Cases
             || cases == EvidenceSuite.Cases || cases == StabilitySuite.Cases || cases == QualificationSuite.Cases;
         bool release = cases == ReleaseSuite.Cases || adaptive;
-        int ceiling = release ? ReleaseSuite.CEILING : Meter.CEILING;
+        bool routed = args is [CHECK or LIVE, _, ROUTED];
+        string[] modes = routed ? [ROUTED_MODE] : _modes;
+        int ceiling = release && !routed ? ReleaseSuite.CEILING : Meter.CEILING;
         if (Directory.Exists(args[1]) != resume || resume && !release
-            || cases.Length * _modes.Length * Composition.LIMIT > ceiling)
+            || cases.Length * modes.Length * Composition.LIMIT > ceiling)
         {
             throw new ArgumentException("Check the request ceiling and choose a new output directory.");
         }
@@ -67,7 +69,7 @@ internal static class Program
             var routes = adaptive ? cases.ToDictionary(sample => sample.Id, SelectStrategy) : null;
             await ReleaseSuite.VerifyAsync(root, live, cases, routes);
         }
-        using var lease = record && release ? RoundJournal.Open(root, resume, args[^1], _modes, cases) : null;
+        using var lease = record && release ? RoundJournal.Open(root, resume, args[^1], modes, cases) : null;
         using var report = new StreamWriter(File.Open(Path.Combine(root, "results.jsonl"),
             resume ? FileMode.Create : FileMode.CreateNew))
         {
@@ -81,9 +83,9 @@ internal static class Program
                 ? [Path.Combine(source, sample.WestName), Path.Combine(source, sample.EastName)]
                 : sample.WriteFiles(source);
             CheckKey(sample);
-            foreach (int offset in Enumerable.Range(0, _modes.Length))
+            foreach (int offset in Enumerable.Range(0, modes.Length))
             {
-                string mode = _modes[(index + offset) % _modes.Length];
+                string mode = modes[(index + offset) % modes.Length];
                 string name = $"{sample.Id}-{mode}";
                 string store = Path.Combine(root, name);
                 if (resume && RoundJournal.Restore(store, sample.Id, mode) is { } saved)
@@ -93,7 +95,7 @@ internal static class Program
                 }
                 Directory.CreateDirectory(store);
                 TraceTransport? trace = playback is not null
-                    ? new(Path.Combine(playback, name), null, parallel: mode == PARALLEL)
+                    ? new(Path.Combine(playback, name), null, parallel: mode is PARALLEL or ROUTED_MODE)
                     : record ? new(store, new HttpClientHandler { AllowAutoRedirect = false }) : null;
                 using var meter = new Meter(live, ceiling, trace);
                 using var host = Composition.Build(store, meter, live);
@@ -124,14 +126,17 @@ internal static class Program
         var setup = new WorkSetup { Adaptive = true, Files = [sample.WestName, sample.EastName] };
         var limits = new WorkOptions { MaxRequests = Composition.LIMIT };
         var run = new SimpleAgent.Logic.RunOptions { MaxTurns = Composition.LIMIT };
-        return WorkRoute.Choose(sample.Goal, setup, limits, run)!.Strategy switch
+        return StrategyName(WorkRoute.Choose(sample.Goal, setup, limits, run)!.Strategy);
+    }
+
+    private static string StrategyName(WorkStrategy strategy) =>
+        strategy switch
         {
             WorkStrategy.Single => SINGLE,
             WorkStrategy.CheckedSequential => SEQUENTIAL,
             WorkStrategy.CheckedParallel => PARALLEL,
             _ => throw new InvalidDataException("Unknown adaptive strategy.")
         };
-    }
 
     private static async Task RunAsync(Case sample, string mode, string name, IServiceProvider services,
         Attachment[] files, string[] paths, Meter meter, StreamWriter report, string store, bool rescore)
@@ -139,7 +144,8 @@ internal static class Program
         var runner = services.GetRequiredService<IAgentRunner>();
         var engine = services.GetRequiredService<IWorkEngine>();
         var task = AgentTask.ForChat(sample.Goal, files, null);
-        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == PARALLEL };
+        var setup = mode == ROUTED_MODE ? new WorkSetup { Files = paths, Adaptive = true }
+            : new WorkSetup { Files = paths, Validate = true, Parallel = mode == PARALLEL };
         var timer = Stopwatch.StartNew();
         RunResult? run = null;
         WorkItem? job = null;
@@ -202,6 +208,9 @@ internal static class Program
         return JsonSerializer.Serialize(new
         {
             sample.Id, Mode = mode, Composition.MODEL, Composition.LIMIT, meter.Calls, meter.Overlap,
+            InitialStrategy = job?.Route is { } route ? StrategyName(route.FallbackFrom ?? route.Strategy) : null,
+            FinalStrategy = job?.Route is { } final ? StrategyName(final.Strategy) : null,
+            Fallback = job?.Route?.FallbackFrom is not null, RouteReason = job?.Route?.Reason,
             Milliseconds = elapsed, Tokens = tokens, MissingUsage = missing,
             Status = failure ?? job?.State.ToString() ?? "Completed", Answer = answer,
             Correct = completed && sample.Correct(answer), Located = completed && sample.Located(answer, run, job),
@@ -270,6 +279,8 @@ internal static class Program
     private const string SEQUENTIAL = "sequential";
     private const string PARALLEL = "parallel";
     private const string CHECK = "--check";
+    private const string ROUTED = "--routed";
+    private const string ROUTED_MODE = "routed";
     private const string QUALIFICATION = "--qualification";
     private const string STABILITY = "--stability";
     private const string EVIDENCE = "--evidence";

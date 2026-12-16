@@ -33,6 +33,34 @@ and [two Linux guest boots](https://github.com/ntulenev/SimpleAgent/actions/runs
 approval loss and UTC offsets. Guest startup runs a test worker with a local transport.
 Windows login startup and sudden power loss remain untested.
 
+## Measure actual Adaptive execution
+
+The [qualification projection](qualification-evaluation.md) selected scores from three separate
+runs per case. The routed regression runs each original goal once through the autonomous task
+engine with `Adaptive = true`. It records the initial and final strategies and any fallback.
+Two rounds on these familiar documents measure regression only. They cannot qualify a release.
+
+```powershell
+dotnet build build/AutonomousPilot -c Release
+dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/routed-check --routed
+```
+
+With an approved budget and the OpenAI key configured, use two new output directories.
+The next two commands make paid requests. Each round permits twelve tasks and ten HTTP
+requests per task, including retries, planning and fallback. The total ceiling is 240.
+
+```powershell
+dotnet run --project build/AutonomousPilot -c Release --no-build -- --record obj/routed-one --routed
+dotnet run --project build/AutonomousPilot -c Release --no-build -- --record obj/routed-two --routed
+python build/routed_evaluation.py obj/routed-one obj/routed-two
+```
+
+The scorer checks both build identities, unique run IDs, source files, case order, route
+decisions and per-task budgets. Each round needs at least 11 strict passes, zero completed
+answers failing any required check and complete usage. Strict passes require the expected
+answer, both exact records in order from their respective documents and the requested
+calculator operations. To replay locally, use `--replay obj/replay-one --routed obj/routed-one`.
+
 ## Record and replay model traffic
 
 For the synthetic document pilot, replace `--live` with `--record` to keep model responses

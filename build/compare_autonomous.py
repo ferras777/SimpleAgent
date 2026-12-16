@@ -24,13 +24,13 @@ LIMIT = 10
 MODEL = "gpt-5.4-mini"
 
 
-def read_round(directory, cases):
+def read_round(directory, cases, modes=MODES):
     rows = {}
     path = directory / "results.jsonl"
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         row = json.loads(line)
         key = row["Id"], row["Mode"]
-        if key in rows or key[0] not in cases or key[1] not in MODES:
+        if key in rows or key[0] not in cases or key[1] not in modes:
             raise ValueError("Unexpected or duplicate case and mode")
         if row["MODEL"] != MODEL or row["LIMIT"] != LIMIT:
             raise ValueError("Different model or request allowance")
@@ -53,8 +53,8 @@ def read_round(directory, cases):
             if (type(verified) is not bool if key[0] in ARITHMETIC else verified is not None):
                 raise ValueError("Invalid calculator observation")
         rows[key] = row
-    if len(rows) != len(cases) * len(MODES):
-        raise ValueError("A round must contain every case in all three modes")
+    if len(rows) != len(cases) * len(modes):
+        raise ValueError("A round must contain every case in every requested mode")
     return rows
 
 

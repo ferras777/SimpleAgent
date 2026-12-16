@@ -44,7 +44,7 @@ ORDER = [(case, mode) for i, case in enumerate(CASES)
          for mode in pilot.MODES[i % len(pilot.MODES):] + pilot.MODES[:i % len(pilot.MODES)]]
 
 
-def load(directory, adaptive=False, routes=ROUTES):
+def load(directory, adaptive=False, routes=ROUTES, modes=pilot.MODES):
     manifest = json.loads((directory / "round.json").read_text(encoding="utf-8-sig"))
     if manifest["live"] is not True:
         raise ValueError("An offline rehearsal cannot qualify")
@@ -52,9 +52,9 @@ def load(directory, adaptive=False, routes=ROUTES):
     cases = tuple(routes) if adaptive else CASES
     if adaptive and manifest.get("routes") != routes:
         raise ValueError("Missing or altered pre-run routing decisions")
-    rows = pilot.read_round(directory, cases)
+    rows = pilot.read_round(directory, cases, modes)
     order = [(case, mode) for i, case in enumerate(cases)
-             for mode in pilot.MODES[i % len(pilot.MODES):] + pilot.MODES[:i % len(pilot.MODES)]]
+             for mode in modes[i % len(modes):] + modes[:i % len(modes)]]
     if list(rows) != order or any("CalculatorVerified" not in r for r in rows.values()):
         raise ValueError("Unexpected order or missing calculator checks")
     for case in cases:
@@ -64,9 +64,9 @@ def load(directory, adaptive=False, routes=ROUTES):
     return identity, rows
 
 
-def summarize(rows, cases=CASES):
+def summarize(rows, cases=CASES, modes=pilot.MODES):
     results = {}
-    for mode in pilot.MODES:
+    for mode in modes:
         group = [rows[case, mode] for case in cases]
         summary = pilot.summary(rows, mode, cases)
         passed = {r["Id"] for r in group if pilot.passed_with_tools(r)}
