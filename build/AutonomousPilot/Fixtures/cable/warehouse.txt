@@ -1,0 +1,3 @@
+A1 | fibre | ordered | 700
+A2 | fibre | available | 665
+A4 | copper | available | 595

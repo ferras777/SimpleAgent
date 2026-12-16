@@ -1,0 +1,3 @@
+C3 | panel Q | estimated | sand
+C4 | panel Q | measured | olive
+C5 | panel R | measured | ash

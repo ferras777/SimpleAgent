@@ -29,13 +29,14 @@ internal static class Program
             [CHECK or LIVE, _, FRESH] => Case.Fresh,
             [CHECK or LIVE, _, HOLDOUT] => Case.Holdout,
             [CHECK or LIVE, _, MIXED] => Case.Mixed,
+            [CHECK or LIVE, _, EVIDENCE] => EvidenceSuite.Cases,
             [CHECK or LIVE, _, CANDIDATE] => CandidateSuite.Cases,
             [CHECK or LIVE, _, ADAPTIVE] => AdaptiveSuite.Cases,
             [CHECK or LIVE, _, RELEASE] => ReleaseSuite.Cases,
             [CHECK or LIVE, _, STRUCTURED] => Case.Structured,
             _ => throw new ArgumentException("Use --check or --live, a new directory and optional suite flag.")
         };
-        bool adaptive = cases == AdaptiveSuite.Cases || cases == CandidateSuite.Cases;
+        bool adaptive = cases == AdaptiveSuite.Cases || cases == CandidateSuite.Cases || cases == EvidenceSuite.Cases;
         bool release = cases == ReleaseSuite.Cases || adaptive;
         int ceiling = release ? ReleaseSuite.CEILING : Meter.CEILING;
         if (Directory.Exists(args[1])
@@ -160,6 +161,7 @@ internal static class Program
             Milliseconds = elapsed, Tokens = tokens, MissingUsage = missing,
             Status = failure ?? job?.State.ToString() ?? "Completed", Answer = answer,
             Correct = completed && sample.Correct(answer), Located = completed && sample.Located(answer, run, job),
+            CorrectedLocally = run is not null && run.Answer != run.ResearchAnswer && run.Reviews.IsEmpty,
             RenderedLocally = job?.Evidence.Any(step => step.RenderedLocally) ?? false,
             BoundOperands = job?.Evidence.Count(step => step.Operand is not null) ?? 0,
             RecoveredReads = job?.Evidence.Count(step => !step.RenderedLocally && step.RecoveredRows
@@ -220,6 +222,7 @@ internal static class Program
     private const string SEQUENTIAL = "sequential";
     private const string PARALLEL = "parallel";
     private const string CHECK = "--check";
+    private const string EVIDENCE = "--evidence";
     private const string CANDIDATE = "--candidate";
     private const string ADAPTIVE = "--adaptive";
     private const string RELEASE = "--release";

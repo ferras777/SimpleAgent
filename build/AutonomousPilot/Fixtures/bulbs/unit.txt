@@ -1,0 +1,3 @@
+P1 | iris | crate | 24
+P2 | tulip | crate | 28
+P5 | tulip | tray | 14

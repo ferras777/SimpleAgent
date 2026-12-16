@@ -1,0 +1,3 @@
+A3 | lot J | proposed | Elm
+A4 | lot J | assigned | Fir
+A6 | lot L | assigned | Oak

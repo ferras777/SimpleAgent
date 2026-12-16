@@ -35,6 +35,7 @@ Windows login startup and sudden power loss remain untested.
 
 ## Proposed v3.0.0 release criteria
 
+The [v2.105.0 protocol](evidence-evaluation.md) uses twelve new file pairs.
 The [v2.99.0 evaluation](candidate-evaluation.md) did not pass. Single remains the default.
 See the [earlier v2.92.0 results](adaptive-evaluation.md) for a separate set of cases.
 
