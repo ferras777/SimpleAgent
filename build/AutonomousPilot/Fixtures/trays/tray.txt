@@ -1,0 +1,2 @@
+F9 | red | capacity | 18
+F10 | blue | capacity | 12

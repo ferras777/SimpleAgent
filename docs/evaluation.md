@@ -14,14 +14,15 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
-The [paired v2.77.0 round](autonomous-pilot.md#mixed-documents-follow-up-on-v2770) passed
-2/4 cases in Single, 2/4 in checked sequential and 3/4 in checked parallel. Strict passes
-rose from 5 to 7 of 12 while requests fell from 92 to 78. Single had incomplete token usage.
-**Keep Single as the default and defer v3.0.0.** Parallel missed a case that Single passed.
-Two completed answers failed the strict checks. The post-round subject check has offline coverage only.
+**Keep Single as the default and defer v3.0.0.** In the [two v2.84.0 rounds](release-evaluation.md#results-on-v2840)
+Single passed 12/12 and 10/12. Checked sequential and checked parallel each passed 5/12
+in both rounds. Four completed answers failed the strict checks. All 72 attempts reported
+usage and consumed 450 requests in total. The twelve pairs now serve as regression cases.
 
+The [earlier v2.81.0 comparison](autonomous-pilot.md#mixed-document-comparison-on-v2810)
+used four familiar cases. Its 4/4 sequential result did not carry over to the independent set.
 The [offline regression suite](autonomous-pilot.md#regression-coverage) exercises 20 cases
-across three modes. The five sets have two, three, two, two and two live rounds respectively.
+across three modes. The five sets have two, three, two, two and three live rounds respectively.
 The [supplier citation regression](autonomous-pilot.md#structured-records-follow-up-on-v2680)
 now has an offline replay covering unique fact references and ambiguous citations. The mixed
 suite uses different files, so it cannot establish a live fix for the supplier case.
@@ -33,6 +34,8 @@ approval loss and UTC offsets. Guest startup runs a test worker with a local tra
 Windows login startup and sudden power loss remain untested.
 
 ## Proposed v3.0.0 release criteria
+
+The [v2.92.0 evaluation](adaptive-evaluation.md) did not pass. Single remains the default.
 
 Treat autonomous tasks as opt-in while the checks below are open. Freeze the candidate,
 case keys, model ID, mode order, scoring code and request limits before collecting results.
@@ -49,8 +52,8 @@ timeouts, refusals and requests for review. A change to the candidate starts a n
 
 These thresholds are proposed project policy. Passing the release checks and changing the
 default are separate decisions. The default may remain Single at v3.0.0. Run the independent
-evaluation only with its own approved budget. The five existing suites are regression inputs
-and cannot serve as new held-out cases.
+evaluation only with its own approved budget. The five earlier suites and both sets of twelve release pairs are now
+regression inputs and cannot serve as new held-out cases.
 
 ## Compare two revisions
 

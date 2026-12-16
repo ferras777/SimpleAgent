@@ -29,16 +29,26 @@ internal static class Program
             [CHECK or LIVE, _, FRESH] => Case.Fresh,
             [CHECK or LIVE, _, HOLDOUT] => Case.Holdout,
             [CHECK or LIVE, _, MIXED] => Case.Mixed,
+            [CHECK or LIVE, _, ADAPTIVE] => AdaptiveSuite.Cases,
+            [CHECK or LIVE, _, RELEASE] => ReleaseSuite.Cases,
             [CHECK or LIVE, _, STRUCTURED] => Case.Structured,
             _ => throw new ArgumentException("Use --check or --live, a new directory and optional suite flag.")
         };
+        bool adaptive = cases == AdaptiveSuite.Cases;
+        bool release = cases == ReleaseSuite.Cases || adaptive;
+        int ceiling = release ? ReleaseSuite.CEILING : Meter.CEILING;
         if (Directory.Exists(args[1])
-            || cases.Length * _modes.Length * Composition.LIMIT > Meter.CEILING)
+            || cases.Length * _modes.Length * Composition.LIMIT > ceiling)
         {
             throw new ArgumentException("Check the request ceiling and choose a new output directory.");
         }
         bool live = args[0] == LIVE;
         string root = Directory.CreateDirectory(args[1]).FullName;
+        if (release)
+        {
+            var routes = adaptive ? cases.ToDictionary(sample => sample.Id, SelectStrategy) : null;
+            await ReleaseSuite.VerifyAsync(root, live, cases, routes);
+        }
         using var report = new StreamWriter(File.Open(Path.Combine(root, "results.jsonl"), FileMode.CreateNew))
         {
             AutoFlush = true
@@ -47,14 +57,16 @@ internal static class Program
         foreach (var (index, sample) in cases.Index())
         {
             string source = Directory.CreateDirectory(Path.Combine(root, sample.Id)).FullName;
-            string[] paths = sample.WriteFiles(source);
+            string[] paths = release
+                ? [Path.Combine(source, sample.WestName), Path.Combine(source, sample.EastName)]
+                : sample.WriteFiles(source);
             CheckKey(sample);
             foreach (int offset in Enumerable.Range(0, _modes.Length))
             {
                 string mode = _modes[(index + offset) % _modes.Length];
                 string name = $"{sample.Id}-{mode}";
                 string store = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
-                using var meter = new Meter(live);
+                using var meter = new Meter(live, ceiling);
                 using var host = Composition.Build(store, meter, live);
                 await host.StartAsync();
                 var services = host.Services;
@@ -73,9 +85,23 @@ internal static class Program
         }
         if (!live)
         {
-            await CheckCeilingAsync(total);
+            await CheckCeilingAsync(total, ceiling);
         }
         Console.Error.WriteLine($"Total requests: {total}. Live: {live}.");
+    }
+
+    private static string SelectStrategy(Case sample)
+    {
+        var setup = new WorkSetup { Adaptive = true, Files = [sample.WestName, sample.EastName] };
+        var limits = new WorkOptions { MaxRequests = Composition.LIMIT };
+        var run = new SimpleAgent.Logic.RunOptions { MaxTurns = Composition.LIMIT };
+        return WorkRoute.Choose(sample.Goal, setup, limits, run)!.Strategy switch
+        {
+            WorkStrategy.Single => SINGLE,
+            WorkStrategy.CheckedSequential => SEQUENTIAL,
+            WorkStrategy.CheckedParallel => PARALLEL,
+            _ => throw new InvalidDataException("Unknown adaptive strategy.")
+        };
     }
 
     private static async Task RunAsync(Case sample, string mode, string name, IServiceProvider services,
@@ -89,6 +115,8 @@ internal static class Program
         RunResult? run = null;
         WorkItem? job = null;
         string? failure = null;
+        EvidenceRejection? rejection = null;
+        RunUsage? usage = null;
         try
         {
             if (mode == SINGLE)
@@ -103,10 +131,12 @@ internal static class Program
         catch (Exception ex)
         {
             failure = ex.GetType().Name;
+            rejection = EvidenceRejection.From(ex);
+            usage = ex.Data[typeof(RunUsage)] as RunUsage;
             job = services.GetRequiredService<IWorkStore>().List().SingleOrDefault();
         }
         timer.Stop();
-        var row = Score(sample, mode, run, job, meter, timer.ElapsedMilliseconds, failure);
+        var row = Score(sample, mode, run, job, meter, timer.ElapsedMilliseconds, failure, rejection, usage);
         report.WriteLine(row);
         Console.Error.WriteLine(row);
         if (failure != null && (meter.TransportError || meter.Calls == 0))
@@ -116,23 +146,24 @@ internal static class Program
     }
 
     private static string Score(Case sample, string mode, RunResult? run, WorkItem? job, Meter meter,
-        long elapsed, string? failure)
+        long elapsed, string? failure, EvidenceRejection? rejection, RunUsage? usage)
     {
         bool completed = failure is null && (run is not null || job?.State == WorkState.Completed);
         string answer = completed ? run?.Answer ?? job!.Results[^1] : string.Empty;
-        bool missing = (run?.Turns ?? job?.Requests) != meter.Calls
-            || (job is null ? run?.Tokens is null : job.MissingUsage || job.Timeline.Any(r => r.Total is null));
+        long? tokens = run?.Tokens ?? job?.Tokens ?? usage?.Tokens ?? rejection?.Tokens;
+        bool missing = (run?.Turns ?? job?.Requests ?? usage?.Turns ?? rejection?.Turns) != meter.Calls
+            || tokens is null || job is not null && (job.MissingUsage || job.Timeline.Any(r => r.Total is null));
         return JsonSerializer.Serialize(new
         {
             sample.Id, Mode = mode, Composition.MODEL, Composition.LIMIT, meter.Calls, meter.Overlap,
-            Milliseconds = elapsed, Tokens = run?.Tokens ?? job?.Tokens, MissingUsage = missing,
+            Milliseconds = elapsed, Tokens = tokens, MissingUsage = missing,
             Status = failure ?? job?.State.ToString() ?? "Completed", Answer = answer,
             Correct = completed && sample.Correct(answer), Located = completed && sample.Located(answer, run, job),
             RecoveredRows = job?.Evidence.Any(step => step.RecoveredRows) ?? false,
             CalculatorVerified = sample.CalculatorVerified(run, job),
             Rejected = job?.Rejections ?? 0, Repairs = job?.Repairs ?? 0, Graph = job?.Graph,
             PlanIssues = job?.Timeline.Where(r => r.PlanIssue != null).Select(r => new { r.Number, r.PlanIssue }),
-            Reason = job?.Error, Failure = job?.Failure
+            Reason = rejection?.Code ?? job?.Error, Failure = job?.Failure
         });
     }
 
@@ -165,15 +196,15 @@ internal static class Program
         throw new InvalidOperationException("Failed to enforce the per-attempt limit.");
     }
 
-    private static async Task CheckCeilingAsync(int total)
+    private static async Task CheckCeilingAsync(int total, int ceiling)
     {
-        using var meter = new Meter(false);
+        using var meter = new Meter(false, ceiling);
         using var client = new HttpClient(meter, disposeHandler: false);
         try
         {
             using var response = await client.PostAsync(Meter.Endpoint, null);
         }
-        catch (InvalidOperationException) when (total == Meter.CEILING && meter.Calls == 0)
+        catch (InvalidOperationException) when (total == ceiling && meter.Calls == 0)
         {
             return;
         }
@@ -181,12 +212,15 @@ internal static class Program
     }
 
     private const string SINGLE = "single";
+    private const string SEQUENTIAL = "sequential";
     private const string PARALLEL = "parallel";
     private const string CHECK = "--check";
+    private const string ADAPTIVE = "--adaptive";
+    private const string RELEASE = "--release";
     private const string MIXED = "--mixed";
     private const string STRUCTURED = "--structured";
     private const string HOLDOUT = "--holdout";
     private const string FRESH = "--fresh";
     private const string LIVE = "--live";
-    private static readonly string[] _modes = [SINGLE, "sequential", PARALLEL];
+    private static readonly string[] _modes = [SINGLE, SEQUENTIAL, PARALLEL];
 }

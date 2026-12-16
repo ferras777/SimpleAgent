@@ -184,6 +184,153 @@ public sealed class DesktopChatTests
         Assert.Contains("file2 = staff.csv", schema.GetProperty("description").GetString());
     }
 
+    [Theory]
+    [InlineData("Use the calculator", "Result: 137", 137)]
+    [InlineData("Используй калькулятор", "Ответ: −8", -8)]
+    [InlineData("Call the calculator", "74 + 63 = 137", 137)]
+    [InlineData("Do not use the calculator", "Result: 137", null)]
+    [InlineData("For arithmetic use the calculator", "Result: yes\nW4 | night | Pier 5", null)]
+    [InlineData("For arithmetic use the calculator", "Result: Studio 54\nC2 | Studio 54", null)]
+    [InlineData("What is the answer?", "Result: 137", null)]
+    public void IdentifiesTheExplicitCalculationTarget(string question, string answer, int? expected)
+    {
+        Assert.Equal((decimal?)expected, CalculationRequest.RequiredValue(question, answer));
+    }
+
+    [Theory]
+    [InlineData(ResearchMode.Single)]
+    [InlineData(ResearchMode.Workflow)]
+    public async Task TargetsMalformedResultWithoutRepeatingTheLookupAsync(ResearchMode mode)
+    {
+        var transport = new ScriptedHandler(
+            Complete("read", Call("w", "read_file", "{}")),
+            Complete("draft", Message("Result: 42 units\nCount | 42")),
+            Complete("verified", Message("Result: 42\nCount | 42")));
+        using var session = new Session(transport, maxTurns: 3);
+        var task = AgentTask.ForChat("Give an integer. Result: <answer> and the exact row from w.txt.",
+            [Attachment.FromUtf8("w.txt", "Count | 42"u8)], null).WithMode(mode);
+        var run = await session.Runner.RunAsync(task, default);
+        Assert.Equal("Result: 42\nCount | 42", run.Answer);
+        string instruction = transport.Requests[2].GetProperty("input").ToString();
+        Assert.Contains("result field failed", instruction);
+        Assert.DoesNotContain("calculator", instruction);
+        Assert.Single(run.Executions);
+        Assert.Equal(21, run.Tokens);
+    }
+
+    [Fact]
+    public async Task RepairsMissingCalculatorInsideTheOriginalBudgetAsync()
+    {
+        var transport = new ScriptedHandler(
+            Complete("guessed", Message("Result: 137")),
+            Complete("compute", Call("sum", "calculator", """{"operation":"add","left":74,"right":63}""")),
+            Complete("verified", Message("Result: 137")));
+        using var session = new Session(transport, maxTurns: 3);
+        var task = AgentTask.ForChat("Use the calculator to add 74 and 63.", [], null);
+        var run = await session.Runner.RunAsync(task, default);
+        Assert.Equal(3, run.Turns);
+        Assert.Equal(137m, Assert.Single(run.Executions).Calculation!.Value);
+        Assert.Contains("calculation was not verified", transport.Requests[1].GetProperty("input").ToString());
+    }
+
+    [Theory]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
+    public async Task TracksCalculatorDependenciesInExecutionOrderAsync(int intermediate, bool accepted)
+    {
+        var transport = new ScriptedHandler(
+            Complete("read", Call("w", "read_file", """{"document":"file1","expected_text":null}"""),
+                Call("e", "read_file", """{"document":"file2","expected_text":null}""")),
+            Complete("sum", Call("sum", "calculator", """{"operation":"add","left":25,"right":5}""")),
+            Complete("ratio", Call("ratio", "calculator", System.Text.Json.JsonSerializer.Serialize(
+                new { operation = "divide", left = intermediate, right = 5 }))),
+            Complete("final", Message(accepted
+                ? "Result: 6\nWest | 25\nEast | 5" : "Result: 6.2\nWest | 25\nEast | 5")));
+        using var session = new Session(transport, maxTurns: 4);
+        var task = AgentTask.ForChat("Use the calculator. Give the exact row from w.txt and the exact row from e.txt.",
+            [Attachment.FromUtf8("w.txt", "West | 25"u8), Attachment.FromUtf8("e.txt", "East | 5"u8)], null);
+        if (accepted)
+        {
+            var result = await session.Runner.RunAsync(task, default);
+            Assert.StartsWith("Result: 6", result.Answer);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => session.Runner.RunAsync(task, default));
+            Assert.Equal("calculation", EvidenceRejection.From(error)?.Code);
+        }
+    }
+
+    [Theory]
+    [InlineData("add", 1, 136)]
+    [InlineData("subtract", 74, 63)]
+    [InlineData("divide", 137, 0)]
+    public async Task RejectsUnrelatedFailedAndIncorrectCalculationsAsync(string operation, int left, int right)
+    {
+        var arguments = System.Text.Json.JsonSerializer.Serialize(new { operation, left, right });
+        var transport = new ScriptedHandler(
+            Complete("read", Call("w", "read_file", """{"document":"file1","expected_text":null}"""),
+                Call("e", "read_file", """{"document":"file2","expected_text":null}""")),
+            Complete("compute", Call("sum", "calculator", arguments)),
+            Complete("answer", Message("Result: 137\nWest | 74\nEast | 63")));
+        using var session = new Session(transport, maxTurns: 3);
+        var task = AgentTask.ForChat("Use the calculator. Give the exact row from w.txt and the exact row from e.txt.",
+            [Attachment.FromUtf8("w.txt", "West | 74"u8), Attachment.FromUtf8("e.txt", "East | 63"u8)], null);
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => session.Runner.RunAsync(task, default));
+        Assert.Contains("calculator", error.Message);
+        Assert.Equal(new EvidenceRejection("calculation", 3, 21), EvidenceRejection.From(error));
+        Assert.Equal(3, transport.Requests.Count);
+    }
+
+    [Fact]
+    public async Task BatchesPdfReadsWithoutSelectingAnActiveFileAsync()
+    {
+        var west = Attachment.FromPdf("west.pdf", new PdfTextDocument(["Archived", "Current - signed\nWest"]));
+        var east = Attachment.FromPdf("east.pdf", new PdfTextDocument(["Current - signed\nEast"]));
+        var transport = new ScriptedHandler(
+            Complete("read", Call("a", "pdf_read_page", """{"document":"file2","page":1,"offset":0}"""),
+                Call("b", "pdf_read_page", """{"document":"file1","page":2,"offset":0}""")),
+            Complete("answer", Message("East\nWest")));
+        using var session = new Session(transport);
+        var task = AgentTask.ForChat("Give the exact row from east.pdf and the exact row from west.pdf.",
+            [west, east], null);
+        var run = await session.Runner.RunAsync(task, default);
+        Assert.Equal(["east.pdf", "west.pdf"], run.Executions.Select(e => e.DocumentName));
+        Assert.All(run.Executions, read => Assert.True(read.CurrentSignedPage));
+        var tools = transport.Requests[0].GetProperty("tools").EnumerateArray()
+            .Where(tool => tool.TryGetProperty("name", out _)).ToArray();
+        Assert.DoesNotContain("select_attachment", tools.Select(t => t.GetProperty("name").GetString()));
+        foreach (string name in new[] { "pdf_search", "pdf_read_page" })
+        {
+            var tool = tools.Single(t => t.GetProperty("name").GetString() == name);
+            Assert.Contains("file1 = west.pdf (2 pages, page 2 current", tool.GetProperty("description").GetString());
+            Assert.Contains("file2 = east.pdf", tool.GetProperty("description").GetString());
+            var schema = tool.GetProperty("parameters");
+            Assert.Contains("document", schema.GetProperty("required").EnumerateArray().Select(p => p.GetString()));
+            Assert.Equal(["file1", "file2"], schema.GetProperty("properties").GetProperty("document")
+                .GetProperty("enum").EnumerateArray().Select(p => p.GetString()));
+        }
+    }
+
+    [Fact]
+    public async Task PdfToolsRejectMissingActiveAndWrongKindHandlesAsync()
+    {
+        var pdf = Attachment.FromPdf("guide.pdf", new PdfTextDocument(["Details"]));
+        var transport = new ScriptedHandler(
+            Complete("search", Call("a", "pdf_search", """{"query":"Details"}"""),
+                Call("b", "pdf_search", """{"query":"Details","document":"local"}"""),
+                Call("c", "pdf_search", """{"query":"Details","document":"file1"}"""),
+                Call("d", "pdf_search", """{"query":"Details","document":"file2"}""")),
+            Complete("answer", Message("Done")));
+        using var session = new Session(transport);
+        var task = AgentTask.ForChat("Compare", [Attachment.FromUtf8("note.txt", "a"u8), pdf], null);
+        var run = await session.Runner.RunAsync(task, default);
+        Assert.Equal(4, run.Executions.Length);
+        Assert.All(run.Executions.Take(3), read => Assert.NotNull(read.Error));
+        Assert.Equal("guide.pdf", run.Executions[^1].DocumentName);
+        Assert.Contains("Matched 1", run.Executions[^1].Output);
+    }
+
     [Fact]
     public async Task RepairsSupersededPdfRecordWithAnObservedCurrentPageAsync()
     {

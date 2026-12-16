@@ -1,0 +1,113 @@
+using System.Collections.Immutable;
+using System.Text.RegularExpressions;
+using SimpleAgent.Models.Tools;
+
+namespace SimpleAgent.Hosting;
+
+/// <summary>Explicit conditions derived from the question independently of planner output.</summary>
+/// <param name="Result">Requested answer shape when identifiable.</param>
+/// <param name="Terms">Question terms available for matching record fields.</param>
+/// <param name="SharedSubject">Repeated operand subject if the question identifies one.</param>
+/// <param name="AllowUnknown">Whether the question allows missing evidence as an outcome.</param>
+/// <param name="AllowAmbiguous">Whether conflicting values may be the requested outcome.</param>
+/// <param name="Dividend">Required intermediate operation for an explicit division of a sum or remainder.</param>
+internal sealed record WorkConstraints(WorkResultKind Result, ImmutableArray<string> Terms, string? SharedSubject,
+    bool AllowUnknown, bool AllowAmbiguous, ArithmeticOperation? Dividend)
+{
+    internal static WorkConstraints? Read(WorkItem item)
+    {
+        if (!item.Validate || item.Web || item.ConnectorId is not null)
+        {
+            return null;
+        }
+        return ReadQuestion(item.Goal);
+    }
+
+    internal static WorkConstraints ReadQuestion(string goal)
+    {
+        string question = goal.Split('\n')[0];
+        var kind = _match.IsMatch(question) && _choice.IsMatch(question) ? WorkResultKind.Equality
+            : _name.IsMatch(question) ? WorkResultKind.Name
+            : _integer.IsMatch(question) ? WorkResultKind.Integer : WorkResultKind.General;
+        var deduction = _deduction.Match(question);
+        string? subject = WorkSubject.RepeatedName(question);
+        if (subject is null && deduction.Success)
+        {
+            string target = deduction.Groups[1].Value;
+            if (Contains(question[..deduction.Index], target))
+            {
+                subject = target;
+            }
+        }
+        ArithmeticOperation? dividend = _sum.IsMatch(question) ? ArithmeticOperation.Add
+            : _remainder.IsMatch(question) && _subtract.IsMatch(question) ? ArithmeticOperation.Subtract : null;
+        return new(kind, [.. Words(question).Distinct(StringComparer.OrdinalIgnoreCase)], subject,
+            _unknown.IsMatch(question), _ambiguous.IsMatch(question), dividend);
+    }
+
+    internal WorkConstraints ForRead(string step)
+    {
+        string instruction = step[(step.IndexOf(END_BINDING, StringComparison.Ordinal) + END_BINDING.Length)..];
+        return this with
+        {
+            Terms = [.. Terms.Where(term => Contains(instruction, term))],
+            SharedSubject = SharedSubject is { } subject && Contains(instruction, subject) ? subject : null,
+            Dividend = null
+        };
+    }
+
+    internal static void Validate(WorkItem item, ImmutableArray<string> steps)
+    {
+        if (Read(item) is not { } constraints)
+        {
+            return;
+        }
+        WorkSubject.Validate(item, steps, constraints.SharedSubject);
+        if (constraints.Dividend is not { } operation)
+        {
+            return;
+        }
+        for (int index = item.Results.Length; index < steps.Length; index++)
+        {
+            if (WorkFormula.Parse(item, steps, index) is { Operation: ArithmeticOperation.Divide } division
+                && (index == 0 || division.Left != WorkFact.Reference(index, 1)
+                    || WorkFormula.Parse(item, steps, index - 1)?.Operation != operation))
+            {
+                throw WorkPlanIssue.Invalid(CHAIN, "Use the preceding sum or difference as dividend.", index + 1);
+            }
+        }
+    }
+
+    internal bool Mentions(string field) =>
+        Words(field).All(word => Terms.Any(term => Equivalent(word, term)));
+
+    internal static bool Contains(string text, string term) =>
+        Words(text).Any(word => Equivalent(word, term));
+
+    internal static bool Equivalent(string left, string right) =>
+        left.Equals(right, StringComparison.OrdinalIgnoreCase)
+        || Math.Min(left.Length, right.Length) >= MIN_STEM
+            && (left.Equals(right + PLURAL, StringComparison.OrdinalIgnoreCase)
+                || right.Equals(left + PLURAL, StringComparison.OrdinalIgnoreCase));
+
+    internal static IEnumerable<string> Words(string text) => _word.Matches(text).Select(match => match.Value);
+
+    internal const string CHAIN = "formula_dividend";
+    private const string END_BINDING = "] ";
+    private const int MIN_STEM = 3;
+    private const string PLURAL = "s";
+    private const RegexOptions OPTIONS = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase
+        | RegexOptions.NonBacktracking;
+    private static readonly Regex _word = new(@"[\p{L}\p{N}_-]+", OPTIONS);
+    private static readonly Regex _deduction = new(
+        @"\bafter (?:deducting|subtracting|removing) ([\p{L}-]+) (?:with|that|which)\b", OPTIONS);
+    private static readonly Regex _choice = new(@"\b(?:yes(?:,| or) no|да или нет)\b", OPTIONS);
+    private static readonly Regex _match = new(@"\b(?:match|the same as|equal to|совпадают|совпадает)\b", OPTIONS);
+    private static readonly Regex _name = new(@"\b(?:which|who|кто|какой|какая)\b.*\b(?:name|имя|название)\b", OPTIONS);
+    private static readonly Regex _integer = new(@"\b(?:integer|whole number|целое число)\b", OPTIONS);
+    private static readonly Regex _unknown = new(@"\b(?:or unknown|или неизвестно)\b", OPTIONS);
+    private static readonly Regex _ambiguous = new(@"\b(?:or ambiguous|или неоднозначно)\b", OPTIONS);
+    private static readonly Regex _sum = new(@"\bdivide the sum by\b", OPTIONS);
+    private static readonly Regex _remainder = new(@"\bdivide the remainder by\b", OPTIONS);
+    private static readonly Regex _subtract = new(@"\bsubtract\b", OPTIONS);
+}

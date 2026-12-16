@@ -142,6 +142,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         _goal = item?.Goal ?? string.Empty;
         _files = item?.Files.Select(file => file.Path).ToArray() ?? [];
         Web = item?.Web ?? false;
+        _adaptive = item?.Route is not null;
         Parallel = item?.Parallel ?? false;
         Mcp = item?.ConnectorId is not null;
         PlanOnly = true;
@@ -165,6 +166,21 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         });
     }
 
+    internal WorkSetup CreateSetup()
+    {
+        if (Adaptive)
+        {
+            return new WorkSetup { Files = _files, PlanOnly = PlanOnly, Adaptive = true };
+        }
+        return new WorkSetup
+        {
+            Parallel = Parallel, Files = _files, Mcp = Mcp, Web = Web, PlanOnly = PlanOnly, Validate = Validate,
+            Profile = string.IsNullOrWhiteSpace(Profile) ? null : Profile.Trim(),
+            Knowledge = _library?.Entry.Documents ?? [], Preview = _library?.Preview,
+            Skill = _library?.Entry.Skill is { } path ? Path.GetDirectoryName(path) : null
+        };
+    }
+
     private async Task RunAsync(bool replan = false)
     {
         var selected = _item;
@@ -174,18 +190,8 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         }
         string name = _name.Trim();
         string goal = _goal.Trim();
-        string[] files = _files;
-        bool web = Web;
-        bool planOnly = PlanOnly;
-        bool validate = Validate;
-        var selection = _library;
-        string? profile = string.IsNullOrWhiteSpace(Profile) ? null : Profile.Trim();
-        var setup = new WorkSetup
-        {
-            Parallel = Parallel, Files = files, Mcp = Mcp, Web = web, PlanOnly = planOnly, Validate = validate, Profile = profile,
-            Knowledge = selection?.Entry.Documents ?? [], Preview = selection?.Preview,
-            Skill = selection?.Entry.Skill is { } path ? Path.GetDirectoryName(path) : null
-        };
+        var setup = CreateSetup();
+        bool useSetup = setup.Adaptive || _library is not null || setup.Profile is not null || setup.Mcp || setup.Parallel;
         var ui = SynchronizationContext.Current;
         using var stop = new CancellationTokenSource();
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -208,10 +214,11 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         try
         {
             var result = await _schedule(engine => selected is null
-                ? selection is not null || profile is not null || setup.Mcp || setup.Parallel
+                ? useSetup
                     ? engine.CreateAsync(name, goal, setup, Show, stop.Token)
-                    : validate ? engine.StartValidatedAsync(name, goal, files, web, planOnly, Show, stop.Token)
-                    : engine.StartAsync(name, goal, files, web, planOnly, Show, stop.Token)
+                    : setup.Validate
+                        ? engine.StartValidatedAsync(name, goal, setup.Files, setup.Web, setup.PlanOnly, Show, stop.Token)
+                        : engine.StartAsync(name, goal, setup.Files, setup.Web, setup.PlanOnly, Show, stop.Token)
                 : replan ? engine.ReplanAsync(name, Show, stop.Token)
                 : engine.ContinueAsync(name, selected.State == WorkState.Failed, Show, stop.Token), stop.Token);
             Select(result);
@@ -282,6 +289,20 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
     public ChatCommand Replan { get; }
     public ChatCommand Approve { get; }
     public ChatCommand Deny { get; }
+    public bool Adaptive
+    {
+        get => _adaptive;
+        set
+        {
+            if (_adaptive != value)
+            {
+                _adaptive = value;
+                Update();
+            }
+        }
+    }
+
+    public bool ManualOptions => !Adaptive;
     public bool Parallel { get; set; }
     public string Graph => _item is { Parallel: true } item ? $"Dependencies   {item.Graph}" : string.Empty;
     public bool Mcp { get; set; }
@@ -379,6 +400,8 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
         : $"{AllSources.Count()} sources · {AllClaims.Count(c => c.SourceId is not null)} linked claims · " +
             $"{item.Repairs} repairs · {item.Replans} replans";
     public string Checks => _item?.Validate == true ? "Quoted evidence required" : "Standard checks";
+    public string RouteDescription => _item?.Route is { } route
+        ? $"Adaptive · {route.Label}{Environment.NewLine}{route.Reason}" : string.Empty;
     public string Report => _item is { State: WorkState.Completed, Results.Length: > 0 } item
         ? item.Results[^1] : "The final report will appear after the task completes.";
     public string Notes => _item is not { } item ? string.Empty : string.Join("\n\n",
@@ -472,6 +495,7 @@ internal sealed class TasksViewModel : INotifyPropertyChanged
 
     private readonly IWorkStore _store;
     private readonly Func<Func<IWorkEngine, Task<WorkItem>>, CancellationToken, Task<WorkItem>> _schedule;
+    private bool _adaptive;
     private string _name = string.Empty;
     private ChatLibrary? _library;
     private string _reply = string.Empty;

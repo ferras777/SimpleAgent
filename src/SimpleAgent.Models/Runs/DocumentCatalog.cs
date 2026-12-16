@@ -27,6 +27,10 @@ public sealed class DocumentCatalog
         {
             for (int index = 0; index < attachments.Count; index++)
             {
+                if (attachments[index].Pdf is not null)
+                {
+                    snapshot._attachedPdfs.Add(DocumentHandle.ForAttachment(index + 1), attachments[index]);
+                }
                 if (attachments[index].HasText)
                 {
                     snapshot._attachedText.Add(DocumentHandle.ForAttachment(index + 1), attachments[index]);
@@ -164,7 +168,8 @@ public sealed class DocumentCatalog
         ArgumentNullException.ThrowIfNull(handle);
         if (handle.IsAttachment)
         {
-            return _attachedTables.GetValueOrDefault(handle) ?? _attachedText.GetValueOrDefault(handle)
+            return _attachedPdfs.GetValueOrDefault(handle)
+                ?? _attachedTables.GetValueOrDefault(handle) ?? _attachedText.GetValueOrDefault(handle)
                 ?? throw new FormatException("Unknown attachment handle.");
         }
         return handle.IsArchiveMember
@@ -208,6 +213,14 @@ public sealed class DocumentCatalog
         {
             return [.. _attachedText.Keys];
         }
+        if (HasAttachedPdfs && (pdf || name == ToolNames.EVIDENCE_FIND))
+        {
+            if (!pdf && local is { CanFindEvidence: true, Pdf: null })
+            {
+                return [DocumentHandle.Local, .. _attachedPdfs.Keys, .. web, .. members];
+            }
+            return [.. _attachedPdfs.Keys, .. web, .. members];
+        }
         if (table && HasAttachedTables)
         {
             return [.. _attachedTables.Keys, .. web, .. members];
@@ -220,6 +233,7 @@ public sealed class DocumentCatalog
     public int Count => _files.Count;
     /// <summary>Gets the number of opened ZIP members.</summary>
     public int MemberCount => _members.Count;
+    internal bool HasAttachedPdfs => _attachedPdfs.Count > 0;
     internal bool HasAttachedText => _attachedText.Count > 0;
     internal bool HasAttachedTables => _attachedTables.Count > 0;
     /// <summary>The maximum number of distinct ZIP members retained by one task.</summary>
@@ -232,6 +246,7 @@ public sealed class DocumentCatalog
     private readonly Dictionary<Uri, DocumentHandle> _handles;
     private readonly Dictionary<DocumentHandle, Attachment> _members;
     private readonly Dictionary<DocumentHandle, Attachment> _attachedText = [];
+    private readonly Dictionary<DocumentHandle, Attachment> _attachedPdfs = [];
     private readonly Dictionary<DocumentHandle, Attachment> _attachedTables = [];
     private readonly Dictionary<(ArchiveBundle?, string), DocumentHandle> _memberKeys;
 }

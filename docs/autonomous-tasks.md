@@ -3,14 +3,19 @@
 [README](../Readme.md) · [CLI reference](cli-reference.md) · [Single-run checkpoints](durable-execution.md)
 
 A task starts with a goal. One structured model request creates a plan. A fresh Microsoft Agent
-Framework Harness session runs each step with the original goal, approved inputs and prior results.
-The last step produces the deliverable. Completed steps survive restarts.
+Framework Harness session runs each step. A [checked document read](checked-documents.md) sees
+its own instruction and file. The final step uses the original goal and prior results. Completed steps survive restarts.
 
 ## SealBot
 
 Open the checklist icon beside **Trace**. Choose **New task**, give it a unique name, describe the
 deliverable and select any files. **Allow web research** is off by default. **Start task** makes
-a planning request. Leave the review checkbox selected to inspect the plan before execution.
+a planning request in manual mode. Leave the review checkbox selected to inspect the plan before execution.
+
+Select **Choose a strategy automatically for local files** to use
+[adaptive routing](routing.md#adaptive-saved-tasks). Only the goal and attachments participate.
+Turn it off to restore manual settings. The task overview shows the saved strategy and reason.
+Reviewing a Single plan uses no model requests. Checked plans use the regular planning request.
 
 ![A paused task in SealBot with two example results and one pending step](sealbot-tasks.png)
 
@@ -362,6 +367,14 @@ the template. The host still checks every required file and the result of a calc
 immediately before synthesis. A template cannot establish the truth of surrounding prose.
 Tasks needing other formats or user decisions can use the regular claims envelope.
 
+### PDF attachment handles
+
+With multiple attachments, `pdf_search` and `pdf_read_page` use the original attachment
+number, for example `file2` for a PDF following a text file. The tool lists eligible handles,
+names, page counts and unique current signed labels. Independent reads can share one turn.
+Missing or unlisted handles fail without reading the active file. A single local PDF still
+works without a handle. The run shares one PDF excerpt budget across all files.
+
 ### Current signed PDF pages
 
 To request a version explicitly, ask for "the exact record from credit.pdf using the current signed page".
@@ -427,12 +440,55 @@ The comparison ignores case and trims outer whitespace. It checks identity only.
 resolve aliases, parse quoted delimiters or decide whether a status meets the requested
 conditions. Free-form questions retain the existing citation checks.
 
+### Targeted recovery
+
+Single, Workflow and Team check explicit record, result and calculator requirements.
+A failed check identifies the next action. For example, a spreadsheet group label requires
+a direct cell read, while an invalid result field only needs reformatting. The correction
+uses the existing turn budget and read-only tools. A previous evidence repair consumes this
+opportunity. A reviewer correction must also pass the checks before publication.
+
+A failed run carries the usage of completed model responses, including review calls. The pilot
+marks usage incomplete when a response omits tokens or the request and response counts differ.
+Checked tasks retain their own step validation and repair limits.
+
+### Checking a labelled result
+
+An explicit template such as `Result: <answer>` enables a separate first-line check in chat
+and checked tasks. An integer must be an integer without additional text. A yes/no field
+must contain one of the requested choices. A requested name must be a whole field in each
+delimited supporting record. Copying an entire row into the result is rejected. For a three-line
+request, the other two lines must match the verified records in the requested order.
+
+Checked tasks can also [verify a direct equality decision](checked-documents.md) against two
+coded records. Other yes/no questions still depend on the reasoning in the answer.
+Free-form responses do not need this template.
+
+### Requested calculator evidence
+
+For an explicit instruction such as "use the calculator", Single verifies a numeric first-line
+answer against a successful calculation. If two requested records each end with a decimal field
+separated by a pipe or tab, the answer must follow from both cited inputs.
+For multiple operations, a later call may use an earlier result derived from those inputs.
+The check
+does not infer the intended operator. Single can retry once within the existing budget. A checked
+task must cite the matching calculator observation. A conditional instruction for arithmetic
+does not require a tool call for a name or yes/no answer.
+
 ### Checking the subject before calculation
+
+For checked two-file plans with two reads, a calculation and a final answer, the planner
+checks for one subject named twice in the first line of the goal. For example, “Maya's credit”
+and “paid to Maya” require both read instructions to mention Maya. A missing name triggers
+the existing bounded plan correction before either branch starts. This rule recognizes simple
+capitalized names after for, to, from or для and English possessives. It leaves comparisons
+between different subjects alone. The bound reader still receives only its own instruction.
 
 For records shaped like `code | subject | measure | amount`, the host can stop a wrong-subject
 selection before calling the calculator. Suppose the goal names Maya, the payment row is for
 Maya and the selected credit is for Ivo. If the same read also contains Maya's credit for the
-same measure, the task pauses for review. Select the correct fact ID before resuming.
+same measure, the host can [retry that read](checked-documents.md) once before committing
+the wrong operand. Repeated failures or insufficient budget require review.
 The host leaves explicit cross-subject comparisons alone when both subjects appear in the goal.
 This narrow check does not resolve aliases, arbitrary column layouts or missing rows.
 

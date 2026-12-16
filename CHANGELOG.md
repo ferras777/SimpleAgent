@@ -2,6 +2,37 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.93.0** reports [two fresh evaluation rounds](docs/adaptive-evaluation.md). Single remains the default. Adaptive routing stays optional and v3.0.0 is deferred.
+
+**v2.92.0** adds a fresh [twelve-case evaluation](docs/adaptive-evaluation.md) and records the routing decision before each round.
+
+**v2.91.0** exposes adaptive local task routing in SealBot and shows the saved strategy and reason in the task overview.
+
+**v2.90.0** adds opt-in [adaptive routing](docs/routing.md#adaptive-saved-tasks) for saved local tasks. The CLI reports and persists the selected strategy and reason.
+
+**v2.89.0** retries a rejected document lookup before committing incorrect operands, preserves successful sibling reads and includes scoped repair filters. See [checked document tasks](docs/checked-documents.md).
+
+**v2.88.0** distinguishes unavailable values from contradictory rules in checked answers. Explicitly missing inputs can bypass an inapplicable calculation without fabricating a result.
+
+**v2.87.0** checks selected coded records against observed categories and conditions, validates cross-file names and equality decisions and rejects mismatched arithmetic inputs.
+
+**v2.86.0** derives typed constraints for checked local tasks, scopes them to each reader and checks repeated operand subjects and explicit intermediate dividends during planning.
+
+**v2.85.0** reports [two independent evaluation rounds](docs/release-evaluation.md#results-on-v2840). Single remains the default.
+
+**v2.84.0** adds an [independent release evaluation](docs/release-evaluation.md) with twelve new document pairs and ordered calculation checks.
+
+**v2.83.0** targets evidence repairs, checks reviewer answers and retains usage on failed runs.
+Paired calculations check for dropped subjects and trace intermediate values back to the cited inputs.
+
+**v2.82.0** reports the [paired document comparison](docs/autonomous-pilot.md#mixed-document-comparison-on-v2810), records Single evidence rejection codes and guides exact spreadsheet reads.
+
+**v2.81.0** validates labelled results separately from cited records in Single and checked tasks.
+
+**v2.80.0** checks requested calculator use against numeric answers and cited amounts.
+
+**v2.79.0** adds stable PDF handles for batched reads with per-file page and revision hints.
+
 **v2.78.0** reports the [paired mixed round](docs/autonomous-pilot.md#mixed-documents-follow-up-on-v2770) and stops conflicting subject selections before a local calculation.
 
 **v2.77.0** combines local comparisons with synthesis and restores exact calculated results from committed inputs.

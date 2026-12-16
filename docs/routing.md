@@ -37,6 +37,45 @@ A reviewer gets the current question, draft and selected evidence. It has no cha
 context if it differs from the worker's latest answer. An uncertain review can request
 [one evidence repair](team-review.md#evidence-repair) within the existing task budget.
 
+## Adaptive saved tasks
+
+Use `task start --adaptive` to let the host choose a strategy for a saved local task.
+Chat Auto, manual task options and all defaults stay unchanged.
+
+```powershell
+dotnet run --project src/SimpleAgent -- task start audit --adaptive --plan-only --file a.txt --file b.pdf "Read each independently. Quote both records and compare the totals."
+dotnet run --project src/SimpleAgent -- task stats audit
+dotnet run --project src/SimpleAgent -- task resume audit
+```
+
+The [router](../src/SimpleAgent.Hosting/Tasks/WorkRoute.cs) reads the goal, file extensions
+and configured limits. It makes no model request and never inspects file contents.
+Its first matching rule wins.
+
+| Condition | Strategy |
+| --- | --- |
+| Anything other than two TXT, PDF or XLSX documents | Single |
+| No explicit evidence cue or labelled result with both named documents | Single |
+| The first line explicitly permits unknown or ambiguous | Single, to keep both sources together |
+| Fewer than eight requests, two turns per read or four tools (five for a recognized chained division) | Single |
+| One worker, an ordering cue or no explicit independence cue | Checked sequential |
+| Independent reads requested and capacity available | Checked parallel |
+
+The estimate reserves planning, two read turns per file, one two-turn repair and synthesis.
+It does not guarantee completion. Checked parallel permits concurrency only for independent
+steps marked by the planner. The English and Russian phrase rules can miss paraphrases or
+match quoted instructions. Use manual options for mandatory checks, web, MCP, a profile,
+knowledge or a skill. Combining those options with `--adaptive` is rejected.
+
+Single executes the original goal directly through one research session. Plan review saves a
+local one-step plan without contacting the provider. A checked plan still needs a planning
+request. The task saves the chosen strategy and reason across restarts. Editing or replanning
+a direct step switches to manual planning. `task stats` reports `strategy` and `route_reason`
+without embedding the goal or filenames.
+
+The [two-round evaluation](adaptive-evaluation.md) projected 18 strict passes in 24
+attempts for this policy versus 19 for Single. The adaptive option stays off by default.
+
 ## Verbatim citations in Single
 
 When a prompt asks for an `exact line from orders.txt` or a `verbatim row from rates.txt`,

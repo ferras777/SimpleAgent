@@ -1,0 +1,3 @@
+D5 | dry | final | Dover
+D6 | cold | preliminary | Dover
+D7 | cold | final | York

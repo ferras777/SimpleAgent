@@ -37,8 +37,12 @@ internal sealed record Case(string Id, string Question, string West, string East
         return paths;
     }
 
+    internal bool Independent { get; init; } = true;
+    private string PlanHint => Independent
+        ? "If planning, read each independently, then synthesize." : "Use both documents for the final answer.";
+
     internal string Goal => Question + "\n" + (FixtureFiles ? $"""
-        Use only {WestName} and {EastName}. If planning, read each independently, then synthesize.
+        Use only {WestName} and {EastName}. {PlanHint}
         Use the current signed page of each PDF and the Ledger sheet of each workbook where applicable.
         For arithmetic use the calculator. Give only three plain lines: "Result: <answer>", the exact decisive
         record from {WestName}, then the exact decisive record from {EastName}. For spreadsheets quote the
@@ -52,7 +56,7 @@ internal sealed record Case(string Id, string Question, string West, string East
 
     internal bool? CalculatorVerified(RunResult? run, WorkItem? job)
     {
-        if (Operation is not { } operation)
+        if (Operation is null)
         {
             return null;
         }
@@ -60,13 +64,45 @@ internal sealed record Case(string Id, string Question, string West, string East
             .Select(e => e.Calculation!.Equation)
             ?? job?.Evidence.SelectMany(step => step.Sources).Where(s => s.Tool == ToolNames.CALCULATOR)
                 .Select(s => s.Detail) ?? [];
-        return equations.Any(equation => Matches(equation, operation));
+        return Verified(equations);
+    }
+
+    internal bool Verified(IEnumerable<string> equations)
+    {
+        if (Operation is not { } operation)
+        {
+            return false;
+        }
+        if (FinalOperation is not { } final)
+        {
+            return equations.Any(equation => Matches(equation, operation));
+        }
+        var (left, right) = Inputs();
+        decimal intermediate = Calculation.Evaluate(operation, left, right).Value;
+        bool first = false;
+        foreach (string equation in equations)
+        {
+            if (first && Matches(equation, final, intermediate, right))
+            {
+                return true;
+            }
+            first |= Matches(equation, operation, left, right);
+        }
+        return false;
     }
 
     internal bool Matches(string equation, ArithmeticOperation operation)
     {
-        decimal left = decimal.Parse(WestLine.Split(FIELD)[^1], CultureInfo.InvariantCulture);
-        decimal right = decimal.Parse(EastLine.Split(FIELD)[^1], CultureInfo.InvariantCulture);
+        var (left, right) = Inputs();
+        return Matches(equation, operation, left, right);
+    }
+
+    internal (decimal Left, decimal Right) Inputs() =>
+        (decimal.Parse(WestLine.Split(FIELD)[^1], CultureInfo.InvariantCulture),
+            decimal.Parse(EastLine.Split(FIELD)[^1], CultureInfo.InvariantCulture));
+
+    private static bool Matches(string equation, ArithmeticOperation operation, decimal left, decimal right)
+    {
         var expected = Calculation.Evaluate(operation, left, right);
         const NumberStyles number = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
         return equation.Split(SPACE) is [var first, var symbol, var second, EQUALS, var result]
@@ -100,9 +136,11 @@ internal sealed record Case(string Id, string Question, string West, string East
 
     internal ArithmeticOperation? Operation { get; init; }
 
+    internal ArithmeticOperation? FinalOperation { get; init; }
+
     private bool FixtureFiles { get; init; }
 
-    private static Case Fixture(string id, string question, string west, string east, string expected,
+    internal static Case Fixture(string id, string question, string west, string east, string expected,
         string first, string second, ArithmeticOperation? operation = null) =>
         new(id, question, first, second, expected, first, second)
         {

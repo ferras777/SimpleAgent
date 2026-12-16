@@ -45,15 +45,23 @@ public sealed class ToolContinuation
 
     /// <summary>Requests evidence after a completed research draft failed the workflow check.</summary>
     /// <param name="turn">The unsupported answer that the workflow rejected.</param>
-    public static ToolContinuation RetryEvidence(ModelTurn turn)
+    public static ToolContinuation RetryEvidence(ModelTurn turn) => RetryEvidence(turn, null);
+
+    /// <summary>Requests a correction for a specific local validation failure.</summary>
+    /// <param name="turn">The rejected model response.</param>
+    /// <param name="check">Stable check code, or null for a general review.</param>
+    public static ToolContinuation RetryEvidence(ModelTurn turn, string? check)
     {
         ArgumentNullException.ThrowIfNull(turn);
         if (!turn.Calls.IsEmpty || string.IsNullOrWhiteSpace(turn.Answer))
         {
             throw new ArgumentException("Expected a complete draft.", nameof(turn));
         }
-        return new ToolContinuation(turn) { IsEvidenceRetry = true };
+        return new ToolContinuation(turn) { IsEvidenceRetry = true, FailedCheck = check };
     }
+
+    /// <summary>Gets the failed local check when the host identified one.</summary>
+    public string? FailedCheck { get; private init; }
 
     /// <summary>Gets whether the workflow requested a read-only evidence repair.</summary>
     public bool IsEvidenceRetry { get; private init; }

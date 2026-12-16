@@ -185,13 +185,185 @@ public sealed class PilotRegressionTests : IDisposable
             .CreateAsync(sample.Id, sample.Goal, setup, null, default);
         Assert.Equal(WorkState.NeedsReview, job.State);
         Assert.Contains("subject", job.Error);
-        Assert.Equal(2, job.Tools);
-        Assert.Equal(2, job.Results.Length);
-        Assert.Equal(5, handler.Requests.Count);
+        Assert.Contains("F1.1", job.Error);
+        Assert.Equal(1, job.Repairs);
+        Assert.Equal(2, job.Rejections);
+        Assert.Equal(setup.Parallel ? 3 : 2, job.Tools);
+        Assert.Empty(job.Results);
+        Assert.Equal(setup.Parallel ? 7 : 5, handler.Requests.Count);
+        Assert.Equal(setup.Parallel ? 1 : 0, job.Buffered.Length);
+        var rejected = job with { Evidence = [job.PendingDraft!.Evidence] };
         Assert.True(new WorkFormula(SimpleAgent.Models.Tools.ArithmeticOperation.Subtract,
-            "F1.2", "F2.1").MatchesMeasures(job));
+            "F1.2", "F2.1").MatchesMeasures(rejected));
         Assert.True(new WorkFormula(SimpleAgent.Models.Tools.ArithmeticOperation.Subtract,
-            "F1.1", "F2.1").MatchesMeasures(job with { Goal = "Compare Ivo and Maya" }));
+            "F1.1", "F2.1").MatchesMeasures(rejected with { Goal = "Compare Ivo and Maya" }));
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("single")]
+    [InlineData("sequential")]
+    [InlineData("parallel")]
+    public async Task RepairsClinicRowInPlaceOfTheNameAsync(string mode)
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == "clinic");
+        var paths = sample.WriteFiles(_directory.FullName);
+        int drafts = 0;
+        var handler = new ScriptedHandler
+        {
+            Respond = request =>
+            {
+                string response = Reply(sample, mode, request, facts: mode != "single");
+                string correct = "Result: " + sample.Expected;
+                if (response.Contains(correct, StringComparison.Ordinal) && Interlocked.Increment(ref drafts) == 1)
+                {
+                    return response.Replace(correct, "Result: " + sample.WestLine, StringComparison.Ordinal);
+                }
+                return response;
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        if (mode == "single")
+        {
+            var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+            var run = await host.Services.GetRequiredService<IAgentRunner>()
+                .RunAsync(AgentTask.ForChat(sample.Goal, files, null), default);
+            Assert.True(sample.Correct(run.Answer));
+            Assert.True(sample.Located(run.Answer, run, null));
+        }
+        else
+        {
+            var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+            var job = await host.Services.GetRequiredService<IWorkEngine>()
+                .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+            Assert.Equal(WorkState.Completed, job.State);
+            Assert.Equal(1, job.Repairs);
+            Assert.True(sample.Correct(job.Results[^1]));
+            Assert.True(sample.Located(job.Results[^1], null, job));
+        }
+        Assert.Equal(2, drafts);
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("clinic", "Result: Lyra", true)]
+    [InlineData("clinic", "Result: Mira", false)]
+    [InlineData("clinic", "Result: W15 | dental | certified | Lyra", false)]
+    [InlineData("clinic", "Lyra", false)]
+    [InlineData("clinic", "Result: Lyra\nExtra", false)]
+    [InlineData("permit", "Result: no", true)]
+    [InlineData("permit", "Result: maybe", false)]
+    [InlineData("dispatch", "Result: 137", true)]
+    [InlineData("dispatch", "Result: 137 units", false)]
+    [InlineData("dispatch", "Result: 137.4", false)]
+    public void ChecksTheFirstFieldIndependentlyOfBothCitations(string id, string first, bool accepted)
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == id);
+        var answer = $"{first}\n{sample.WestLine}\n{sample.EastLine}";
+        string[] records = [sample.WestLine, sample.EastLine];
+        Assert.Equal(accepted, SimpleAgent.Models.Tools.RequestedResult.Supported(sample.Goal, answer, records));
+        Assert.False(SimpleAgent.Models.Tools.RequestedResult.Supported(sample.Goal, answer, [.. records.Reverse()]));
+        Assert.True(SimpleAgent.Models.Tools.RequestedResult.Supported("Explain your choice", answer, records));
+    }
+
+    [Theory]
+    [InlineData(false, "Lyra", "source_lines")]
+    [InlineData(true, "Mira", "result_field")]
+    [InlineData(true, "Lyra", null)]
+    public async Task RequiresOriginalCellAfterGroupedClinicQueryAsync(bool read, string name, string? code)
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == "clinic");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+        const string query = """
+            {"document":"file2","sheet":"Ledger","range":null,"operation":"count","value_column":null,
+             "group_by":"Record","filters":[{"column":"Category","op":"eq","value":"weekend"},
+             {"column":"Status","op":"eq","value":"open"}]}
+            """;
+        string answer = $"Result: {name}\n{sample.WestLine}\n{sample.EastLine}";
+        int turn = 0;
+        var handler = new ScriptedHandler
+        {
+            Respond = _ => ++turn switch
+            {
+                1 => Complete("files",
+                    Call("west", "read_file", """{"document":"file1","expected_text":null}"""),
+                    Call("east", "table_list", """{"document":"file2"}""")),
+                2 => Complete("groups", Call("group", "table_query", query)),
+                3 => Complete("draft", Message(answer)),
+                4 when read => Complete("cell", Call("row", "table_read",
+                    """{"document":"file2","sheet":"Ledger","range":"E2:E5","bottom_right":false}""")),
+                4 or 5 => Complete("revised", Message(answer)),
+                _ => throw new InvalidOperationException()
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var runner = host.Services.GetRequiredService<IAgentRunner>();
+        var task = AgentTask.ForChat(sample.Goal, files, null);
+        if (code is null)
+        {
+            var run = await runner.RunAsync(task, default);
+            Assert.True(sample.Correct(run.Answer));
+            Assert.True(sample.Located(run.Answer, run, null));
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => runner.RunAsync(task, default));
+            Assert.Equal(new EvidenceRejection(code, turn, turn * 7), EvidenceRejection.From(error));
+        }
+        Assert.Equal(read ? 5 : 4, turn);
+        Assert.Contains(sample.EastLine, handler.Requests[2].GetProperty("input").ToString());
+        Assert.Contains("use table_read", handler.Requests[3].GetProperty("input").ToString());
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ChecksPermitAfterEmptySearchesAndBatchedPageReadsAsync(bool firstValid, bool finalValid)
+    {
+        var sample = PilotCase.Mixed.Single(c => c.Id == "permit");
+        string[] paths = sample.WriteFiles(_directory.FullName);
+        var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+        string ordered = $"Result: no\n{sample.WestLine}\n{sample.EastLine}";
+        string reversed = $"Result: no\n{sample.EastLine}\n{sample.WestLine}";
+        int turn = 0;
+        var handler = new ScriptedHandler
+        {
+            Respond = _ => ++turn switch
+            {
+                1 => Complete("searched",
+                    Call("west", "pdf_search", """{"query":"authorized night pier","document":"file1"}"""),
+                    Call("east", "pdf_search", """{"query":"assigned night pier","document":"file2"}""")),
+                2 => Complete("read",
+                    Call("one", "pdf_read_page", """{"page":2,"offset":0,"document":"file1","expected_text":null}"""),
+                    Call("two", "pdf_read_page", """{"page":2,"offset":0,"document":"file2","expected_text":null}""")),
+                3 => Complete("draft", Message(firstValid ? ordered : reversed)),
+                4 => Complete("revised", Message(finalValid ? ordered : reversed)),
+                _ => throw new InvalidOperationException()
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var runner = host.Services.GetRequiredService<IAgentRunner>();
+        var task = AgentTask.ForChat(sample.Goal, files, null);
+        if (finalValid)
+        {
+            var run = await runner.RunAsync(task, default);
+            Assert.All(run.Executions.Take(2), search => Assert.Contains("Matched 0", search.Output));
+            Assert.True(sample.Correct(run.Answer));
+            Assert.True(sample.Located(run.Answer, run, null));
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => runner.RunAsync(task, default));
+            Assert.Contains("Requested lines", error.Message);
+            Assert.Equal(new EvidenceRejection("source_lines", 4, 28), EvidenceRejection.From(error));
+        }
+        Assert.Equal(firstValid ? 3 : 4, turn);
         await host.StopAsync();
     }
 
@@ -481,6 +653,265 @@ public sealed class PilotRegressionTests : IDisposable
         Assert.Null(WorkEvidence.SavedDocument([first with { Sources = [] }], claim));
     }
 
+    [Theory]
+    [InlineData("beacon", "no", "parallel")]
+    [InlineData("freight", "yes", "sequential")]
+    [InlineData("relay", "Ravi", "parallel")]
+    [InlineData("canal", "Cedar", "sequential")]
+    public async Task RepairsIncorrectDecisionsUsingExistingObservationsAsync(string id, string wrong, string mode)
+    {
+        var sample = AutonomousPilot.ReleaseSuite.Cases.Single(row => row.Id == id);
+        var paths = sample.WriteFiles(_directory.FullName);
+        var reads = await ReleaseReadsAsync(paths);
+        int reports = 0;
+        var handler = new ScriptedHandler
+        {
+            Respond = request =>
+            {
+                if (request.TryGetProperty("previous_response_id", out var previous))
+                {
+                    bool west = previous.GetString() == sample.WestName;
+                    string valid = west ? sample.WestLine : sample.EastLine;
+                    string other = (id, west) switch
+                    {
+                        ("relay", true) => "A2 | relay | expired | Ravi",
+                        ("relay", false) => "R3 | reserve | confirmed | Ravi",
+                        ("canal", true) => "L4 | lock | active | Cedar",
+                        ("canal", false) => "B11 | evening | confirmed | Cedar",
+                        _ => valid
+                    };
+                    string[] facts = valid == other ? [valid] : [other, valid];
+                    string observation = request.GetProperty("input")[0].GetProperty("output").GetString()!;
+                    Assert.All(facts, fact => Assert.Contains(fact, observation));
+                    return Complete("rows", Message(JsonSerializer.Serialize(new { facts })));
+                }
+                if (request.TryGetProperty("stream", out var stream) && stream.GetBoolean())
+                {
+                    if (BoundFile(request) is { } file)
+                    {
+                        return Complete(file, reads[file]);
+                    }
+                    bool repair = reports++ > 0;
+                    int ordinal = repair && id is "relay" or "canal" ? 2 : 1;
+                    return Complete("report", Message(JsonSerializer.Serialize(new
+                    {
+                        decision = "Result: " + (repair ? sample.Expected : wrong),
+                        support = new[] { $"F1.{ordinal}", $"F2.{ordinal}" }, fulfilled = true
+                    })));
+                }
+                return Reply(sample, mode, request, facts: true);
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = mode == "parallel" };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.True(job.State == WorkState.Completed, job.Error);
+        Assert.Equal(1, job.Repairs);
+        Assert.Equal(2, job.Tools);
+        Assert.Equal(7, job.Requests);
+        Assert.True(sample.Correct(job.Results[^1]));
+        Assert.True(sample.Located(job.Results[^1], null, job));
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("gate", false)]
+    [InlineData("tuning", true)]
+    [InlineData("paint", true)]
+    [InlineData("shuttle", false)]
+    public async Task VerifiesRequestedUncertaintyAgainstActualRowsAsync(string id, bool parallel)
+    {
+        var sample = AutonomousPilot.ReleaseSuite.Cases.Single(row => row.Id == id);
+        var paths = sample.WriteFiles(_directory.FullName);
+        var reads = await ReleaseReadsAsync(paths);
+        string mode = parallel ? "parallel" : "sequential";
+        int reports = 0;
+        var handler = new ScriptedHandler
+        {
+            Respond = request =>
+            {
+                if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
+                {
+                    return Reply(sample, mode, request, facts: true, plannedOperation: id == "paint" ? "add" : null);
+                }
+                if (request.TryGetProperty("previous_response_id", out _))
+                {
+                    return Reply(sample, mode, request, facts: true);
+                }
+                if (BoundFile(request) is { } file)
+                {
+                    return Complete(file, reads[file]);
+                }
+                if (id == "shuttle" && reports++ == 0)
+                {
+                    return Reply(sample with { Expected = "no" }, mode, request, facts: true);
+                }
+                if (sample.Expected != "ambiguous")
+                {
+                    return Reply(sample, mode, request, facts: true);
+                }
+                string answer = $"Result: ambiguous\n{sample.WestLine}\n{sample.EastLine}";
+                return Complete("conflict", Message(JsonSerializer.Serialize(new
+                {
+                    answer, fulfilled = true, claims = new[]
+                    {
+                        new { claim = sample.WestLine, quote = sample.WestLine, source = "S1.1" },
+                        new { claim = sample.EastLine, quote = sample.EastLine, source = "S2.1" }
+                    },
+                    conflicts = new[] { "The two rules specify different values." },
+                    assumptions = Array.Empty<string>(), questions = Array.Empty<string>()
+                })));
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = parallel };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.True(job.State == WorkState.Completed, job.Error);
+        Assert.Equal(0, job.Replans);
+        Assert.Equal(id == "shuttle" ? 1 : 0, job.Repairs);
+        Assert.Equal(2, job.Tools);
+        Assert.Equal(3, job.Results.Length);
+        Assert.True(sample.Correct(job.Results[^1]));
+        Assert.True(sample.Located(job.Results[^1], null, job));
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("harvest", true, true, "O2 | pears B | packed | 72", "pears A")]
+    [InlineData("returns", false, false, "C3 | keyboard | confirmed | 14", "monitor")]
+    [InlineData("spools", true, false, "S7 | copper | compact | 20", "standard")]
+    [InlineData("trays", false, true, "K4 | red | boxed | 198", "loose")]
+    public async Task RepeatsOnlyTheInvalidOperandAsync(string id, bool parallel, bool west, string wrong, string filter)
+    {
+        var sample = AutonomousPilot.ReleaseSuite.Cases.Single(row => row.Id == id);
+        var paths = sample.WriteFiles(_directory.FullName);
+        var reads = await ReleaseReadsAsync(paths);
+        string target = west ? sample.WestName : sample.EastName;
+        string other = west ? sample.EastName : sample.WestName;
+        int attempts = 0;
+        var handler = new ScriptedHandler
+        {
+            Respond = request =>
+            {
+                if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
+                {
+                    string instruction = id == "returns" ? "Read monitors" : "Read";
+                    List<object> steps =
+                    [
+                        new { kind = "read", file = sample.WestName, instruction, parallel = false },
+                        new { kind = "read", file = sample.EastName, instruction, parallel },
+                        new { kind = "calculate", operation = sample.Operation.ToString()!.ToLowerInvariant(),
+                            left = "F1.1", right = "F2.1" }
+                    ];
+                    if (sample.FinalOperation is not null)
+                    {
+                        steps.Add(new { kind = "calculate", operation = "divide", left = "F3.1", right = "F2.1" });
+                    }
+                    steps.Add(new { kind = "answer", instruction = "Report" });
+                    var plan = JsonNode.Parse(WorkFixture.PLAN)!;
+                    plan["output"]![0]!["content"]![0]!["text"] = JsonSerializer.Serialize(new { steps });
+                    return plan.ToJsonString();
+                }
+                if (request.TryGetProperty("previous_response_id", out var previous))
+                {
+                    string name = previous.GetString()!;
+                    string correct = name == sample.WestName ? sample.WestLine : sample.EastLine;
+                    string[] facts = name == target && attempts++ == 0 ? [wrong, correct] : [correct];
+                    string observation = request.GetProperty("input")[0].GetProperty("output").GetString()!;
+                    Assert.All(facts, fact => Assert.Contains(fact, observation));
+                    return Complete("rows", Message(JsonSerializer.Serialize(new { facts })));
+                }
+                if (BoundFile(request) is { } file)
+                {
+                    if (file == target && attempts > 0)
+                    {
+                        string input = request.GetProperty("input").ToString();
+                        Assert.Contains(west ? "F1.1" : "F2.1", input);
+                        Assert.Contains(filter, input);
+                        Assert.DoesNotContain(other, input);
+                    }
+                    return Complete(file, reads[file]);
+                }
+                string result = sample.FinalOperation is null ? "{F3.1}" : "{F4.1}";
+                string template = "Result: " + result + "\n{F1.1}\n{F2.1}";
+                return Complete("report", Message(JsonSerializer.Serialize(new { template, fulfilled = true })));
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = parallel };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.True(job.State == WorkState.Completed, job.Error);
+        Assert.Equal(1, job.Repairs);
+        Assert.Equal(8, job.Requests);
+        Assert.Equal(2, attempts);
+        Assert.Equal(2, job.Timeline.Count(request => !request.Planning && request.Step == (west ? 2 : 1)));
+        Assert.Empty(job.Buffered);
+        Assert.True(sample.Correct(job.Results[^1]));
+        Assert.True(sample.Located(job.Results[^1], null, job));
+        Assert.True(sample.CalculatorVerified(null, job));
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResumesTheAdaptiveCheckedStrategyWithoutAnExtraDecisionCallAsync(bool parallel)
+    {
+        var sample = PilotCase.Mixed.Single(row => row.Id == "refund");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var goal = parallel ? sample.Goal : sample.Goal.Replace("read each independently", "read sequentially");
+        var handler = new ScriptedHandler
+        {
+            Respond = request => Reply(sample, parallel ? "parallel" : "sequential", request, facts: true)
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var engine = host.Services.GetRequiredService<IWorkEngine>();
+        var plan = await engine.CreateAsync(sample.Id, goal,
+            new WorkSetup { Files = paths, Adaptive = true, PlanOnly = true }, null, default);
+        Assert.Equal(WorkState.Paused, plan.State);
+        Assert.True(plan.Validate);
+        Assert.Equal(parallel, plan.Parallel);
+        Assert.Equal(parallel ? WorkStrategy.CheckedParallel : WorkStrategy.CheckedSequential, plan.Route!.Strategy);
+        Assert.Single(handler.Requests);
+        var result = await engine.ContinueAsync(sample.Id, false, null, default);
+        Assert.Equal(WorkState.Completed, result.State);
+        Assert.Equal(plan.Route, result.Route);
+        Assert.Equal(6, handler.Requests.Count);
+        Assert.True(sample.Correct(result.Results[^1]));
+        Assert.True(sample.CalculatorVerified(null, result));
+        await host.StopAsync();
+    }
+
+    private static async Task<Dictionary<string, object>> ReleaseReadsAsync(string[] paths)
+    {
+        var reads = new Dictionary<string, object>();
+        foreach (var path in paths)
+        {
+            var file = await AgentHost.LoadAttachmentAsync(path, default);
+            reads[file.Name] = file.Sheets is [var sheet]
+                ? Call("read", "table_read",
+                    JsonSerializer.Serialize(new { sheet = sheet.Name, range = $"A1:E{sheet.Rows}" }))
+                : Read("read", file.Name, pdfPage: file.Pdf?.CurrentSignedPage ?? 1);
+        }
+        return reads;
+    }
+
+    private static string? BoundFile(JsonElement request)
+    {
+        var input = request.GetProperty("input");
+        string text = (input.ValueKind == JsonValueKind.String ? input : input[0].GetProperty("content"))
+            .GetString()!;
+        using var context = JsonDocument.Parse(text.Split('\n')[^1]);
+        return context.RootElement.GetProperty("boundDocument").GetString();
+    }
+
     private static string? Operation(PilotCase sample) => sample.Id switch
     {
         "stock" or "registry" or "dispatch" => "add",
@@ -493,24 +924,29 @@ public sealed class PilotRegressionTests : IDisposable
     private static object Read(string id, string file, string? document = null, int pdfPage = 2) =>
         Path.GetExtension(file) switch
         {
-            ".pdf" => Call(id, "pdf_read_page", JsonSerializer.Serialize(new { page = pdfPage, offset = 0 })),
-            ".xlsx" => Call(id, "table_read", """{"sheet":"Ledger","range":"A1:E5"}"""),
+            ".pdf" => Call(id, "pdf_read_page", document is null
+                ? JsonSerializer.Serialize(new { page = pdfPage, offset = 0 })
+                : JsonSerializer.Serialize(new { document, page = pdfPage, offset = 0 })),
+            ".xlsx" => Call(id, "table_read", document is null ? """{"sheet":"Ledger","range":"A1:E5"}""" :
+                JsonSerializer.Serialize(new { document, sheet = "Ledger", range = "A1:E5" })),
             _ => Call(id, "read_file", document is null ? "{}" :
                 JsonSerializer.Serialize(new { document, expected_text = (string?)null }))
         };
 
     private static string Reply(PilotCase sample, string mode, JsonElement request, bool duplicate = false,
         bool facts = false, bool literal = false, string? invoiceOperand = null, string? calculationSource = null,
-        (string West, string East)? supplier = null, int pdfPage = 2, string? literalTotal = null)
+        (string West, string East)? supplier = null, int pdfPage = 2, string? literalTotal = null,
+        string? plannedOperation = null)
     {
         if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
         {
+            string lookup = sample.Id == "refund" ? "Read Maya" : "Read";
             List<object> steps =
             [
-                new { kind = "read", file = sample.WestName, instruction = "Read", parallel = false },
-                new { kind = "read", file = sample.EastName, instruction = "Read", parallel = mode == "parallel" }
+                new { kind = "read", file = sample.WestName, instruction = lookup, parallel = false },
+                new { kind = "read", file = sample.EastName, instruction = lookup, parallel = mode == "parallel" }
             ];
-            if (facts && Operation(sample) is { } operation)
+            if (facts && (plannedOperation ?? Operation(sample)) is { } operation)
             {
                 steps.Add(new { kind = "calculate", operation, left = invoiceOperand ?? "F1.1", right = "F2.1" });
             }
@@ -525,7 +961,8 @@ public sealed class PilotRegressionTests : IDisposable
         {
             if (mode == "single")
             {
-                if (PilotCase.Holdout.Contains(sample) || PilotCase.Structured.Contains(sample))
+                if (PilotCase.Holdout.Contains(sample) || PilotCase.Structured.Contains(sample)
+                    || PilotCase.Mixed.Contains(sample))
                 {
                     return Complete("pair", Read("a", sample.WestName, "file1"), Read("b", sample.EastName, "file2"));
                 }

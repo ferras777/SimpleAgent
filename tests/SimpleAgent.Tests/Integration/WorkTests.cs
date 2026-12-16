@@ -162,6 +162,24 @@ public sealed class WorkTests : IDisposable
     }
 
     [Fact]
+    public void RejectsACopiedAmountWhenTheGoalRequiresCalculation()
+    {
+        var item = new WorkItem
+        {
+            Name = "verify", Goal = "Use the calculator", Model = "m", Provider = "local",
+            Limits = new WorkOptions(), Validate = true, Steps = ["Report"]
+        };
+        var evidence = new WorkEvidence
+        {
+            Step = 1, Structured = true, Fulfilled = true,
+            Sources = [new("S1.1", "read_file", "total.txt", "137", "", true)],
+            Claims = [new WorkClaim("137", "137", "S1.1")]
+        };
+        var draft = new WorkDraft("Result: 137", evidence, string.Empty);
+        Assert.Contains("calculator", WorkValidation.Check(item, draft));
+    }
+
+    [Fact]
     public void ChecksInteriorQuantitiesOnFlattenedPdfPages()
     {
         const string page = "Page 2/2 · offset=0 · end of page\nHarbour access - night crew Current - signed " +
@@ -1209,6 +1227,36 @@ public sealed class WorkTests : IDisposable
         var json = """{"steps":[""" + step + """,{"kind":"answer","instruction":"Done"}]}""";
         var error = Assert.Throws<InvalidDataException>(() => WorkPlanner.Parse(item, json));
         Assert.Equal(new WorkPlanIssue(expected, 1), WorkPlanIssue.From(error));
+    }
+
+    [Theory]
+    [InlineData(true, "Read credit", "Read Maya", 1)]
+    [InlineData(false, "Read Maya", "Read Mayan", 2)]
+    [InlineData(true, "Read Maya", "Read Maya", 0)]
+    public void ChecksSharedSubjectBeforeStartingOperandReads(bool parallel, string west, string east, int missing)
+    {
+        var item = new WorkItem
+        {
+            Name = "typed", Goal = "Subtract payment to Maya from Maya's credit.", Model = "m", Provider = "local",
+            Limits = new WorkOptions(), Files = [new("Maya.pdf", "w"), new("east.pdf", "e")],
+            Validate = true, Parallel = parallel
+        };
+        object[] steps =
+        [
+            new { kind = "read", file = "Maya.pdf", instruction = west, parallel = false },
+            new { kind = "read", file = "east.pdf", instruction = east, parallel },
+            new { kind = "calculate", operation = "subtract", left = "F1.1", right = "F2.1" },
+            new { kind = "answer", instruction = "Report" }
+        ];
+        string json = JsonSerializer.Serialize(new { steps });
+        Assert.Equal(4, WorkPlanner.Parse(item with { Goal = "Compare Maya's credit to Iris" }, json).Length);
+        if (missing == 0)
+        {
+            Assert.Equal(4, WorkPlanner.Parse(item, json).Length);
+            return;
+        }
+        var error = Assert.Throws<InvalidDataException>(() => WorkPlanner.Parse(item, json));
+        Assert.Equal(new WorkPlanIssue("read_subject", missing), WorkPlanIssue.From(error));
     }
 
     [Theory]

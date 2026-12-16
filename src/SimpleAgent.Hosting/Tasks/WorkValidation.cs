@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Agents.AI.Workflows;
 using SimpleAgent.Models.Tools;
 
@@ -13,6 +14,7 @@ internal static class WorkValidation
         {
             ACCEPT => ACCEPT,
             INPUT_MISMATCH => REVIEW,
+            _ when WorkReadRepair.CannotRetry(item, reason) => REVIEW,
             _ when item.PendingDraft is not null || !HasBudget(item) || item.State == WorkState.Pausing => REVIEW,
             CONFLICT => REPLAN,
             _ => REPAIR
@@ -34,9 +36,9 @@ internal static class WorkValidation
         var evidence = draft.Evidence;
         if (!evidence.Structured)
         {
-            return "Missing structured findings";
+            return WorkReadRepair.Check(item, evidence) ?? "Missing structured findings";
         }
-        if (!evidence.Conflicts.IsEmpty)
+        if (!evidence.Conflicts.IsEmpty && !RequestedConflict(item, draft))
         {
             return CONFLICT;
         }
@@ -73,6 +75,14 @@ internal static class WorkValidation
         {
             return INPUT_MISMATCH;
         }
+        if (evidence.Step == item.Steps.Length
+            && CalculationRequest.RequiredValue(item.Goal, draft.Answer) is { } expected
+            && !evidence.Claims.Any(claim => sources[claim.SourceId!] is { Tool: ToolNames.CALCULATOR } calculator
+                && decimal.TryParse(calculator.Excerpt, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+                && value == expected))
+        {
+            return "Use the calculator and cite its matching result.";
+        }
         if (!WorkQuantities.Covered(draft.Answer, evidence.Claims))
         {
             return "Unreported numerical statement";
@@ -96,6 +106,10 @@ internal static class WorkValidation
                 foreach (var claim in claims)
                 {
                     var source = sources[claim.SourceId!];
+                    if (source.Tool is ToolNames.TABLE_QUERY or ToolNames.TABLE_LIST)
+                    {
+                        return $"Use table_read for an exact spreadsheet cell from {name}";
+                    }
                     if (source.Tool is ToolNames.PDF_READ_PAGE or ToolNames.TABLE_READ or ToolNames.PDF_SEARCH)
                     {
                         var records = source.Tool == ToolNames.TABLE_READ
@@ -112,9 +126,22 @@ internal static class WorkValidation
                 }
             }
         }
+        if (WorkReadRepair.Check(item, evidence) is { } retry)
+        {
+            return retry;
+        }
         if (evidence.Step == item.Steps.Length && !WorkEntities.Supported(item.Goal, draft, required, sources))
         {
             return ENTITY_MISMATCH;
+        }
+        if (evidence.Step == item.Steps.Length && WorkConstraints.Read(item) is { } constraints
+            && !SelectionSupported(constraints, draft, required, sources))
+        {
+            return RECORD_MISMATCH;
+        }
+        if (evidence.Step == item.Steps.Length && !ResultSupported(item.Goal, draft, required, sources))
+        {
+            return "Give just the requested result in the first field and cite exact records in order.";
         }
         if (evidence.Step == item.Steps.Length && item.Evidence.LastOrDefault() is { } previous
             && previous.Facts.Any(fact => previous.Sources.Any(source => source.Tool == ToolNames.CALCULATOR
@@ -130,6 +157,101 @@ internal static class WorkValidation
         return ACCEPT;
     }
 
+    private static string ResultValue(WorkDraft draft)
+    {
+        string line = draft.Answer.Split('\n')[0];
+        return line[(line.IndexOf(LABEL_END) + 1)..].Trim();
+    }
+
+    private static bool RequestedConflict(WorkItem item, WorkDraft draft)
+    {
+        var evidence = draft.Evidence;
+        if (evidence.Step != item.Steps.Length || !evidence.Fulfilled || evidence.NeedsLookup
+            || !evidence.Questions.IsEmpty || evidence.Conflicts.Length != 1
+            || WorkConstraints.Read(item) is not { AllowAmbiguous: true } constraints
+            || !WorkRecord.IsAmbiguous(ResultValue(draft)))
+        {
+            return false;
+        }
+        var documents = WorkDocuments.Required(item, item.Results.Length);
+        if (documents.Length != PAIR)
+        {
+            return false;
+        }
+        var records = new List<string>();
+        foreach (string document in documents)
+        {
+            var rows = (from entry in item.Evidence
+                        from fact in entry.Facts
+                        from source in entry.Sources
+                        where source.Id == fact.SourceId && source.Covers(document)
+                            && evidence.Claims.Any(claim => claim.SourceId == source.Id && claim.Quote == fact.Quote)
+                            && WorkRecord.Lines(source).Contains(fact.Quote, StringComparer.Ordinal)
+                            && WorkRecord.Eligible(constraints, source, fact.Quote)
+                        select fact.Quote).Distinct().ToArray();
+            if (rows is not [var row])
+            {
+                return false;
+            }
+            records.Add(row);
+        }
+        return WorkRecord.Supports(constraints, ResultValue(draft), records);
+    }
+
+    private static bool SelectionSupported(WorkConstraints constraints, WorkDraft draft, string[] required,
+        IReadOnlyDictionary<string, WorkSource> sources)
+    {
+        if (required.Length != PAIR || constraints.Result == WorkResultKind.General
+            && !constraints.AllowUnknown && !constraints.AllowAmbiguous)
+        {
+            return true;
+        }
+        List<string> selected = [];
+        foreach (var name in required)
+        {
+            var claims = draft.Evidence.Claims.Where(claim => sources[claim.SourceId!].Covers(name)).ToArray();
+            if (claims.Any(claim => !WorkRecord.Eligible(constraints, sources[claim.SourceId!], claim.Quote)))
+            {
+                return false;
+            }
+            var quotes = claims.Select(claim => claim.Quote).Distinct().ToArray();
+            if (quotes is [var row])
+            {
+                selected.Add(row);
+            }
+            else if (quotes.Any(quote => WorkRecord.Parse(quote) is not null))
+            {
+                return false;
+            }
+        }
+        return WorkRecord.Supports(constraints, ResultValue(draft), selected);
+    }
+
+    private static bool ResultSupported(string goal, WorkDraft draft, string[] required,
+        IReadOnlyDictionary<string, WorkSource> sources)
+    {
+        if (!RequestedResult.IsRequested(goal))
+        {
+            return true;
+        }
+        var requested = required.Select(name => (Name: name, Index: DocumentRecords.Position(goal, name)))
+            .Where(file => file.Index >= 0).OrderBy(file => file.Index);
+        var lines = draft.Answer.ReplaceLineEndings("\n").Split('\n',
+            StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        List<string> records = [];
+        foreach (var file in requested)
+        {
+            string? row = lines.Skip(1).FirstOrDefault(line => draft.Evidence.Claims.Any(claim =>
+                claim.Quote == line && sources[claim.SourceId!].Covers(file.Name)));
+            if (row is null)
+            {
+                return false;
+            }
+            records.Add(row);
+        }
+        return RequestedResult.Supported(goal, draft.Answer, records);
+    }
+
     private static bool ContainsNumber(string text, string expected)
     {
         foreach (System.Text.RegularExpressions.Match number in _numbers.Matches(text))
@@ -142,6 +264,10 @@ internal static class WorkValidation
         return false;
     }
 
+    private const char LABEL_END = ':';
+    private const int PAIR = 2;
+    internal const string RECORD_MISMATCH =
+        "Check each record category and condition against the goal. Compare only the matching result fields.";
     internal const string ENTITY_MISMATCH =
         "Cite complete rows with the same requested name in each name column or matching unlabelled field";
     internal const string INPUT_MISMATCH = "Cite the exact calculation inputs or review the formula";

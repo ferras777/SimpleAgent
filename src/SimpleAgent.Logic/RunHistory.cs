@@ -53,10 +53,10 @@ internal sealed class RunHistory
         }
     }
 
-    internal void RequestEvidence()
+    internal void RequestEvidence(string? check)
     {
         _steps.Add(ToolContinuation.RetryEvidence(_final
-            ?? throw new InvalidOperationException("No answer to review.")));
+            ?? throw new InvalidOperationException("No answer to review."), check));
     }
 
     internal RunResult Complete(ModelTurn response)
