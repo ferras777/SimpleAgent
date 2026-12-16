@@ -158,10 +158,46 @@ public sealed class WorkConstraintTests
         var draft = new WorkDraft("malformed", evidence, string.Empty);
         Assert.Equal(expected, await WorkValidation.RouteAsync(item, draft, default));
         Assert.Equal("review", await WorkValidation.RouteAsync(item with { PendingDraft = draft }, draft, default));
-        var retry = item with { PendingDraft = draft };
+        var issue = WorkReadRepair.Describe(item, evidence, WorkValidation.Check(item, draft));
+        Assert.Equal(new WorkRepair("invalid_rows", null, "licence", "valid"), issue);
+        var retry = item with { PendingDraft = draft with { Issue = issue } };
+        Assert.Null(WorkReadRepair.Issue(retry, "b.txt"));
+        Assert.Equal(issue, WorkReadRepair.Issue(retry, "a.txt"));
         Assert.Null(WorkReadRepair.Filters(retry, "b.txt"));
         Assert.Equal(new WorkRecordFilter("licence", "valid"), WorkReadRepair.Filters(retry, "a.txt"));
         Assert.Null(WorkReadRepair.Filters(retry with { Goal = "Read valid and expired licence rows" }, "a.txt"));
+    }
+
+    [Fact]
+    public void RecoversOnlyEligibleLocalRowsAndKeepsQuestionsAndConflicts()
+    {
+        const string first = "A1 | runner | valid | Luke";
+        const string second = "A2 | runner | valid | Ines";
+        var item = TaskFor("Which valid runner won? Give the name.") with
+        {
+            Steps = ["[file:a.txt] Read", "[file:b.txt] Read", "Report"]
+        };
+        var source = new WorkSource("S1.1", "read_file", "a.txt", first + "\n" + second, "", true);
+        var entry = new WorkEvidence { Step = 1, Sources = [source] };
+        var recovered = WorkReadRepair.Recover(item, entry);
+        Assert.Equal([first, second], recovered!.Value.Select(f => f.Quote));
+        var selection = entry with { Facts = [new WorkFact("F1.1", "S1.1", second)] };
+        var expanded = WorkReadRepair.Recover(item, selection)!.Value;
+        Assert.Equal(selection.Facts[0], expanded[0]);
+        Assert.Equal(new WorkFact("F1.2", "S1.1", first), expanded[1]);
+        Assert.Null(WorkReadRepair.Recover(item with { FixedOperands = true }, entry));
+        Assert.Null(WorkReadRepair.Recover(item with { Web = true }, entry));
+        Assert.Null(WorkReadRepair.Recover(item, entry with { Questions = ["Which runner?"] }));
+        Assert.Null(WorkReadRepair.Recover(item, entry with { Conflicts = ["Conflict"] }));
+        Assert.Null(WorkReadRepair.Recover(item, entry with { Sources = [source with { Truncated = true }] }));
+        Assert.Null(WorkReadRepair.Recover(item, entry with { Sources = [source, source] }));
+        Assert.Null(WorkReadRepair.Recover(item with { Goal = "Does the valid runner match? Give yes or no." }, entry));
+        const string conflict = """{"facts":["a"],"question":"","conflict":"blocked","needsLookup":false}""";
+        Assert.Empty(WorkFact.Extract(conflict, entry, "a.txt", out _, out bool possible));
+        Assert.False(possible);
+        const string duplicate = """{"facts":["runner","runner"]}""";
+        Assert.Empty(WorkFact.Extract(duplicate, entry, "a.txt", out _, out possible));
+        Assert.True(possible);
     }
 
     [Fact]

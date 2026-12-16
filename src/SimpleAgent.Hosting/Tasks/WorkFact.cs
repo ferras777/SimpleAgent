@@ -21,13 +21,18 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
             currentSignedPageRequired = document.EndsWith(PDF, StringComparison.OrdinalIgnoreCase)
                 && SimpleAgent.Models.Tools.DocumentRecords.RequiresCurrentSignedPage(item.Goal),
             current = step, boundDocument = document, final = false, decisions = item.Replies,
-            repair = item.PendingDraft?.Reason, repairFilters = WorkReadRepair.Filters(item, document)
+            repair = item.PendingDraft?.Reason, repairFilters = WorkReadRepair.Filters(item, document),
+            issue = WorkReadRepair.Issue(item, document)
         });
 
     internal static ImmutableArray<WorkFact> Extract(string answer, WorkEvidence evidence, string document,
-        out WorkEvidence? blocked)
+        out WorkEvidence? blocked) => Extract(answer, evidence, document, out blocked, out _);
+
+    internal static ImmutableArray<WorkFact> Extract(string answer, WorkEvidence evidence, string document,
+        out WorkEvidence? blocked, out bool recoverable)
     {
         blocked = null;
+        recoverable = false;
         try
         {
             using var json = JsonDocument.Parse(answer);
@@ -62,6 +67,8 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
                     return [];
                 }
             }
+            recoverable = rows.GetArrayLength() > 0
+                && rows.EnumerateArray().All(row => row.ValueKind == JsonValueKind.String);
             var facts = ImmutableArray.CreateBuilder<WorkFact>();
             foreach (var row in rows.EnumerateArray())
             {
@@ -111,6 +118,6 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
     private const string QUESTION = "question";
     private const string CONFLICT = "conflict";
     private const string LOOKUP = "needsLookup";
-    private const int MAX_FACTS = 8;
+    internal const int MAX_FACTS = 8;
     private const string FACTS = "facts";
 }

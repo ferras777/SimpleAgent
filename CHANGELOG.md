@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.97.0** recovers eligible coded rows from saved observations and scopes structured retry details to the rejected document.
+
 **v2.96.0** binds planned operands to unique verified rows and saves the executed formula. Manual plans keep their exact references.
 
 **v2.95.0** indexes complete observations by document revision and literal row, keeping typed fields and citations stable across extraction order and restarts.
