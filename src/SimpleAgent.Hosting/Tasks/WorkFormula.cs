@@ -83,6 +83,7 @@ internal sealed record WorkFormula(ArithmeticOperation Operation, string Left, s
 
     internal bool MatchesMeasures(WorkItem item)
     {
+        var constraints = WorkConstraints.Read(item);
         foreach (var entry in item.Evidence)
         {
             foreach (var fact in entry.Facts.Where(fact => fact.Id == Left || fact.Id == Right))
@@ -92,9 +93,8 @@ internal sealed record WorkFormula(ArithmeticOperation Operation, string Left, s
                 {
                     continue;
                 }
-                if (WorkConstraints.Read(item) is { } constraints
-                    && !WorkRecord.Eligible(constraints, source, fact.Quote)
-                    || ConflictingSubject(item, fact, source))
+                if (ConflictingSubject(item, fact, source)
+                    || constraints is not null && !WorkRecord.Eligible(constraints, source, fact.Quote))
                 {
                     return false;
                 }

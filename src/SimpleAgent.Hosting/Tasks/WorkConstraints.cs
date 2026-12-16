@@ -73,6 +73,9 @@ internal sealed record WorkConstraints(WorkResultKind Result, ImmutableArray<str
         }
     }
 
+    internal bool Mentions(string field) =>
+        Words(field).All(word => Terms.Any(term => Equivalent(word, term)));
+
     internal static bool Contains(string text, string term) =>
         Words(text).Any(word => Equivalent(word, term));
 

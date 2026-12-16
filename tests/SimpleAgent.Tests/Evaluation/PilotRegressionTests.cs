@@ -185,13 +185,18 @@ public sealed class PilotRegressionTests : IDisposable
             .CreateAsync(sample.Id, sample.Goal, setup, null, default);
         Assert.Equal(WorkState.NeedsReview, job.State);
         Assert.Contains("subject", job.Error);
-        Assert.Equal(2, job.Tools);
-        Assert.Equal(2, job.Results.Length);
-        Assert.Equal(5, handler.Requests.Count);
+        Assert.Contains("F1.1", job.Error);
+        Assert.Equal(1, job.Repairs);
+        Assert.Equal(2, job.Rejections);
+        Assert.Equal(setup.Parallel ? 3 : 2, job.Tools);
+        Assert.Empty(job.Results);
+        Assert.Equal(setup.Parallel ? 7 : 5, handler.Requests.Count);
+        Assert.Equal(setup.Parallel ? 1 : 0, job.Buffered.Length);
+        var rejected = job with { Evidence = [job.PendingDraft!.Evidence] };
         Assert.True(new WorkFormula(SimpleAgent.Models.Tools.ArithmeticOperation.Subtract,
-            "F1.2", "F2.1").MatchesMeasures(job));
+            "F1.2", "F2.1").MatchesMeasures(rejected));
         Assert.True(new WorkFormula(SimpleAgent.Models.Tools.ArithmeticOperation.Subtract,
-            "F1.1", "F2.1").MatchesMeasures(job with { Goal = "Compare Ivo and Maya" }));
+            "F1.1", "F2.1").MatchesMeasures(rejected with { Goal = "Compare Ivo and Maya" }));
         await host.StopAsync();
     }
 
@@ -772,6 +777,84 @@ public sealed class PilotRegressionTests : IDisposable
         Assert.Equal(3, job.Results.Length);
         Assert.True(sample.Correct(job.Results[^1]));
         Assert.True(sample.Located(job.Results[^1], null, job));
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("harvest", true, true, "O2 | pears B | packed | 72", "pears A")]
+    [InlineData("returns", false, false, "C3 | keyboard | confirmed | 14", "monitor")]
+    [InlineData("spools", true, false, "S7 | copper | compact | 20", "standard")]
+    [InlineData("trays", false, true, "K4 | red | boxed | 198", "loose")]
+    public async Task RepeatsOnlyTheInvalidOperandAsync(string id, bool parallel, bool west, string wrong, string filter)
+    {
+        var sample = AutonomousPilot.ReleaseSuite.Cases.Single(row => row.Id == id);
+        var paths = sample.WriteFiles(_directory.FullName);
+        var reads = await ReleaseReadsAsync(paths);
+        string target = west ? sample.WestName : sample.EastName;
+        string other = west ? sample.EastName : sample.WestName;
+        int attempts = 0;
+        var handler = new ScriptedHandler
+        {
+            Respond = request =>
+            {
+                if (!request.TryGetProperty("stream", out var stream) || !stream.GetBoolean())
+                {
+                    string instruction = id == "returns" ? "Read monitors" : "Read";
+                    List<object> steps =
+                    [
+                        new { kind = "read", file = sample.WestName, instruction, parallel = false },
+                        new { kind = "read", file = sample.EastName, instruction, parallel },
+                        new { kind = "calculate", operation = sample.Operation.ToString()!.ToLowerInvariant(),
+                            left = "F1.1", right = "F2.1" }
+                    ];
+                    if (sample.FinalOperation is not null)
+                    {
+                        steps.Add(new { kind = "calculate", operation = "divide", left = "F3.1", right = "F2.1" });
+                    }
+                    steps.Add(new { kind = "answer", instruction = "Report" });
+                    var plan = JsonNode.Parse(WorkFixture.PLAN)!;
+                    plan["output"]![0]!["content"]![0]!["text"] = JsonSerializer.Serialize(new { steps });
+                    return plan.ToJsonString();
+                }
+                if (request.TryGetProperty("previous_response_id", out var previous))
+                {
+                    string name = previous.GetString()!;
+                    string correct = name == sample.WestName ? sample.WestLine : sample.EastLine;
+                    string[] facts = name == target && attempts++ == 0 ? [wrong, correct] : [correct];
+                    string observation = request.GetProperty("input")[0].GetProperty("output").GetString()!;
+                    Assert.All(facts, fact => Assert.Contains(fact, observation));
+                    return Complete("rows", Message(JsonSerializer.Serialize(new { facts })));
+                }
+                if (BoundFile(request) is { } file)
+                {
+                    if (file == target && attempts > 0)
+                    {
+                        string input = request.GetProperty("input").ToString();
+                        Assert.Contains(west ? "F1.1" : "F2.1", input);
+                        Assert.Contains(filter, input);
+                        Assert.DoesNotContain(other, input);
+                    }
+                    return Complete(file, reads[file]);
+                }
+                string result = sample.FinalOperation is null ? "{F3.1}" : "{F4.1}";
+                string template = "Result: " + result + "\n{F1.1}\n{F2.1}";
+                return Complete("report", Message(JsonSerializer.Serialize(new { template, fulfilled = true })));
+            }
+        };
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var setup = new WorkSetup { Files = paths, Validate = true, Parallel = parallel };
+        var job = await host.Services.GetRequiredService<IWorkEngine>()
+            .CreateAsync(sample.Id, sample.Goal, setup, null, default);
+        Assert.True(job.State == WorkState.Completed, job.Error);
+        Assert.Equal(1, job.Repairs);
+        Assert.Equal(8, job.Requests);
+        Assert.Equal(2, attempts);
+        Assert.Equal(2, job.Timeline.Count(request => !request.Planning && request.Step == (west ? 2 : 1)));
+        Assert.Empty(job.Buffered);
+        Assert.True(sample.Correct(job.Results[^1]));
+        Assert.True(sample.Located(job.Results[^1], null, job));
+        Assert.True(sample.CalculatorVerified(null, job));
         await host.StopAsync();
     }
 

@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.89.0** retries a rejected document lookup before committing incorrect operands, preserves successful sibling reads and includes scoped repair filters. See [checked document tasks](docs/checked-documents.md).
+
 **v2.88.0** distinguishes unavailable values from contradictory rules in checked answers. Explicitly missing inputs can bypass an inapplicable calculation without fabricating a result.
 
 **v2.87.0** checks selected coded records against observed categories and conditions, validates cross-file names and equality decisions and rejects mismatched arithmetic inputs.
