@@ -58,7 +58,8 @@ public sealed class ResponseDiagnosticsTests
         }
         else
         {
-            await Assert.ThrowsAsync<InvalidDataException>(() => task);
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => task);
+            Assert.Equal(new FailedUsage(29, 20, 9), error.Data[typeof(FailedUsage)]);
         }
 
         string usage = events.Entries["Token usage"];

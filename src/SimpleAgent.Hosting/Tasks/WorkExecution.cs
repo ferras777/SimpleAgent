@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using SimpleAgent.Abstractions;
+using SimpleAgent.Models.Runs;
 using SimpleAgent.Models.Tools;
 using SimpleAgent.Models.Turns;
 
@@ -90,7 +91,8 @@ internal sealed class WorkExecution : IRunObserver
         }
     }
 
-    private void RecordUsage(long? tokens, long? input, long? output, int searches, int errors)
+    private void RecordUsage(long? tokens, long? input, long? output, int searches, int errors,
+        bool failed = false)
     {
         var request = Item.Timeline[_position] with
         {
@@ -104,7 +106,7 @@ internal sealed class WorkExecution : IRunObserver
             MissingUsage = Item.MissingUsage || missing, Tokens = missing ? Item.Tokens : checked(Item.Tokens + tokens!.Value),
             Tools = checked(Item.Tools + searches)
         });
-        if (missing)
+        if (missing && !failed)
         {
             throw new InvalidDataException("The provider omitted usage required for task budgeting.");
         }
@@ -115,6 +117,15 @@ internal sealed class WorkExecution : IRunObserver
 
     /// <inheritdoc/>
     public void ModelStarted(int turn) => BeginRequest();
+
+    /// <inheritdoc/>
+    public void ModelFailed(FailedUsage usage)
+    {
+        lock (_owner)
+        {
+            RecordUsage(usage.Total, usage.Input, usage.Output, 0, 0, failed: true);
+        }
+    }
 
     /// <inheritdoc/>
     public void ModelFinished(ModelTurn response) =>

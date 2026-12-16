@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
+using SimpleAgent.Models.Runs;
 using SimpleAgent.OpenAI;
 
 namespace SimpleAgent.Hosting;
@@ -82,8 +83,18 @@ internal static class WorkPlanner
     {
         var request = new ChatOptions { ResponseFormat = WorkPlanStep.Schema, MaxOutputTokens = OUTPUT_LIMIT };
         work.BeginRequest(planning: true);
-        var reply = await client.GetResponseAsync(
-            [new ChatMessage(ChatRole.System, instructions), new ChatMessage(ChatRole.User, context)], request, token);
+        ChatResponse reply;
+        try
+        {
+            reply = await client.GetResponseAsync(
+                [new ChatMessage(ChatRole.System, instructions), new ChatMessage(ChatRole.User, context)],
+                request, token);
+        }
+        catch (Exception error) when (error.Data[typeof(FailedUsage)] is FailedUsage usage)
+        {
+            work.ModelFailed(usage);
+            throw;
+        }
         work.Record(reply.Usage?.TotalTokenCount, reply.Usage?.InputTokenCount, reply.Usage?.OutputTokenCount, 0, 0);
         if (reply.FinishReason is { } reason && reason != ChatFinishReason.Stop
             || reply.Messages.SelectMany(message => message.Contents).OfType<FunctionCallContent>().Any())

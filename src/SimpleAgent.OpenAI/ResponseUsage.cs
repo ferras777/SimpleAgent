@@ -14,6 +14,19 @@ namespace SimpleAgent.OpenAI;
 /// <summary>Reads and formats the optional usage fields in completed or partial responses.</summary>
 internal static class ResponseUsage
 {
+    internal static void Attach(Exception error, JsonElement response)
+    {
+        JsonElement usage = default;
+        if (response.ValueKind == JsonValueKind.Object)
+        {
+            response.TryGetProperty("usage", out usage);
+        }
+        long? Count(string key) => usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty(key, out var value)
+            && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long count) ? count : null;
+
+        FailedUsage.Attach(error, Count("total_tokens"), Count("input_tokens"), Count("output_tokens"));
+    }
+
     internal static string DescribeUsage(JsonElement response)
     {
         if (response.ValueKind != JsonValueKind.Object || !response.TryGetProperty("usage", out var usage) ||
