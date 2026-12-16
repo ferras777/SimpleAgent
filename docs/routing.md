@@ -81,8 +81,9 @@ request, token, tool and elapsed-time charges. Missing usage, cancellation, exte
 insufficient budget prevent the switch. The saved route records `FallbackFrom`. A projection
 over three fixed modes measures initial routing only and cannot measure this recovery.
 
-The [v2.111.0 evaluation](stability-evaluation.md) projected 22 strict passes in 24
-attempts for the initial route versus 21 for Single. The adaptive option stays off by default.
+The [v2.113.0 evaluation](qualification-evaluation.md) projected 24 strict passes in 24 attempts
+for the initial route versus 20 for Single. Round two was interrupted and usage was incomplete.
+The adaptive option stays off by default.
 
 ## Verbatim citations in Single
 

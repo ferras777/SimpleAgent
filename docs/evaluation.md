@@ -75,7 +75,8 @@ See the [v2.112.0 regression results](stability-evaluation.md#offline-regression
 
 Run the [release readiness checklist](release-readiness.md) on the frozen candidate.
 
-The [v2.113.0 protocol](qualification-evaluation.md) uses twelve new file pairs.
+The [v2.113.0 evaluation](qualification-evaluation.md) missed the per-round target and had
+incomplete usage after a provider interruption. Checked sequential passed all 24 attempts.
 The [v2.111.0 evaluation](stability-evaluation.md) missed the per-round target for Single.
 Single remains the default. See the [previous evaluation](evidence-evaluation.md) for v2.105.0.
 The [v2.99.0](candidate-evaluation.md) and [v2.92.0](adaptive-evaluation.md) reports cover earlier cases.
@@ -95,7 +96,7 @@ timeouts, refusals and requests for review. A change to the candidate starts a n
 
 These thresholds are proposed project policy. Passing the release checks and changing the
 default are separate decisions. The default may remain Single at v3.0.0. Run the independent
-evaluation only with its own approved budget. The five earlier suites and all five sets of twelve release pairs are now
+evaluation only with its own approved budget. The five earlier suites and all six sets of twelve release pairs are now
 regression inputs and cannot serve as new held-out cases.
 
 ## Compare two revisions
