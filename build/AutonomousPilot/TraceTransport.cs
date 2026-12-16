@@ -130,16 +130,35 @@ internal sealed class TraceTransport : HttpMessageHandler
         return new InvalidDataException($"Replay diverged at request {_next + 1}.");
     }
 
-    private bool RejectedReport()
+    private bool CanRescore(bool verifiedReread, byte[] current)
     {
         using var previous = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(_store, STATE)));
-        return previous.RootElement.TryGetProperty(REASON, out var reason)
-            && reason.GetString() is EvidenceRejection.SOURCE_LINES or EvidenceRejection.RESULT_FIELD;
+        var root = previous.RootElement;
+        if (!root.TryGetProperty(REASON, out var reason))
+        {
+            return false;
+        }
+        if (_next < _expected.Length && root.TryGetProperty(ANSWER, out var saved)
+            && saved.ValueKind == JsonValueKind.String && root.TryGetProperty(TOOLS, out var tools)
+            && tools.ValueKind == JsonValueKind.Array)
+        {
+            // A locally normalized answer may omit a redundant formatting turn.
+            using var now = JsonDocument.Parse(current);
+            var result = now.RootElement;
+            return result.TryGetProperty(ANSWER, out var value) && saved.GetString() == value.GetString()
+                && result.TryGetProperty(TOOLS, out var executed) && JsonElement.DeepEquals(tools, executed);
+        }
+        return reason.GetString() is EvidenceRejection.SOURCE_LINES or EvidenceRejection.RESULT_FIELD
+            || verifiedReread && reason.ValueKind == JsonValueKind.Null
+                && root.TryGetProperty(FAILURE, out var failure) && failure.GetString() == nameof(InvalidDataException)
+                && root.TryGetProperty(ANSWER, out var answer) && answer.ValueKind == JsonValueKind.Null;
     }
 
-    internal void Complete(string output, object observations, bool verifiedCorrection = false)
+    internal void Complete(string output, object observations, bool verifiedCorrection = false,
+        bool verifiedReread = false)
     {
-        bool recovered = _sender is null && verifiedCorrection && RejectedReport();
+        byte[] current = JsonSerializer.SerializeToUtf8Bytes(observations);
+        bool recovered = _sender is null && verifiedCorrection && CanRescore(verifiedReread, current);
         if (_sender is null)
         {
             if (_mismatch || _next != _count || _next == 0 || !recovered && _next != _expected.Length)
@@ -155,7 +174,6 @@ internal sealed class TraceTransport : HttpMessageHandler
             }
             Save(Path.Combine(output, EXCHANGES), JsonSerializer.SerializeToUtf8Bytes(_frames.Values));
         }
-        byte[] current = JsonSerializer.SerializeToUtf8Bytes(observations);
         Save(Path.Combine(output, STATE), current);
         if (_sender is null && !recovered && !File.ReadAllBytes(Path.Combine(_store, STATE)).SequenceEqual(current))
         {
@@ -179,6 +197,9 @@ internal sealed class TraceTransport : HttpMessageHandler
         base.Dispose(disposing);
     }
 
+    private const string FAILURE = "failure";
+    private const string TOOLS = "tools";
+    private const string ANSWER = "answer";
     private const string REASON = "reason";
     private const string EXCHANGES = "responses.json";
     private const string STATE = "observations.json";

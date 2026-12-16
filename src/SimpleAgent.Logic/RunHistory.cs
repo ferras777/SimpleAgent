@@ -14,18 +14,18 @@ internal sealed class RunHistory
     internal void Append(ModelTurn response, IEnumerable<ToolExecution> outputs) =>
         _steps.Add(new ToolContinuation(response, outputs));
 
-    internal int PendingChecks => _unresolved.Count;
+    // The prompt counts distinct requirements. Completion checks every document for each requirement.
+    internal int PendingChecks => _unresolved.Keys.Select(key => key.Requirement).Distinct().Count();
 
     internal bool TryRecover(ModelTurn response, AgentTask task)
     {
-        if (_unresolved.Count == 1 && task.ReportPrefix is not null && !string.IsNullOrWhiteSpace(response.Answer))
+        if (_unresolved.Count > 0 && task.ReportPrefix is not null && !string.IsNullOrWhiteSpace(response.Answer))
         {
             var draft = new RunResult(response, _steps);
-            var misses = draft.Executions.Select(read => read.Checkpoint)
-                .Where(check => check is { Verified: false } && _unresolved.Contains(check.Requirement)).ToArray();
-            if (misses is [TaskCheckpoint miss] && draft.ConfirmsRecordAfterMiss(task, miss))
+            if (_unresolved.Values.All(miss => draft.ConfirmsRecordAfterMiss(task, miss))
+                && ReportEvidence.Issue(task, draft) is null)
             {
-                _unresolved.Remove(miss.Requirement);
+                _unresolved.Clear();
             }
         }
         if (task.RemainingTurns is not > RESERVED_TURNS)
@@ -51,15 +51,16 @@ internal sealed class RunHistory
         return false;
     }
 
-    internal void Observe(TaskCheckpoint check)
+    internal void Observe(TaskCheckpoint check, string? document)
     {
+        var key = (check.Requirement.ToUpperInvariant(), check.Marker is null ? null : document);
         if (check.Verified)
         {
-            _unresolved.Remove(check.Requirement);
+            _unresolved.Remove(key);
         }
         else
         {
-            _unresolved.Add(check.Requirement);
+            _unresolved[key] = check;
         }
     }
 
@@ -73,7 +74,8 @@ internal sealed class RunHistory
     {
         if (_unresolved.Count != 0)
         {
-            var error = new InvalidDataException("Unresolved task checkpoints: " + string.Join(", ", _unresolved));
+            var error = new InvalidDataException("Unresolved task checkpoints: " +
+                string.Join(", ", _unresolved.Values.Select(check => check.Requirement)));
             error.Data[typeof(TaskCheckpoint)] = _unresolved.Count;
             throw error;
         }
@@ -89,7 +91,7 @@ internal sealed class RunHistory
 
     private const int RESERVED_TURNS = 2; // The current request and the final answer.
     private readonly List<ToolContinuation> _steps = [];
-    private readonly HashSet<string> _unresolved = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string Requirement, string? Document), TaskCheckpoint> _unresolved = [];
     private ModelTurn? _final;
     private bool _retriedSearch;
     private bool _retriedCheckpoints;

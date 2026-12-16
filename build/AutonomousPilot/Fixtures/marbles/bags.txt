@@ -1,0 +1,3 @@
+A2 | blue | capacity | 27
+A5 | blue | weight | 24
+A9 | red | capacity | 33

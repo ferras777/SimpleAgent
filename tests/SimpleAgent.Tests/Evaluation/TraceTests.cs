@@ -60,6 +60,30 @@ public sealed class TraceTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task RescoringAnEarlierSuccessRequiresSameAnswerAndToolsAsync(bool same, bool allowed)
+    {
+        using var recording = new TraceTransport(_directory.FullName, new ScriptedHandler("draft", "repair"));
+        using var client = Client(recording);
+        await SendAsync(client, "{}");
+        await SendAsync(client, """{"input":"repair"}""");
+        recording.Complete(_directory.FullName, new { reason = (string?)null, answer = "yes", tools = new[] { "a" } });
+        using var trace = new TraceTransport(_directory.FullName, null);
+        using var replay = Client(trace);
+        await SendAsync(replay, "{}");
+        void Rescore() => trace.Complete(Output(), new { answer = "yes", tools = new[] { same ? "a" : "b" } }, true);
+        if (allowed)
+        {
+            Rescore();
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(Rescore);
+        }
+    }
+
+    [Theory]
     [InlineData("result_field", true)]
     [InlineData("source_lines", true)]
     [InlineData("calculation", false)]

@@ -335,8 +335,9 @@ public sealed class PilotRegressionTests : IDisposable
     [InlineData(false, true, true)]
     [InlineData(false, true, false)]
     [InlineData(false, false, false)]
+    [InlineData(false, false, false, true)]
     public async Task ChecksPermitAfterEmptySearchesAndBatchedPageReadsAsync(bool firstValid, bool finalValid,
-        bool recoverable)
+        bool recoverable, bool fabricated = false)
     {
         var sample = PilotCase.Mixed.Single(c => c.Id == "permit");
         string[] paths = sample.WriteFiles(_directory.FullName);
@@ -355,7 +356,7 @@ public sealed class PilotRegressionTests : IDisposable
                     Call("one", "pdf_read_page", """{"page":2,"offset":0,"document":"file1","expected_text":null}"""),
                     Call("two", "pdf_read_page", """{"page":2,"offset":0,"document":"file2","expected_text":null}""")),
                 3 => Complete("draft", Message(firstValid ? ordered : recoverable ? reversed : "Result: no")),
-                4 => Complete("revised", Message(finalValid ? ordered : reversed)),
+                4 => Complete("revised", Message(fabricated ? "Result: no" : finalValid ? ordered : reversed)),
                 _ => throw new InvalidOperationException()
             }
         };
@@ -363,9 +364,10 @@ public sealed class PilotRegressionTests : IDisposable
         await host.StartAsync();
         var runner = host.Services.GetRequiredService<IAgentRunner>();
         var task = AgentTask.ForChat(sample.Goal, files, null);
-        if (finalValid)
+        if (!fabricated)
         {
             var run = await runner.RunAsync(task, default);
+            Assert.Equal(ordered, run.Answer);
             Assert.All(run.Executions.Take(2), search => Assert.Contains("Matched 0", search.Output));
             Assert.True(sample.Correct(run.Answer));
             Assert.True(sample.Located(run.Answer, run, null));
@@ -377,6 +379,123 @@ public sealed class PilotRegressionTests : IDisposable
             Assert.Equal(new EvidenceRejection("source_lines", 4, 28), EvidenceRejection.From(error));
         }
         Assert.Equal(firstValid || recoverable ? 3 : 4, turn);
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task RequiresEveryCalculatorOperationAfterAReportRepairAsync(bool sum, bool accepted)
+    {
+        var sample = AutonomousPilot.ReleaseCandidateSuite.Cases.Single(row => row.Id == "envelopes");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+        var report = JsonSerializer.Serialize(new
+        {
+            result = sample.Expected, first = sample.WestLine, second = sample.EastLine
+        });
+        List<string> frames =
+        [
+            Complete("primary", Read("page", sample.WestName, "file1", files[0].Pdf!.CurrentSignedPage!.Value),
+                Call("select", "select_attachment", """{"number":2}""")),
+            Complete("second", Read("right", sample.EastName, "file2")),
+            Complete("guess", Message(report))
+        ];
+        if (sum)
+        {
+            frames.Add(Complete("sum", Call("add", "calculator", """{"operation":"add","left":592,"right":37}""")));
+        }
+        var handler = new ScriptedHandler([.. frames,
+            Complete("ratio", Call("divide", "calculator", """{"operation":"divide","left":629,"right":37}""")),
+            Complete("final", Message(report))]);
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var task = AgentTask.ForChat(sample.Goal, files, null);
+        var runner = host.Services.GetRequiredService<IAgentRunner>();
+        if (accepted)
+        {
+            var run = await runner.RunAsync(task, default);
+            Assert.True(sample.CalculatorVerified(run, null));
+            Assert.True(sample.Located(run.Answer, run, null));
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => runner.RunAsync(task, default));
+            Assert.Equal("calculation", EvidenceRejection.From(error)?.Code);
+        }
+        Assert.Equal(frames.Count + 2, handler.Requests.Count);
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("Result: Sofia", "Result: Sofia")]
+    [InlineData("Sofia", "Result: Sofia")]
+    public void RendersScalarWithOneLabel(string value, string first)
+    {
+        string json = JsonSerializer.Serialize(new { result = value, first = "A1", second = "B2" });
+        Assert.Equal($"{first}\nA1\nB2", SimpleAgent.OpenAI.DocumentReportFormat.Render("Result:", json));
+    }
+
+    [Theory]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, true, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, true, false)]
+    public async Task ResolvesSpeculativeChecksOnlyOnTheirOwnSignedPagesAsync(
+        bool rereadBoth, bool current, bool literal, bool accepted)
+    {
+        var sample = AutonomousPilot.ReleaseCandidateSuite.Cases.Single(row => row.Id == "potatoes");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+        int first = files[0].Pdf!.CurrentSignedPage!.Value;
+        int second = files[1].Pdf!.CurrentSignedPage!.Value;
+        string goal = literal ? sample.Goal.Replace("graded potatoes", "\"graded potatoes\"") : sample.Goal;
+        string answer = $"Result: unknown\n{sample.WestLine}\n{sample.EastLine}";
+        static object Guess(string document, int page) => Call(document, "pdf_read_page",
+            JsonSerializer.Serialize(new { document, page, offset = 0, expected_text = "graded potatoes" }));
+        var read = Read("west", sample.WestName, "file1", first);
+        var handler = new ScriptedHandler(
+            Complete("miss", Guess("file1", first), Guess("file2", second)),
+            rereadBoth ? Complete("all", read, Read("east", sample.EastName, "file2", current ? second : 1))
+                : Complete("one", read),
+            Complete("draft", Message(answer)), Complete("retry", Message(answer)));
+        using var host = WorkFixture.Create(_directory.FullName, handler);
+        await host.StartAsync();
+        var runner = host.Services.GetRequiredService<IAgentRunner>();
+        var task = AgentTask.ForChat(goal, files, null);
+        if (accepted)
+        {
+            var result = await runner.RunAsync(task, default);
+            Assert.Equal(3, result.Turns);
+            Assert.True(sample.Located(result.Answer, result, null));
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => runner.RunAsync(task, default));
+            Assert.Contains("Unresolved task checkpoints", error.Message);
+        }
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("no", "yes")]
+    [InlineData("Result: yes", "yes")]
+    public async Task ValidatesTheRepairedComparisonWithTheSameRulesAsync(string result, string expected)
+    {
+        var sample = AutonomousPilot.ReleaseCandidateSuite.Cases.Single(row => row.Id == "pipework");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+        var report = JsonSerializer.Serialize(new { result, first = sample.WestLine, second = sample.EastLine });
+        var handler = new ScriptedHandler(
+            Complete("read", Read("left", sample.WestName, "file1"), Read("old", sample.EastName, "file2", 1)),
+            Complete("draft", Message(report)), Complete("current", Read("right", sample.EastName, "file2", 2)),
+            Complete("retry", Message(report)));
+        using var host = WorkFixture.Create(_directory.FullName, handler);
+        await host.StartAsync();
+        var run = await host.Services.GetRequiredService<IAgentRunner>()
+            .RunAsync(AgentTask.ForChat(sample.Goal, files, null), default);
+        Assert.Equal($"Result: {expected}\n{sample.WestLine}\n{sample.EastLine}", run.Answer);
+        Assert.Equal(4, run.Turns);
         await host.StopAsync();
     }
 
@@ -486,6 +605,8 @@ public sealed class PilotRegressionTests : IDisposable
     [InlineData("""{"result":"Answer: 1\na\nb\nextra","first":"a","second":"b"}""")]
     [InlineData("""{"result":"Result: 1\na\nb","first":"a","second":"b"}""")]
     [InlineData("""{"result":"Answer:  \na\nb","first":"a","second":"b"}""")]
+    [InlineData("""{"result":"Answer: Answer: 1","first":"a","second":"b"}""")]
+    [InlineData("""{"result":"Answer:","first":"a","second":"b"}""")]
     public void RejectsInvalidDocumentFields(string text) =>
         Assert.Throws<InvalidDataException>(() => SimpleAgent.OpenAI.DocumentReportFormat.Render("Answer:", text));
 

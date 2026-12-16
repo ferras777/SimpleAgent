@@ -77,7 +77,7 @@ internal static class WorkFinalizer
         }
         claims.Add(new(left.Quote, left.Quote, left.SourceId));
         claims.Add(new(right.Quote, right.Quote, right.SourceId));
-        string answer = $"{PREFIX}{value}\n{left.Quote}\n{right.Quote}";
+        string answer = RequestedResult.RenderReport(PREFIX, value, left.Quote, right.Quote);
         var draft = new WorkDraft(answer, evidence with
         {
             Structured = true, Fulfilled = true, Claims = [.. claims]
@@ -120,7 +120,7 @@ internal static class WorkFinalizer
     private const int MULTIPLE = 2;
     private const int CHAIN = 2;
     private const string LABEL = "Result: <answer>";
-    private const string PREFIX = "Result: ";
+    private const string PREFIX = "Result:";
     private const string YES = "yes";
     private const string NO = "no";
     private const string AMBIGUOUS = "ambiguous";

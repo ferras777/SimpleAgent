@@ -62,6 +62,14 @@ public static class RequestedResult
                 .Contains(value, StringComparer.OrdinalIgnoreCase));
     }
 
+    /// <summary>Formats a scalar decision and two verbatim records in their requested order.</summary>
+    /// <param name="prefix">Requested label including its colon.</param>
+    /// <param name="value">Decision without a display label.</param>
+    /// <param name="first">Complete record from the first source.</param>
+    /// <param name="second">Complete record from the second source.</param>
+    public static string RenderReport(string prefix, string value, string first, string second) =>
+        $"{prefix} {value}\n{first}\n{second}";
+
     internal static string? ReportLabel(string question) =>
         _threeLines.IsMatch(question) && _format.Match(question) is { Success: true } match
             ? match.Groups[LABEL].Value : null;
@@ -93,7 +101,7 @@ public static class RequestedResult
         {
             return answer;
         }
-        string corrected = $"{prefix} {expected}\n{a}\n{b}";
+        string corrected = RenderReport(prefix, expected, a, b);
         return Supported(question, corrected, records) ? corrected : answer;
     }
 

@@ -42,6 +42,7 @@ internal static class Program
             [CHECK or LIVE, _, FRESH] => Case.Fresh,
             [CHECK or LIVE, _, HOLDOUT] => Case.Holdout,
             [CHECK or LIVE, _, MIXED] => Case.Mixed,
+            [CHECK or LIVE, _, RC2] => SecondCandidateSuite.Cases,
             [CHECK or LIVE, _, RC] => ReleaseCandidateSuite.Cases,
             [CHECK or LIVE, _, INDEPENDENT] => IndependentSuite.Cases,
             [CHECK or LIVE, _, QUALIFICATION or ROUTED] => QualificationSuite.Cases,
@@ -55,7 +56,8 @@ internal static class Program
         };
         bool adaptive = cases == AdaptiveSuite.Cases || cases == CandidateSuite.Cases
             || cases == EvidenceSuite.Cases || cases == StabilitySuite.Cases || cases == QualificationSuite.Cases
-            || cases == IndependentSuite.Cases || cases == ReleaseCandidateSuite.Cases;
+            || cases == IndependentSuite.Cases || cases == ReleaseCandidateSuite.Cases
+            || cases == SecondCandidateSuite.Cases;
         bool release = cases == ReleaseSuite.Cases || adaptive;
         bool routed = args is [CHECK or LIVE, _, ROUTED or INDEPENDENT];
         string[] modes = routed ? [ROUTED_MODE] : _modes;
@@ -185,9 +187,10 @@ internal static class Program
                 job.Repairs, job.Rejections, job.Requests, job.Tools, job.Tokens, job.MissingUsage
             },
             decision = new { sample.Id, mode, meter.Calls }
-        }, rescore && mode == SINGLE && run is not null && run.Answer != run.ResearchAnswer
+        }, rescore && mode == SINGLE && run is not null
             && sample.Correct(run.Answer) && sample.Located(run.Answer, run, null)
-            && sample.CalculatorVerified(run, null) is not false);
+            && sample.CalculatorVerified(run, null) is not false,
+            verifiedReread: run?.Executions.Any(read => read.Checkpoint is { Verified: false, Marker: not null }) == true);
         if (meter.Trace is { Recording: true })
         {
             RoundJournal.Save(store, row);
@@ -282,6 +285,7 @@ internal static class Program
     private const string SEQUENTIAL = "sequential";
     private const string PARALLEL = "parallel";
     private const string CHECK = "--check";
+    private const string RC2 = "--rc2";
     private const string RC = "--rc";
     private const string INDEPENDENT = "--independent";
     private const string ROUTED = "--routed";

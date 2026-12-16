@@ -1,0 +1,3 @@
+R1 | coasters | listed | 62
+R5 | coasters | agreed | 59
+R7 | cups | agreed | 27
