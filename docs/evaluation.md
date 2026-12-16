@@ -14,17 +14,13 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
-The [independent release suite](release-evaluation.md) uses 12 new document pairs.
-Its two-round decision is separate from the earlier four-case regression comparisons.
+**Keep Single as the default and defer v3.0.0.** In the [two v2.84.0 rounds](release-evaluation.md#results-on-v2840)
+Single passed 12/12 and 10/12. Checked sequential and checked parallel each passed 5/12
+in both rounds. Four completed answers failed the strict checks. All 72 attempts reported
+usage and consumed 450 requests in total. The twelve pairs now serve as regression cases.
 
-The [v2.81.0 comparison](autonomous-pilot.md#mixed-document-comparison-on-v2810)
-recorded 2/4 strict passes for Single, 4/4 for checked sequential and 3/4 for checked parallel.
-Across all modes strict passes rose from 7 to 9 of 12 as requests fell from 78 to 72.
-All nine completed answers passed. Two Single attempts failed with incomplete usage and
-one parallel task stopped for review before using the wrong person's credit.
-
-**Keep Single as the default and defer v3.0.0.** Sequential used 28 requests to Single's
-17. The four familiar cases and incomplete usage cannot establish a change of default.
+The [earlier v2.81.0 comparison](autonomous-pilot.md#mixed-document-comparison-on-v2810)
+used four familiar cases. Its 4/4 sequential result did not carry over to the independent set.
 The [offline regression suite](autonomous-pilot.md#regression-coverage) exercises 20 cases
 across three modes. The five sets have two, three, two, two and three live rounds respectively.
 The [supplier citation regression](autonomous-pilot.md#structured-records-follow-up-on-v2680)
@@ -54,8 +50,8 @@ timeouts, refusals and requests for review. A change to the candidate starts a n
 
 These thresholds are proposed project policy. Passing the release checks and changing the
 default are separate decisions. The default may remain Single at v3.0.0. Run the independent
-evaluation only with its own approved budget. The five existing suites are regression inputs
-and cannot serve as new held-out cases.
+evaluation only with its own approved budget. The five earlier suites and the twelve release pairs are now
+regression inputs and cannot serve as new held-out cases.
 
 ## Compare two revisions
 
