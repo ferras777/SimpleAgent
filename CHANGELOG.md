@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.99.1** reports both [candidate evaluation rounds](docs/candidate-evaluation.md). Single remains the default and v3.0.0 is deferred.
+
 **v2.99.0** freezes twelve new document pairs, routing decisions and scoring for a two-round evaluation.
 
 **v2.98.0** keeps reported token counts when a terminal provider response fails before a model turn is available.
