@@ -1,0 +1,3 @@
+P1 | coral | reserved | 92
+P2 | jade | remaining | 440
+P3 | coral | remaining | 390

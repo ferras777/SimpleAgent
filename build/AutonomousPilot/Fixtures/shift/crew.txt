@@ -1,0 +1,4 @@
+P2 | lift | current | Jan
+P3 | lift | current | Ari
+P4 | lift | expired | Vera
+P5 | crane | current | Ellis

@@ -29,11 +29,13 @@ internal static class Program
             [CHECK or LIVE, _, FRESH] => Case.Fresh,
             [CHECK or LIVE, _, HOLDOUT] => Case.Holdout,
             [CHECK or LIVE, _, MIXED] => Case.Mixed,
+            [CHECK or LIVE, _, ADAPTIVE] => AdaptiveSuite.Cases,
             [CHECK or LIVE, _, RELEASE] => ReleaseSuite.Cases,
             [CHECK or LIVE, _, STRUCTURED] => Case.Structured,
             _ => throw new ArgumentException("Use --check or --live, a new directory and optional suite flag.")
         };
-        bool release = cases == ReleaseSuite.Cases;
+        bool adaptive = cases == AdaptiveSuite.Cases;
+        bool release = cases == ReleaseSuite.Cases || adaptive;
         int ceiling = release ? ReleaseSuite.CEILING : Meter.CEILING;
         if (Directory.Exists(args[1])
             || cases.Length * _modes.Length * Composition.LIMIT > ceiling)
@@ -44,7 +46,8 @@ internal static class Program
         string root = Directory.CreateDirectory(args[1]).FullName;
         if (release)
         {
-            await ReleaseSuite.VerifyAsync(root, live);
+            var routes = adaptive ? cases.ToDictionary(sample => sample.Id, SelectStrategy) : null;
+            await ReleaseSuite.VerifyAsync(root, live, cases, routes);
         }
         using var report = new StreamWriter(File.Open(Path.Combine(root, "results.jsonl"), FileMode.CreateNew))
         {
@@ -85,6 +88,20 @@ internal static class Program
             await CheckCeilingAsync(total, ceiling);
         }
         Console.Error.WriteLine($"Total requests: {total}. Live: {live}.");
+    }
+
+    private static string SelectStrategy(Case sample)
+    {
+        var setup = new WorkSetup { Adaptive = true, Files = [sample.WestName, sample.EastName] };
+        var limits = new WorkOptions { MaxRequests = Composition.LIMIT };
+        var run = new SimpleAgent.Logic.RunOptions { MaxTurns = Composition.LIMIT };
+        return WorkRoute.Choose(sample.Goal, setup, limits, run)!.Strategy switch
+        {
+            WorkStrategy.Single => SINGLE,
+            WorkStrategy.CheckedSequential => SEQUENTIAL,
+            WorkStrategy.CheckedParallel => PARALLEL,
+            _ => throw new InvalidDataException("Unknown adaptive strategy.")
+        };
     }
 
     private static async Task RunAsync(Case sample, string mode, string name, IServiceProvider services,
@@ -195,13 +212,15 @@ internal static class Program
     }
 
     private const string SINGLE = "single";
+    private const string SEQUENTIAL = "sequential";
     private const string PARALLEL = "parallel";
     private const string CHECK = "--check";
+    private const string ADAPTIVE = "--adaptive";
     private const string RELEASE = "--release";
     private const string MIXED = "--mixed";
     private const string STRUCTURED = "--structured";
     private const string HOLDOUT = "--holdout";
     private const string FRESH = "--fresh";
     private const string LIVE = "--live";
-    private static readonly string[] _modes = [SINGLE, "sequential", PARALLEL];
+    private static readonly string[] _modes = [SINGLE, SEQUENTIAL, PARALLEL];
 }

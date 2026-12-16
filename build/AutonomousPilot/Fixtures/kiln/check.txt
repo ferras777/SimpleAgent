@@ -1,0 +1,3 @@
+T1 | batch P | inspected | fern
+T2 | batch R | inspected | ash
+T3 | batch R | proposed | fern

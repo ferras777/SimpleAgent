@@ -8,13 +8,14 @@ namespace AutonomousPilot;
 /// <summary>Validates an independent two-document suite before any provider request.</summary>
 internal static class ReleaseSuite
 {
-    internal static async Task VerifyAsync(string root, bool live)
+    internal static async Task VerifyAsync(string root, bool live, Case[] cases,
+        IReadOnlyDictionary<string, string>? routes)
     {
-        if (Cases.Length != CASE_COUNT || Cases.Select(sample => sample.Id).Distinct().Count() != CASE_COUNT)
+        if (cases.Length != CASE_COUNT || cases.Select(sample => sample.Id).Distinct().Count() != CASE_COUNT)
         {
             throw new InvalidDataException("A release round requires twelve distinct cases.");
         }
-        foreach (var sample in Cases)
+        foreach (var sample in cases)
         {
             string[] paths = sample.WriteFiles(Directory.CreateDirectory(Path.Combine(root, sample.Id)).FullName);
             await CheckRecordAsync(paths[0], sample.WestLine);
@@ -26,7 +27,7 @@ internal static class ReleaseSuite
             run = Guid.NewGuid(),
             build = typeof(ReleaseSuite).Module.ModuleVersionId,
             agent = typeof(AgentHost).Module.ModuleVersionId,
-            live
+            live, routes
         };
         await File.WriteAllTextAsync(Path.Combine(root, MANIFEST), System.Text.Json.JsonSerializer.Serialize(manifest));
     }
