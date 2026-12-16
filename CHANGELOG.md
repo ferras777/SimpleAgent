@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.101.0** compiles named two-file arithmetic expressions and resolves explicit intermediate dividends locally.
+
 **v2.100.0** checks coded comparisons, names, missing values and conflicts across both execution paths.
 
 **v2.99.1** reports both [candidate evaluation rounds](docs/candidate-evaluation.md). Single remains the default and v3.0.0 is deferred.

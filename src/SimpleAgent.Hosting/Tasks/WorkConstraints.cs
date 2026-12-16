@@ -56,6 +56,9 @@ internal sealed record WorkConstraints(WorkResultKind Result, ImmutableArray<str
         };
     }
 
+    internal bool ReusesSubtrahend(string goal) =>
+        Dividend == ArithmeticOperation.Subtract && _sameDivisor.IsMatch(goal.Split(LINE_END)[0]);
+
     internal static void Validate(WorkItem item, ImmutableArray<string> steps)
     {
         if (Read(item) is not { } constraints)
@@ -75,7 +78,7 @@ internal sealed record WorkConstraints(WorkResultKind Result, ImmutableArray<str
             {
                 throw WorkPlanIssue.Invalid(CHAIN, "Use the preceding sum or difference as dividend.", index + 1);
             }
-            if (operation == ArithmeticOperation.Subtract && _sameDivisor.IsMatch(item.Goal.Split(LINE_END)[0])
+            if (constraints.ReusesSubtrahend(item.Goal)
                 && WorkFormula.Parse(item, steps, index) is { Operation: ArithmeticOperation.Divide } quotient
                 && WorkFormula.Parse(item, steps, index - 1)?.Right != quotient.Right)
             {
