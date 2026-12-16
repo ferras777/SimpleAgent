@@ -45,6 +45,10 @@ jobs:
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/mixed --mixed
       - name: Check the structured pilot with a local transport
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/structured --structured
+      - name: Check evaluation scoring on synthetic results
+        run: python -m unittest discover -s build -p 'test_*.py'
+      - name: Validate release fixtures, scoring and request limits offline
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/release-check --release
       - name: Rehearse a worker process interruption and recovery
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check-restart obj/restart
       - name: Check offline agent metrics

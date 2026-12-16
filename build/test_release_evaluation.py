@@ -1,0 +1,67 @@
+"""Exercise release criteria with synthetic scores and local input copies."""
+import json
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+from uuid import uuid4
+
+import release_evaluation as release
+
+
+class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.paths = [Path(temp.name) / n for n in ("one", "two")]
+        manifest = dict(build=str(uuid4()), agent=str(uuid4()), live=True)
+        for directory in self.paths:
+            for case in release.CASES:
+                shutil.copytree(release.FIXTURES / case, directory / case)
+            (directory / "round.json").write_text(json.dumps(dict(manifest, run=str(uuid4()))))
+        self.rows = [dict(Id=case, Mode=mode, MODEL=release.pilot.MODEL, LIMIT=10, Status="Completed",
+                          Correct=True, Located=True, MissingUsage=False, Tokens=35,
+                          Milliseconds=80 if mode == "parallel" else 100,
+                          Overlap=False, Calls=5, Rejected=0, Repairs=0, Answer="private",
+                          CalculatorVerified=True if case in release.pilot.ARITHMETIC else None)
+                     for case, mode in release.ORDER]
+        for path in self.paths:
+            self.save(path)
+
+    def save(self, path):
+        (path / "results.jsonl").write_text("\n".join(map(json.dumps, self.rows)), encoding="utf-8")
+
+    def test_requires_distinct_rounds_and_complete_usage(self):
+        self.assertFalse(release.assess(self.paths[:1])["evaluation_passed"])
+        with self.assertRaises(ValueError):
+            release.assess(self.paths[:1] * 2)
+        report = release.assess(self.paths)
+        self.assertTrue(report["evaluation_passed"])
+        self.assertEqual(["parallel"], report["default_candidates"])
+        self.assertNotIn("private", json.dumps(report))
+        self.rows[0].update(MissingUsage=True, Tokens=None)
+        self.save(self.paths[1])
+        self.assertFalse(release.assess(self.paths)["evaluation_passed"])
+
+    def test_reviews_count_as_incomplete_and_completed_errors_block_release(self):
+        row = next(r for r in self.rows if r["Id"] == "trays" and r["Mode"] == "parallel")
+        row.update(CalculatorVerified=False)
+        self.save(self.paths[0])
+        self.assertFalse(release.assess(self.paths)["evaluation_passed"])
+        row.update(Status="NeedsReview", Correct=False, Located=False)
+        self.save(self.paths[0])
+        self.assertTrue(release.assess(self.paths)["evaluation_passed"])
+        self.assertEqual([], release.assess(self.paths)["default_candidates"])
+        next(r for r in self.rows if r["Mode"] == "parallel").update(
+            Status="NeedsReview", Correct=False, Located=False)
+        self.save(self.paths[0])
+        self.assertFalse(release.assess(self.paths)["evaluation_passed"])
+
+    def test_detects_reordering_and_input_changes(self):
+        self.rows.reverse()
+        self.save(self.paths[0])
+        with self.assertRaises(ValueError):
+            release.assess(self.paths)
+        next((self.paths[1] / "gate").iterdir()).write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            release.assess(self.paths[1:])

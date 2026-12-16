@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.84.0** adds an [independent release evaluation](docs/release-evaluation.md) with twelve new document pairs and ordered calculation checks.
+
 **v2.83.0** targets evidence repairs, checks reviewer answers and retains usage on failed runs.
 Paired calculations check for dropped subjects and trace intermediate values back to the cited inputs.
 
