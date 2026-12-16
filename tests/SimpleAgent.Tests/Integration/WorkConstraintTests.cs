@@ -65,6 +65,28 @@ public sealed class WorkConstraintTests
         Assert.Equal(5, WorkPlanner.Parse(item, plan.Replace("divide F1", "divide F3")).Length);
     }
 
+    [Theory]
+    [InlineData("Count accepted monitors after deducting monitors with confirmed returns. Give an integer.",
+        "C3 | keyboard | confirmed | 14", "C4 | monitor | confirmed | 27")]
+    [InlineData("Read the available copper and the standard spool. Give an integer.",
+        "S7 | copper | compact | 20", "S8 | copper | standard | 25")]
+    [InlineData("How many grade A pears were packed? Give an integer.",
+        "A2 | pears B | packed | 15", "A3 | pears A | packed | 20")]
+    public void ChecksTheActualOperandAgainstOtherObservedRecords(string question, string wrong, string correct)
+    {
+        var source = new WorkSource("S1.1", "read_file", "a.txt", $"{wrong}\n{correct}", "", true);
+        var item = TaskFor(question) with
+        {
+            Evidence = [new WorkEvidence
+            {
+                Step = 1, Sources = [source], Facts = [new("F1.1", source.Id, wrong), new("F1.2", source.Id, correct)]
+            }]
+        };
+        var calculation = new WorkFormula(SimpleAgent.Models.Tools.ArithmeticOperation.Add, "F1.1", "F2.1");
+        Assert.False(calculation.MatchesMeasures(item));
+        Assert.True((calculation with { Left = "F1.2" }).MatchesMeasures(item));
+    }
+
     private static WorkItem TaskFor(string goal) => new()
     {
         Name = "typed", Goal = goal, Model = "m", Provider = "local", Limits = new WorkOptions(),

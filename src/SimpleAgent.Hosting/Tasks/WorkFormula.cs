@@ -92,7 +92,9 @@ internal sealed record WorkFormula(ArithmeticOperation Operation, string Left, s
                 {
                     continue;
                 }
-                if (ConflictingSubject(item, fact, source))
+                if (WorkConstraints.Read(item) is { } constraints
+                    && !WorkRecord.Eligible(constraints, source, fact.Quote)
+                    || ConflictingSubject(item, fact, source))
                 {
                     return false;
                 }

@@ -129,6 +129,11 @@ internal static class WorkValidation
         {
             return ENTITY_MISMATCH;
         }
+        if (evidence.Step == item.Steps.Length && WorkConstraints.Read(item) is { } constraints
+            && !SelectionSupported(constraints, draft, required, sources))
+        {
+            return RECORD_MISMATCH;
+        }
         if (evidence.Step == item.Steps.Length && !ResultSupported(item.Goal, draft, required, sources))
         {
             return "Give just the requested result in the first field and cite exact records in order.";
@@ -145,6 +150,37 @@ internal static class WorkValidation
             return "Missing document evidence";
         }
         return ACCEPT;
+    }
+
+    private static bool SelectionSupported(WorkConstraints constraints, WorkDraft draft, string[] required,
+        IReadOnlyDictionary<string, WorkSource> sources)
+    {
+        if (required.Length != PAIR || constraints.Result == WorkResultKind.General
+            && !constraints.AllowUnknown && !constraints.AllowAmbiguous)
+        {
+            return true;
+        }
+        List<string> selected = [];
+        foreach (var name in required)
+        {
+            var claims = draft.Evidence.Claims.Where(claim => sources[claim.SourceId!].Covers(name)).ToArray();
+            if (claims.Any(claim => !WorkRecord.Eligible(constraints, sources[claim.SourceId!], claim.Quote)))
+            {
+                return false;
+            }
+            var quotes = claims.Select(claim => claim.Quote).Distinct().ToArray();
+            if (quotes is [var row])
+            {
+                selected.Add(row);
+            }
+            else if (quotes.Any(quote => WorkRecord.Parse(quote) is not null))
+            {
+                return false;
+            }
+        }
+        string line = draft.Answer.Split('\n')[0];
+        string value = line[(line.IndexOf(':') + 1)..].Trim();
+        return WorkRecord.Supports(constraints, value, selected);
     }
 
     private static bool ResultSupported(string goal, WorkDraft draft, string[] required,
@@ -184,6 +220,9 @@ internal static class WorkValidation
         return false;
     }
 
+    private const int PAIR = 2;
+    internal const string RECORD_MISMATCH =
+        "Check each record category and condition against the goal. Compare only the matching result fields.";
     internal const string ENTITY_MISMATCH =
         "Cite complete rows with the same requested name in each name column or matching unlabelled field";
     internal const string INPUT_MISMATCH = "Cite the exact calculation inputs or review the formula";
