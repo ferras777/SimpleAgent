@@ -48,6 +48,30 @@ internal sealed record WorkFormula(ArithmeticOperation Operation, string Left, s
             Reference("left"), Reference("right"));
     }
 
+    internal WorkFormula Bind(WorkItem item)
+    {
+        if (item.FixedOperands)
+        {
+            return this;
+        }
+        string Resolve(string reference)
+        {
+            foreach (var entry in item.Evidence)
+            {
+                if (entry.Operand is { } saved && WorkFact.References(entry.Step).Contains(reference)
+                    && WorkRow.Read(item, entry).Any(row => row.Key == saved.Key && row.Fact?.Id == saved.FactId))
+                {
+                    return saved.FactId;
+                }
+            }
+            return reference;
+        }
+        return this with { Left = Resolve(Left), Right = Resolve(Right) };
+    }
+
+    internal static WorkFormula? Executed(WorkItem item, WorkEvidence entry) =>
+        entry.ExecutedFormula ?? Parse(item, item.Steps, entry.Step - 1);
+
     internal static bool InputsCited(WorkItem item, ImmutableArray<WorkClaim> claims)
     {
         var required = new HashSet<string>(StringComparer.Ordinal);
@@ -63,7 +87,7 @@ internal sealed record WorkFormula(ArithmeticOperation Operation, string Left, s
             {
                 continue;
             }
-            if (Parse(item, item.Steps, entry.Step - 1) is { } formula)
+            if (Executed(item, entry) is { } formula)
             {
                 required.Remove(result.Id);
                 required.Add(formula.Left);
@@ -179,7 +203,7 @@ internal sealed record WorkFormula(ArithmeticOperation Operation, string Left, s
         var source = new WorkSource(id, ToolNames.CALCULATOR, $"{Left}, {Right}", value, calculation.Equation);
         return new WorkDraft(value, new WorkEvidence
         {
-            Step = step, Structured = true, Fulfilled = true,
+            Step = step, Structured = true, Fulfilled = true, ExecutedFormula = this,
             Claims = [new WorkClaim(value, value, id)], Sources = [source],
             Facts = [new WorkFact(WorkFact.Reference(step, 1), id, value)]
         }, string.Empty);

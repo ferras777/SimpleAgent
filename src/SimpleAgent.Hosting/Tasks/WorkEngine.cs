@@ -218,7 +218,8 @@ internal sealed class WorkEngine : IWorkEngine
                     () => WorkPlanner.PlanAsync(planner, work, deadline.Token));
                 work.Save(work.Item with
                 {
-                    Steps = steps, ReviewPlan = false, State = planOnly ? WorkState.Paused : WorkState.Running,
+                    Steps = steps, ReviewPlan = false, FixedOperands = false,
+                    State = planOnly ? WorkState.Paused : WorkState.Running,
                     Replans = item.Replans + (item.Steps.IsEmpty ? 0 : 1), PendingDraft = null, Buffered = []
                 }, boundary: true);
             }
@@ -238,6 +239,7 @@ internal sealed class WorkEngine : IWorkEngine
                 var current = work.Item;
                 if (buffered is null && WorkFormula.Parse(current, current.Steps, current.Results.Length) is { } formula)
                 {
+                    formula = formula.Bind(current);
                     if (!formula.MatchesMeasures(current))
                     {
                         return work.Save(current with
@@ -281,6 +283,10 @@ internal sealed class WorkEngine : IWorkEngine
                         Error = null
                     });
                     break;
+                }
+                if (!result.Evidence.Facts.IsEmpty && WorkOperand.Select(work.Item, result.Evidence) is { } operand)
+                {
+                    result.Evidence = result.Evidence with { Operand = operand };
                 }
                 if (work.Item.Validate && !await AcceptAsync(work, result.Answer, result.Evidence, deadline.Token))
                 {

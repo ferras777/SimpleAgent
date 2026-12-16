@@ -83,6 +83,8 @@ public sealed record WorkItem
     public WorkApproval? Approval { get; init; }
     /// <summary>Gets whether planning must stop for review before executing a worker.</summary>
     public bool ReviewPlan { get; init; }
+    /// <summary>Gets whether pending steps use the exact fact ordinals chosen by a manual editor.</summary>
+    public bool FixedOperands { get; init; }
     /// <summary>Gets the saved adaptive decision, or null for a manually configured task.</summary>
     public WorkRoute? Route { get; init; }
     /// <summary>Gets whether each step requires matched evidence and a complete response.</summary>

@@ -53,6 +53,19 @@ public sealed class WorkConstraintTests
     }
 
     [Fact]
+    public void PreservesTheExplicitlyRepeatedDivisor()
+    {
+        var item = TaskFor("Subtract one unit, then divide the remainder by the same unit size.");
+        const string plan = """
+            {"steps":["[file:a.txt] Read","[file:b.txt] Read","[calc:subtract F1.1 F2.1]",
+            "[calc:divide F3.1 F1.1]","Report"]}
+            """;
+        var error = Assert.Throws<InvalidDataException>(() => WorkPlanner.Parse(item, plan));
+        Assert.Equal(new WorkPlanIssue("formula_divisor", 4), WorkPlanIssue.From(error));
+        Assert.Equal(5, WorkPlanner.Parse(item, plan.Replace("F3.1 F1", "F3.1 F2")).Length);
+    }
+
+    [Fact]
     public void RequiresTheIntermediateDividendWhenExplicit()
     {
         var item = TaskFor("Subtract one unit, then divide the remainder by the unit size.");

@@ -179,6 +179,12 @@ public sealed record WorkEvidence
     /// <summary>Gets whether exact copied rows were resolved to saved fact IDs during local validation.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool RecoveredRows { get; init; }
+    /// <summary>Gets a document operand selected from this read by its verified fields.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WorkOperand? Operand { get; init; }
+    /// <summary>Gets the resolved formula that produced the saved calculation.</summary>
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal WorkFormula? ExecutedFormula { get; init; }
     /// <summary>Gets whether the host assembled the final answer entirely from accepted evidence.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool RenderedLocally { get; init; }

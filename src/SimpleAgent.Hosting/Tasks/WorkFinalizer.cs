@@ -6,6 +6,8 @@ namespace SimpleAgent.Hosting;
 /// <summary>Builds a requested three-line result only when saved observations determine a unique answer.</summary>
 internal static class WorkFinalizer
 {
+    internal static bool Unsupported(string goal) => _unsupported.IsMatch(goal.Split(LINE_END)[0]);
+
     internal static WorkDraft? Render(WorkItem item)
     {
         if (item.Results.Length + 1 != item.Steps.Length || item.Results.Length != item.Evidence.Length
@@ -13,7 +15,7 @@ internal static class WorkFinalizer
             || item.KnowledgeCount != 0 || item.Skill is not null || !item.Notes.IsEmpty || !item.Replies.IsEmpty
             || item.UseWorkflow || WorkConstraints.Read(item) is not { } constraints
             || !item.Goal.Contains(LABEL, StringComparison.OrdinalIgnoreCase)
-            || !_lines.IsMatch(item.Goal) || _unsupported.IsMatch(item.Goal.Split(LINE_END)[0])
+            || !_lines.IsMatch(item.Goal) || Unsupported(item.Goal)
             || item.Evidence.Any(entry => !entry.Structured || !entry.Fulfilled || entry.NeedsLookup
                 || !entry.Questions.IsEmpty || !entry.Conflicts.IsEmpty || !entry.Assumptions.IsEmpty))
         {
@@ -95,7 +97,7 @@ internal static class WorkFinalizer
         for (int i = PAIR; i < item.Evidence.Length; i++)
         {
             var step = item.Evidence[i];
-            if (WorkFormula.Parse(item, item.Steps, i) is not { } formula
+            if (WorkFormula.Executed(item, step) is not { } formula
                 || step.Facts is not [var fact] || step.Sources is not [var source]
                 || source.Tool != ToolNames.CALCULATOR || source.Id != fact.SourceId || source.Excerpt != fact.Quote
                 || formula.Evaluate(item)?.Answer != fact.Quote || formula.Left == formula.Right)
