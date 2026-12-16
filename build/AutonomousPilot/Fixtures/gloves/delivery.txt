@@ -1,0 +1,3 @@
+D1 | summer | delivered | 164
+D3 | winter | delivered | 186
+D5 | winter | ordered | 190

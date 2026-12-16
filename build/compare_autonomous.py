@@ -16,7 +16,8 @@ MIXED = tuple(MIXED_FILES)
 STRUCTURED = ("supplier", "packing", "festival", "stipend")
 MODES = ("single", "sequential", "parallel")
 ARITHMETIC = {"stock", "margin", "invoice", "allocation", "balance", "registry", "packing", "stipend", "dispatch", "refund",
-              "harvest", "returns", "trays", "spools", "bottles", "labels", "exams", "binding"}
+              "harvest", "returns", "trays", "spools", "bottles", "labels", "exams", "binding",
+              "gloves", "pottery", "rope", "mosaic"}
 LIMIT = 10
 MODEL = "gpt-5.4-mini"
 

@@ -15,18 +15,24 @@ ROUTES = {
     "labels": "parallel", "curtain": "sequential", "roast": "single",
     "exams": "parallel", "binding": "sequential", "rehearsal": "single",
 }
+CANDIDATE = {
+    "orchard": "parallel", "gloves": "sequential", "tram": "single",
+    "pottery": "parallel", "signal": "sequential", "wetland": "single",
+    "rope": "parallel", "recital": "sequential", "tapestry": "single",
+    "tunnel": "parallel", "mosaic": "sequential", "costume": "single",
+}
 FIXTURES = Path(__file__).parent / "AutonomousPilot" / "Fixtures"
 ORDER = [(case, mode) for i, case in enumerate(CASES)
          for mode in pilot.MODES[i % len(pilot.MODES):] + pilot.MODES[:i % len(pilot.MODES)]]
 
 
-def load(directory, adaptive=False):
+def load(directory, adaptive=False, routes=ROUTES):
     manifest = json.loads((directory / "round.json").read_text(encoding="utf-8-sig"))
     if manifest["live"] is not True:
         raise ValueError("An offline rehearsal cannot qualify")
     identity = tuple(UUID(manifest[k]) for k in ("run", "build", "agent"))
-    cases = tuple(ROUTES) if adaptive else CASES
-    if adaptive and manifest.get("routes") != ROUTES:
+    cases = tuple(routes) if adaptive else CASES
+    if adaptive and manifest.get("routes") != routes:
         raise ValueError("Missing or altered pre-run routing decisions")
     rows = pilot.read_round(directory, cases)
     order = [(case, mode) for i, case in enumerate(cases)
@@ -55,10 +61,10 @@ def summarize(rows, cases=CASES):
     return results
 
 
-def projected(rows):
+def projected(rows, routes=ROUTES):
     # Reuse the preselected attempt for each case. Never include these requests twice.
-    selected = {(case, "projection"): rows[case, mode] for case, mode in ROUTES.items()}
-    result = pilot.summary(selected, "projection", tuple(ROUTES))
+    selected = {(case, "projection"): rows[case, mode] for case, mode in routes.items()}
+    result = pilot.summary(selected, "projection", tuple(routes))
     result.update(median_ms=median(r["Milliseconds"] for r in selected.values()),
                   missed=[case for (case, _), row in selected.items() if not pilot.passed_with_tools(row)],
                   completed_without_strict_pass=[case for (case, _), row in selected.items()
@@ -66,15 +72,19 @@ def projected(rows):
     return result
 
 
-def assess(directories, adaptive=False):
+def assess(directories, adaptive=False, candidate=False):
+    if adaptive and candidate:
+        raise ValueError("Choose only one evaluation suite")
+    routes = CANDIDATE if candidate else ROUTES
+    adaptive = adaptive or candidate
     if not 1 <= len(directories) <= 2:
         raise ValueError("Supply one or two rounds")
-    rounds = [load(directory, adaptive) for directory in directories]
+    rounds = [load(directory, adaptive, routes) for directory in directories]
     if len(rounds) == 2:
         first, second = (item[0] for item in rounds)
         if first[0] == second[0] or first[1:] != second[1:]:
             raise ValueError("Two distinct runs of the same builds are required")
-    reports = [summarize(rows, tuple(ROUTES) if adaptive else CASES) for _, rows in rounds]
+    reports = [summarize(rows, tuple(routes) if adaptive else CASES) for _, rows in rounds]
     eligible = len(reports) == 2 and all(r["quality"] and not r["missing_usage"]
                                         for report in reports for r in report.values())
     alternatives = []
@@ -89,13 +99,15 @@ def assess(directories, adaptive=False):
     result = dict(rounds=reports, requests=sum(r["requests"] for report in reports for r in report.values()),
                   evaluation_passed=eligible, default_candidates=alternatives)
     if adaptive:
-        result["projection"] = [projected(rows) for _, rows in rounds]
+        result["projection"] = [projected(rows, routes) for _, rows in rounds]
     return result
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--adaptive", action="store_true")
+    suite = cli.add_mutually_exclusive_group()
+    suite.add_argument("--adaptive", action="store_true")
+    suite.add_argument("--candidate", action="store_true")
     cli.add_argument("rounds", nargs="+", type=Path)
     args = cli.parse_args()
-    print(json.dumps(assess(args.rounds, args.adaptive), indent=2))
+    print(json.dumps(assess(args.rounds, args.adaptive, args.candidate), indent=2))
