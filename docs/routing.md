@@ -97,5 +97,15 @@ Unresolved citations stop the run. For coded records, both execution paths check
 field selection and supported result formats. An explicit division of a sum or remainder must
 use the corresponding intermediate calculation. These checks do not prove free-form conclusions.
 
+For a labelled three-line answer with two named files, Single can restore the formatting
+of a pair of coded records before asking for a repair and after receiving one. It requires
+the subject and measure in the question and a unique pair of complete observations.
+A name lookup can use multiple candidates if exactly one pair shares the requested name.
+An omitted record code requires the remaining fields verbatim. Spreadsheet addresses must
+match the cell returned by the reader. A repeated cell or an exact first citation attached
+to the result field can also be separated. Search snippets and superseded pages cannot
+supply a requested current signed record. The result still goes through the normal evidence
+checks. The original model answer remains available as `RunResult.ResearchAnswer`.
+
 Inspect **Research mode** in Activity or the CLI trace. Evaluation JSONL records `research_mode`.
 The `research.run` span exposes `agent.mode`. The mode decision does not consume any model requests.

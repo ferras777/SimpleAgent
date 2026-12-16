@@ -69,7 +69,8 @@ internal static class TableFunctions
                 }
             }
 
-            return Result(call, cells, $"{sheet.Name} · {range} · {cells.Count} cell(s)", corner, cells.Values);
+            return Result(call, cells, $"{sheet.Name} · {range} · {cells.Count} cell(s)", corner)
+                .WithAddressedCells(cells);
         }
 
         var values = Enumerable.Range(range.Top, rows).Select(row =>

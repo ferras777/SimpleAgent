@@ -62,6 +62,10 @@ public static class RequestedResult
                 .Contains(value, StringComparer.OrdinalIgnoreCase));
     }
 
+    internal static string? ReportLabel(string question) =>
+        _threeLines.IsMatch(question) && _format.Match(question) is { Success: true } match
+            ? match.Groups[LABEL].Value : null;
+
     /// <summary>Corrects a binary equality result while preserving both confirmed source lines.</summary>
     /// <param name="question">Request for a direct, labelled comparison.</param>
     /// <param name="answer">Original model answer.</param>

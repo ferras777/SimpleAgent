@@ -119,8 +119,9 @@ public sealed class AgentRunner : IAgentRunner
                 ? await ResearchWorkflow.ExecuteAsync(task, run, _maxTurns,
                     cancellation => RunHarnessAsync(run, clarification, cancellation), token)
                 : await RunHarnessAsync(run, clarification, token);
-            if (mode == ResearchMode.Single && !task.HostValidatesEvidence && !task.ExtractFacts
-                && !task.AnswerOnly && RequestedResult.IsRequested(task.Question))
+            bool directReport = mode == ResearchMode.Single && !task.HostValidatesEvidence && !task.ExtractFacts
+                && !task.AnswerOnly && RequestedResult.IsRequested(task.Question);
+            if (directReport)
             {
                 List<string> verified = [];
                 if (RequestedLines.Supported(task, draft, verified, unique: true, unordered: true))
@@ -128,14 +129,14 @@ public sealed class AgentRunner : IAgentRunner
                     draft = draft.WithOrderedRecords(task.Question, verified).WithComparison(task.Question, verified);
                 }
             }
-            if (EvidenceIssue(task, draft) is { } initialIssue)
+            if (CheckDraft(task, directReport, ref draft) is { } initialIssue)
             {
                 (string Code, string Message)? rejection = initialIssue;
                 if (!run.Repairing && draft.Turns < workerTurns && run.CanReview)
                 {
                     run.RepairEvidence(initialIssue.Code);
                     draft = await RunHarnessAsync(run, clarification, token);
-                    rejection = EvidenceIssue(task, draft);
+                    rejection = CheckDraft(task, directReport, ref draft);
                 }
                 if (rejection is { } issue)
                 {
@@ -158,6 +159,22 @@ public sealed class AgentRunner : IAgentRunner
             error.Data[typeof(RunUsage)] = run.Usage;
             throw;
         }
+    }
+
+    private static (string Code, string Message)? CheckDraft(AgentTask task, bool directReport, ref RunResult draft)
+    {
+        var issue = EvidenceIssue(task, draft);
+        if (issue is null || !directReport)
+        {
+            return issue;
+        }
+        var restored = draft.WithRecordReport(task);
+        if (ReferenceEquals(restored, draft) || EvidenceIssue(task, restored) is not null)
+        {
+            return issue;
+        }
+        draft = restored;
+        return null;
     }
 
     private static InvalidDataException Rejected((string Code, string Message) issue, RunResult draft)

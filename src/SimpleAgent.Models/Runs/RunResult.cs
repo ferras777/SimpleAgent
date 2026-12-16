@@ -87,6 +87,20 @@ public sealed class RunResult
         }
     }
 
+    /// <summary>Rebuilds a labelled answer from two uniquely verified records, preserving the model draft.</summary>
+    /// <param name="task">The original task and the authorized attachments.</param>
+    public RunResult WithRecordReport(AgentTask task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        if (RecordReport.Render(task, this) is not { } answer || answer == Answer)
+        {
+            return this;
+        }
+        var result = (RunResult)MemberwiseClone();
+        result.Answer = answer;
+        return result;
+    }
+
     /// <summary>Restores an exact reversed pair of verified quotes without changing the research transcript.</summary>
     /// <param name="question">Request for three ordered lines.</param>
     /// <param name="records">Unambiguous quotes in approved document order.</param>

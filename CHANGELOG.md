@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.112.0** restores uniquely verifiable citations in Single before requesting another model turn.
+
 **v2.111.1** reports the [stability evaluation](docs/stability-evaluation.md), synchronizes parallel offline replay and isolates process startup tests.
 
 **v2.111.0** freezes twelve independent pairs and the [stability evaluation](docs/stability-evaluation.md) protocol.

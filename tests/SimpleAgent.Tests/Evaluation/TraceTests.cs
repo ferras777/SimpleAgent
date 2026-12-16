@@ -59,6 +59,38 @@ public sealed class TraceTests : IDisposable
         Assert.Throws<InvalidDataException>(() => changed.Complete(Output(), new { accepted = true }));
     }
 
+    [Theory]
+    [InlineData("result_field", true)]
+    [InlineData("source_lines", true)]
+    [InlineData("calculation", false)]
+    [InlineData(null, false)]
+    public async Task RescoringOnlyAllowsVerifiedCorrectionsToEarlierCitationFailuresAsync(string? reason, bool allowed)
+    {
+        var sender = new ScriptedHandler("draft", "repair");
+        using var recording = new TraceTransport(_directory.FullName, sender);
+        using var client = Client(recording);
+        await SendAsync(client, "{}");
+        await SendAsync(client, """{"input":"repair"}""");
+        recording.Complete(_directory.FullName, new { reason });
+        using var trace = new TraceTransport(_directory.FullName, null);
+        using var replay = Client(trace);
+        await SendAsync(replay, "{}");
+        Assert.Throws<InvalidDataException>(() => trace.Complete(Output(), new { accepted = true }));
+        void Rescore() => trace.Complete(Output(), new { accepted = true }, verifiedCorrection: true);
+        if (allowed)
+        {
+            Rescore();
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(Rescore);
+        }
+        using var other = new TraceTransport(_directory.FullName, null);
+        using var divergent = Client(other);
+        await Assert.ThrowsAsync<InvalidDataException>(() => SendAsync(divergent, """{"input":"changed"}"""));
+        Assert.Throws<InvalidDataException>(() => other.Complete(Output(), new { accepted = true }, true));
+    }
+
     private string Output() => _directory.CreateSubdirectory(Guid.NewGuid().ToString()).FullName;
 
     private static HttpClient Client(TraceTransport handler)
