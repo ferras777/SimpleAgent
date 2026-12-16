@@ -8,14 +8,16 @@ internal static class WorkFinalizer
 {
     internal static bool Unsupported(string goal) => _unsupported.IsMatch(goal.Split(LINE_END)[0]);
 
+    internal static bool Requested(string goal) => goal.Contains(LABEL, StringComparison.OrdinalIgnoreCase)
+        && _lines.IsMatch(goal) && !Unsupported(goal);
+
     internal static WorkDraft? Render(WorkItem item)
     {
         if (item.Results.Length + 1 != item.Steps.Length || item.Results.Length != item.Evidence.Length
             || item.Evidence.Length < PAIR || item.Files.Length != PAIR || item.PendingDraft is not null
             || item.KnowledgeCount != 0 || item.Skill is not null || !item.Notes.IsEmpty || !item.Replies.IsEmpty
             || item.UseWorkflow || WorkConstraints.Read(item) is not { } constraints
-            || !item.Goal.Contains(LABEL, StringComparison.OrdinalIgnoreCase)
-            || !_lines.IsMatch(item.Goal) || Unsupported(item.Goal)
+            || !Requested(item.Goal)
             || item.Evidence.Any(entry => !entry.Structured || !entry.Fulfilled || entry.NeedsLookup
                 || !entry.Questions.IsEmpty || !entry.Conflicts.IsEmpty || !entry.Assumptions.IsEmpty))
         {
