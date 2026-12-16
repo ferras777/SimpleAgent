@@ -3,14 +3,15 @@ namespace AutonomousPilot;
 /// <summary>Counts requests at the transport, including concurrent calls and unsuccessful sends.</summary>
 internal sealed class Meter : DelegatingHandler
 {
-    internal Meter(bool live) : base(live ? new HttpClientHandler { AllowAutoRedirect = false } : new Offline()) { }
+    internal Meter(bool live, int ceiling)
+        : base(live ? new HttpClientHandler { AllowAutoRedirect = false } : new Offline()) => _ceiling = ceiling;
 
     /// <inheritdoc/>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (request.Method != HttpMethod.Post || request.RequestUri != Endpoint
-            || Interlocked.Increment(ref _reserved) > CEILING)
+            || Interlocked.Increment(ref _reserved) > _ceiling)
         {
             throw new InvalidOperationException("Request outside the pilot allowance.");
         }
@@ -44,6 +45,7 @@ internal sealed class Meter : DelegatingHandler
     internal bool Overlap { get; private set; }
     internal const int CEILING = 120;
     internal static readonly Uri Endpoint = new("https://api.openai.com/v1/responses");
+    private readonly int _ceiling;
     private static int _reserved;
     private int _calls;
     private int _active;

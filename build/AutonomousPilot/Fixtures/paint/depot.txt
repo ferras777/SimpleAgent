@@ -1,0 +1,3 @@
+X5 | white | delivered | not recorded
+X6 | black | delivered | 60
+X7 | white | planned | 75

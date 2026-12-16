@@ -14,6 +14,9 @@ For multi-step decisions with conflicting sources, use the separate
 
 ## Autonomous release assessment
 
+The [independent release suite](release-evaluation.md) uses 12 new document pairs.
+Its two-round decision is separate from the earlier four-case regression comparisons.
+
 The [v2.81.0 comparison](autonomous-pilot.md#mixed-document-comparison-on-v2810)
 recorded 2/4 strict passes for Single, 4/4 for checked sequential and 3/4 for checked parallel.
 Across all modes strict passes rose from 7 to 9 of 12 as requests fell from 78 to 72.

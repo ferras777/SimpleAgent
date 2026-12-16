@@ -1,0 +1,3 @@
+H2 | steel | available | 300
+H3 | copper | available | 425
+H4 | copper | allocated | 220
