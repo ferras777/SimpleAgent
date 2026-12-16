@@ -42,13 +42,18 @@ internal sealed record WorkRecord(string Category, string Condition, string Valu
         var records = rows.Select(Parse).OfType<WorkRecord>().ToArray();
         if (records.Length == 0)
         {
-            return true;
+            return Parse(quote) is null;
         }
         if (Parse(quote) is not { } selected || !rows.Contains(quote.Trim(), StringComparer.Ordinal))
         {
             return false;
         }
         if (constraints.SharedSubject is { } subject && !WorkConstraints.Contains(selected.Category, subject))
+        {
+            return false;
+        }
+        if ((constraints.AllowUnknown || constraints.AllowAmbiguous)
+            && records.Any(row => row.SameField(selected) && row != selected))
         {
             return false;
         }
@@ -65,22 +70,85 @@ internal sealed record WorkRecord(string Category, string Condition, string Valu
 
     internal static bool Supports(WorkConstraints constraints, string value, IReadOnlyList<string> records)
     {
+        bool unknown = IsUnknown(value);
+        bool ambiguous = IsAmbiguous(value);
         if (records is not [var first, var second]
             || Parse(first) is not { } left || Parse(second) is not { } right)
         {
-            return true;
+            return !(unknown && constraints.AllowUnknown || ambiguous && constraints.AllowAmbiguous);
+        }
+        if (left.Unavailable || right.Unavailable)
+        {
+            return constraints.AllowUnknown && unknown;
+        }
+        if (unknown)
+        {
+            return false;
         }
         bool equal = left.Value.Equals(right.Value, StringComparison.OrdinalIgnoreCase);
+        if (constraints.AllowAmbiguous)
+        {
+            return left.SameField(right) && (equal
+                ? value.Equals(left.Value, StringComparison.OrdinalIgnoreCase) : ambiguous);
+        }
+        if (ambiguous)
+        {
+            return false;
+        }
         return constraints.Result switch
         {
             WorkResultKind.Name => equal && value.Equals(left.Value, StringComparison.OrdinalIgnoreCase),
-            WorkResultKind.Equality when !constraints.AllowUnknown =>
+            WorkResultKind.Equality =>
                 value.Equals(equal ? YES : NO, StringComparison.OrdinalIgnoreCase)
                 || value.Equals(equal ? YES_RU : NO_RU, StringComparison.OrdinalIgnoreCase),
             _ => true
         };
     }
 
+    internal bool Unavailable => RequestedResult.IsUnavailable(Value);
+
+    internal static bool IsUnknown(string value) =>
+        value.Equals(UNKNOWN, StringComparison.OrdinalIgnoreCase)
+        || value.Equals(UNKNOWN_RU, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsAmbiguous(string value) =>
+        value.Equals(AMBIGUOUS, StringComparison.OrdinalIgnoreCase)
+        || value.Equals(AMBIGUOUS_RU, StringComparison.OrdinalIgnoreCase);
+
+    private bool SameField(WorkRecord other) =>
+        Category.Equals(other.Category, StringComparison.OrdinalIgnoreCase)
+        && Condition.Equals(other.Condition, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool MissingOperand(WorkItem item, WorkFormula formula)
+    {
+        if (WorkConstraints.Read(item) is not { AllowUnknown: true } constraints
+            || item.Steps.Length != item.Results.Length + CALCULATION_AND_REPORT
+            || item.Evidence is not [var first, var second] || formula.Left == formula.Right)
+        {
+            return false;
+        }
+        var operands = new[] { formula.Left, formula.Right };
+        var facts = new List<string>();
+        foreach (var entry in new[] { first, second })
+        {
+            var inputs = entry.Facts.Where(fact => operands.Contains(fact.Id)).ToArray();
+            if (inputs is not [var input] || Parse(input.Quote) is null
+                || entry.Sources.FirstOrDefault(source => source.Id == input.SourceId && source.Document)
+                    is not { } source || !Eligible(constraints, source, input.Quote)
+                || !Lines(source).Contains(input.Quote, StringComparer.Ordinal))
+            {
+                return false;
+            }
+            facts.Add(input.Quote);
+        }
+        return Supports(constraints, UNKNOWN, facts);
+    }
+
+    private const int CALCULATION_AND_REPORT = 2;
+    private const string UNKNOWN = "unknown";
+    private const string UNKNOWN_RU = "неизвестно";
+    private const string AMBIGUOUS = "ambiguous";
+    private const string AMBIGUOUS_RU = "неоднозначно";
     private const char DASH = '-';
     private const char UNDERSCORE = '_';
     private const char SEPARATOR = '|';

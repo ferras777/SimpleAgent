@@ -37,7 +37,7 @@ internal static class WorkValidation
         {
             return "Missing structured findings";
         }
-        if (!evidence.Conflicts.IsEmpty)
+        if (!evidence.Conflicts.IsEmpty && !RequestedConflict(item, draft))
         {
             return CONFLICT;
         }
@@ -152,6 +152,47 @@ internal static class WorkValidation
         return ACCEPT;
     }
 
+    private static string ResultValue(WorkDraft draft)
+    {
+        string line = draft.Answer.Split('\n')[0];
+        return line[(line.IndexOf(LABEL_END) + 1)..].Trim();
+    }
+
+    private static bool RequestedConflict(WorkItem item, WorkDraft draft)
+    {
+        var evidence = draft.Evidence;
+        if (evidence.Step != item.Steps.Length || !evidence.Fulfilled || evidence.NeedsLookup
+            || !evidence.Questions.IsEmpty || evidence.Conflicts.Length != 1
+            || WorkConstraints.Read(item) is not { AllowAmbiguous: true } constraints
+            || !WorkRecord.IsAmbiguous(ResultValue(draft)))
+        {
+            return false;
+        }
+        var documents = WorkDocuments.Required(item, item.Results.Length);
+        if (documents.Length != PAIR)
+        {
+            return false;
+        }
+        var records = new List<string>();
+        foreach (string document in documents)
+        {
+            var rows = (from entry in item.Evidence
+                        from fact in entry.Facts
+                        from source in entry.Sources
+                        where source.Id == fact.SourceId && source.Covers(document)
+                            && evidence.Claims.Any(claim => claim.SourceId == source.Id && claim.Quote == fact.Quote)
+                            && WorkRecord.Lines(source).Contains(fact.Quote, StringComparer.Ordinal)
+                            && WorkRecord.Eligible(constraints, source, fact.Quote)
+                        select fact.Quote).Distinct().ToArray();
+            if (rows is not [var row])
+            {
+                return false;
+            }
+            records.Add(row);
+        }
+        return WorkRecord.Supports(constraints, ResultValue(draft), records);
+    }
+
     private static bool SelectionSupported(WorkConstraints constraints, WorkDraft draft, string[] required,
         IReadOnlyDictionary<string, WorkSource> sources)
     {
@@ -178,9 +219,7 @@ internal static class WorkValidation
                 return false;
             }
         }
-        string line = draft.Answer.Split('\n')[0];
-        string value = line[(line.IndexOf(':') + 1)..].Trim();
-        return WorkRecord.Supports(constraints, value, selected);
+        return WorkRecord.Supports(constraints, ResultValue(draft), selected);
     }
 
     private static bool ResultSupported(string goal, WorkDraft draft, string[] required,
@@ -220,6 +259,7 @@ internal static class WorkValidation
         return false;
     }
 
+    private const char LABEL_END = ':';
     private const int PAIR = 2;
     internal const string RECORD_MISMATCH =
         "Check each record category and condition against the goal. Compare only the matching result fields.";

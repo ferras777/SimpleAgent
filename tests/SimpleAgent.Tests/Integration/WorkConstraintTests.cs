@@ -87,6 +87,45 @@ public sealed class WorkConstraintTests
         Assert.True((calculation with { Left = "F1.2" }).MatchesMeasures(item));
     }
 
+    [Theory]
+    [InlineData("pending", "no", false)]
+    [InlineData("pending", "unknown", true)]
+    [InlineData("North", "unknown", false)]
+    [InlineData("South", "no", true)]
+    [InlineData("South", "ambiguous", false)]
+    public void DistinguishesAbsentFromUnequalValues(string left, string answer, bool valid)
+    {
+        var item = TaskFor("Does the booked gate match the final gate? Give yes, no or unknown if unavailable.");
+        Assert.Equal(valid, WorkRecord.Supports(WorkConstraints.Read(item)!, answer,
+            [$"A1 | gate | booked | {left}", "B2 | gate | final | North"]));
+    }
+
+    [Theory]
+    [InlineData("gate", "blue", "ambiguous", true)]
+    [InlineData("gate", "green", "ambiguous", false)]
+    [InlineData("gate", "green", "green", true)]
+    [InlineData("exit", "blue", "ambiguous", false)]
+    [InlineData("gate", "pending", "ambiguous", false)]
+    public void RequiresConflictingValuesForTheSameField(string field, string right, string answer, bool valid)
+    {
+        var item = TaskFor("Give the gate colour or ambiguous if the rules conflict.");
+        Assert.Equal(valid, WorkRecord.Supports(WorkConstraints.Read(item)!, answer,
+            ["A1 | gate | mandatory | green", $"B2 | {field} | mandatory | {right}"]));
+    }
+
+    [Theory]
+    [InlineData("not recorded", true)]
+    [InlineData("0", false)]
+    [InlineData("pending review", false)]
+    public void RequiresEvidenceWhenUnknownReplacesAnInteger(string field, bool expected)
+    {
+        const string goal = "Give an integer or unknown. Use three lines. Result: <answer>";
+        const string first = "A1 | green | received | 32";
+        string second = $"B1 | green | received | {field}";
+        string answer = $"Result: unknown\n{first}\n{second}";
+        Assert.Equal(expected, SimpleAgent.Models.Tools.RequestedResult.Supported(goal, answer, [first, second]));
+    }
+
     private static WorkItem TaskFor(string goal) => new()
     {
         Name = "typed", Goal = goal, Model = "m", Provider = "local", Limits = new WorkOptions(),

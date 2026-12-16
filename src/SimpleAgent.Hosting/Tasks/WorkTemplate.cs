@@ -180,6 +180,8 @@ internal static class WorkTemplate
         For a nonnumeric decision followed by supporting rows from different reads, return exactly
         {"decision":"Result: yes","support":["F1.1","F2.1"],"fulfilled":true} using the actual decision and
         saved fact IDs in the requested order. The host appends the full rows. Never join separate quotations.
+        Use unknown only for an explicitly unavailable required value when the user allows it.
+        If the user requests ambiguous for disagreeing rules, cite both rules and use that decision.
         For a requested name, put only that name after the result label. Never copy a record into the result field.
         For a shared name, choose rows with the same name in each file. Check all conditions on that name.
         Follow each file's name column even when the column order differs.
