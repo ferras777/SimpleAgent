@@ -18,7 +18,8 @@ MODES = ("single", "sequential", "parallel")
 ARITHMETIC = {"stock", "margin", "invoice", "allocation", "balance", "registry", "packing", "stipend", "dispatch", "refund",
               "harvest", "returns", "trays", "spools", "bottles", "labels", "exams", "binding",
               "gloves", "pottery", "rope", "mosaic", "meal", "fleece", "cable", "bulbs",
-              "costumes", "postage", "canvas", "tiles"}
+              "costumes", "postage", "canvas", "tiles",
+              "aquarium", "ribbon", "printing", "vials"}
 LIMIT = 10
 MODEL = "gpt-5.4-mini"
 

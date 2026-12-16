@@ -1,0 +1,3 @@
+T5 | amber | weight | 39
+T7 | amber | capacity | 46
+T9 | clear | capacity | 54

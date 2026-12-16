@@ -49,6 +49,8 @@ jobs:
         run: python -m unittest discover -s build -p 'test_*.py'
       - name: Validate release fixtures, scoring and request limits offline
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/release-check --release
+      - name: Check qualification records and request limits offline
+        run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/qualification-check --qualification
       - name: Check stability suite records and request limits offline
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/stability-check --stability
       - name: Check evidence suite records and request limits offline

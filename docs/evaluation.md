@@ -75,6 +75,7 @@ See the [v2.112.0 regression results](stability-evaluation.md#offline-regression
 
 Run the [release readiness checklist](release-readiness.md) on the frozen candidate.
 
+The [v2.113.0 protocol](qualification-evaluation.md) uses twelve new file pairs.
 The [v2.111.0 evaluation](stability-evaluation.md) missed the per-round target for Single.
 Single remains the default. See the [previous evaluation](evidence-evaluation.md) for v2.105.0.
 The [v2.99.0](candidate-evaluation.md) and [v2.92.0](adaptive-evaluation.md) reports cover earlier cases.
