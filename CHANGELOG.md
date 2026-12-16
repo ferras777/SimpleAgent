@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.110.0** exercises SQLite upgrade compatibility and adaptive restart with untrusted input in the [readiness checks](docs/release-readiness.md).
+
 **v2.109.0** adds a bounded adaptive fallback to ordered local checks, preserving accepted observations and charges.
 
 **v2.108.0** shares field selection and explicit arithmetic dependencies between direct and checked validation.
