@@ -35,6 +35,8 @@ Windows login startup and sudden power loss remain untested.
 
 ## Proposed v3.0.0 release criteria
 
+The [v2.92.0 evaluation](adaptive-evaluation.md) did not pass. Single remains the default.
+
 Treat autonomous tasks as opt-in while the checks below are open. Freeze the candidate,
 case keys, model ID, mode order, scoring code and request limits before collecting results.
 Keep the same inputs and rotate the mode order across cases. Include every attempt, including
@@ -50,7 +52,7 @@ timeouts, refusals and requests for review. A change to the candidate starts a n
 
 These thresholds are proposed project policy. Passing the release checks and changing the
 default are separate decisions. The default may remain Single at v3.0.0. Run the independent
-evaluation only with its own approved budget. The five earlier suites and the twelve release pairs are now
+evaluation only with its own approved budget. The five earlier suites and both sets of twelve release pairs are now
 regression inputs and cannot serve as new held-out cases.
 
 ## Compare two revisions
