@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v3.0.0** is the stable release of SimpleAgent and SealBot. Single remains the default. Both checked strategies passed 24/24 attempts in the [independent evaluation](docs/rc2-evaluation.md). Single passed 22/24. [Download the Windows packages](https://github.com/ntulenev/SimpleAgent/releases/tag/v3.0.0) or [review upgrade steps](docs/getting-started.md#windows-x64-download).
+
 **v3.0.0-rc.2** unifies report rendering and evidence checks on initial and repaired drafts. [RC2](docs/rc2.md) also verifies speculative PDF misses per source and freezes a fresh three-mode evaluation.
 
 **v3.0.0-rc.1+evaluation** records the [matched results](docs/rc1-evaluation.md) with no binary changes. Both checked modes passed all 24 attempts. Single passed 18, below the stable release threshold.

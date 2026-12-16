@@ -2,6 +2,8 @@
 
 [Getting started](getting-started.md) · [Release checks](release-readiness.md) · [RC1](release-candidate.md)
 
+[RC2 results](rc2-evaluation.md) · All three strategies met the release criteria.
+
 Single remains the default. For installation, packaging and rollback, follow the
 [Windows instructions](release-candidate.md#try-the-candidate-on-windows) using `v3.0.0-rc.2`.
 
