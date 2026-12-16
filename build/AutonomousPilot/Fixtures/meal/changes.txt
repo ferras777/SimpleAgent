@@ -1,0 +1,3 @@
+D1 | regular | cancelled | 51
+D5 | vegan | cancelled | 37
+D6 | vegan | delayed | 13

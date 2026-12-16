@@ -17,7 +17,7 @@ STRUCTURED = ("supplier", "packing", "festival", "stipend")
 MODES = ("single", "sequential", "parallel")
 ARITHMETIC = {"stock", "margin", "invoice", "allocation", "balance", "registry", "packing", "stipend", "dispatch", "refund",
               "harvest", "returns", "trays", "spools", "bottles", "labels", "exams", "binding",
-              "gloves", "pottery", "rope", "mosaic"}
+              "gloves", "pottery", "rope", "mosaic", "meal", "fleece", "cable", "bulbs"}
 LIMIT = 10
 MODEL = "gpt-5.4-mini"
 

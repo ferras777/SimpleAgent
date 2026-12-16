@@ -21,6 +21,12 @@ CANDIDATE = {
     "rope": "parallel", "recital": "sequential", "tapestry": "single",
     "tunnel": "parallel", "mosaic": "sequential", "costume": "single",
 }
+EVIDENCE = {
+    "relayteam": "parallel", "meal": "sequential", "auction": "single",
+    "fleece": "parallel", "pavilion": "sequential", "census": "single",
+    "cable": "parallel", "seminar": "sequential", "shipping": "single",
+    "canopy": "parallel", "bulbs": "sequential", "timetable": "single",
+}
 FIXTURES = Path(__file__).parent / "AutonomousPilot" / "Fixtures"
 ORDER = [(case, mode) for i, case in enumerate(CASES)
          for mode in pilot.MODES[i % len(pilot.MODES):] + pilot.MODES[:i % len(pilot.MODES)]]
@@ -72,11 +78,11 @@ def projected(rows, routes=ROUTES):
     return result
 
 
-def assess(directories, adaptive=False, candidate=False):
-    if adaptive and candidate:
+def assess(directories, adaptive=False, candidate=False, evidence=False):
+    if sum((adaptive, candidate, evidence)) > 1:
         raise ValueError("Choose only one evaluation suite")
-    routes = CANDIDATE if candidate else ROUTES
-    adaptive = adaptive or candidate
+    routes = EVIDENCE if evidence else CANDIDATE if candidate else ROUTES
+    adaptive = adaptive or candidate or evidence
     if not 1 <= len(directories) <= 2:
         raise ValueError("Supply one or two rounds")
     rounds = [load(directory, adaptive, routes) for directory in directories]
@@ -108,6 +114,7 @@ if __name__ == "__main__":
     suite = cli.add_mutually_exclusive_group()
     suite.add_argument("--adaptive", action="store_true")
     suite.add_argument("--candidate", action="store_true")
+    suite.add_argument("--evidence", action="store_true")
     cli.add_argument("rounds", nargs="+", type=Path)
     args = cli.parse_args()
-    print(json.dumps(assess(args.rounds, args.adaptive, args.candidate), indent=2))
+    print(json.dumps(assess(args.rounds, args.adaptive, args.candidate, args.evidence), indent=2))
