@@ -30,7 +30,7 @@ internal static class ResearchTurn
         };
     }
 
-    internal static ModelTurn FromResponse(ChatResponse response, bool structured)
+    internal static ModelTurn FromResponse(ChatResponse response, bool structured, string? prefix = null)
     {
         // Middleware may have removed calls or replaced text. Read the current chat contents first.
         var original = response.RawRepresentation as ModelTurn;
@@ -45,6 +45,10 @@ internal static class ResearchTurn
             .Where(call => !call.InformationalOnly)
             .Select(ReadCall);
         string answer = structured && original is null ? EvaluationAnswerFormat.Decode(response.Text) : response.Text;
+        if (prefix is not null && response.FinishReason != ChatFinishReason.ToolCalls)
+        {
+            answer = DocumentReportFormat.Render(prefix, answer);
+        }
         return new ModelTurn(new ResponseId(id), calls, answer, original?.Sources ?? [],
             checked((int?)response.Usage?.TotalTokenCount), original?.SearchStatuses ?? [])
         {

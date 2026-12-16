@@ -381,6 +381,65 @@ public sealed class PilotRegressionTests : IDisposable
     }
 
     [Theory]
+    [InlineData("guides", true)]
+    [InlineData("guides", false)]
+    [InlineData("mural", true)]
+    public async Task SingleRendersStructuredFieldsAndVerifiesTheEvidenceAsync(string id, bool valid)
+    {
+        var sample = AutonomousPilot.QualificationSuite.Cases.Single(row => row.Id == id);
+        var paths = sample.WriteFiles(_directory.FullName);
+        var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+        string[] reads =
+        [
+            Complete("primary", Read("page", sample.WestName, "file1", files[0].Pdf!.CurrentSignedPage!.Value)),
+            Complete("switch", Call("select", "select_attachment", """{"number":2}""")),
+            Complete("second", files[1].Sheets.IsEmpty ? Read("right", sample.EastName, "file2")
+                : Call("right", "table_read",
+                    """{"document":"file2","sheet":"Ledger","range":"A1:E4","bottom_right":false}"""))
+        ];
+        string report = JsonSerializer.Serialize(new
+        {
+            result = sample.Expected, first = sample.WestLine, second = valid ? sample.EastLine : "fabricated"
+        });
+        var handler = new ScriptedHandler(
+            [.. reads, Complete("report", Message(report)), Complete("repair", Message(report))]);
+        using var host = WorkFixture.Create(_directory.FullName, handler);
+        await host.StartAsync();
+        var runner = host.Services.GetRequiredService<IAgentRunner>();
+        var task = AgentTask.ForChat(sample.Goal, files, null);
+        Assert.Null(task.WithHostValidation().WithDirectReport().ReportPrefix);
+        if (valid)
+        {
+            var run = await runner.RunAsync(task, default);
+            Assert.Equal($"Result: {sample.Expected}\n{sample.WestLine}\n{sample.EastLine}", run.Answer);
+            Assert.True(sample.Located(run.Answer, run, null));
+            Assert.Equal(reads.Length + 1, run.Turns);
+            Assert.Equal(run.Turns * 7, run.Tokens);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => runner.RunAsync(task, default));
+            Assert.NotNull(EvidenceRejection.From(error));
+        }
+        Assert.All(handler.Requests, request =>
+        {
+            var format = request.GetProperty("text").GetProperty("format");
+            Assert.Equal("document_report", format.GetProperty("name").GetString());
+            Assert.True(format.GetProperty("strict").GetBoolean());
+            Assert.False(format.GetProperty("schema").GetProperty("additionalProperties").GetBoolean());
+        });
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("""{"result":"1","first":"a","first":"b"}""")]
+    [InlineData("""{"result":"1","first":"a","second":"b","extra":"c"}""")]
+    [InlineData("""{"result":"1","first":"a\nb","second":"c"}""")]
+    [InlineData("""{"result":"1","first":"a","second":null}""")]
+    public void RejectsInvalidDocumentFields(string text) =>
+        Assert.Throws<InvalidDataException>(() => SimpleAgent.OpenAI.DocumentReportFormat.Render("Answer:", text));
+
+    [Theory]
     [InlineData("A2 | room B | assigned | Green")]
     [InlineData("A2 | room B | assigned | Blue")]
     public async Task RefusesToRestoreAnOmittedCodeWhenTwoRowsMatchAsync(string extra)

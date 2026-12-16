@@ -25,6 +25,22 @@ public sealed class AgentTask
         _tools = ToolAvailability.Initial(attachment, web, exportReport, allowWebDocuments);
     }
 
+    /// <summary>Gets the requested answer prefix for a direct, three-line document report.</summary>
+    public string? ReportPrefix { get; private set; }
+
+    /// <summary>Enables separate answer and citation fields for a supported Single request.</summary>
+    public AgentTask WithDirectReport()
+    {
+        if (HostValidatesEvidence || ExtractFacts || AnswerOnly || PreviousReviewedAnswer is not null
+            || RecordReport.Label(this) is not { } prefix)
+        {
+            return this;
+        }
+        var copy = (AgentTask)MemberwiseClone();
+        copy.ReportPrefix = prefix;
+        return copy;
+    }
+
     /// <summary>Gets the requested strategy or null for the host default.</summary>
     public ResearchMode? Mode { get; private set; }
 
@@ -155,6 +171,7 @@ public sealed class AgentTask
         ArgumentOutOfRangeException.ThrowIfLessThan(number, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(number, Files.Length);
         var selected = ChatTask(Question, Files, Files[number - 1], PreviousResponse);
+        selected.ReportPrefix = ReportPrefix;
         selected.Mode = Mode;
         selected.HostValidatesEvidence = HostValidatesEvidence;
         selected.PreviousReviewedAnswer = PreviousReviewedAnswer;
