@@ -45,10 +45,31 @@ internal static class RequestedLines
             {
                 return false;
             }
+            if (RequestedResult.IsRequested(task.Question) && CodedRecord.Parse(answer[found]) is { } record
+                && WrongCategory(task.Question, record, candidates))
+            {
+                return false;
+            }
             records.Add(answer[found]);
             next = found + 1;
         }
         return true;
+    }
+
+    private static bool WrongCategory(string question, CodedRecord selected, IEnumerable<string> candidates)
+    {
+        string goal = question.Split(LINE_END)[0];
+        bool Mentions(string field) => field.Length <= goal.Length && Regex.IsMatch(goal,
+            $@"(?<![\p{{L}}\p{{N}}_-]){Regex.Escape(field)}(?![\p{{L}}\p{{N}}_-])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!_allowsMissing.IsMatch(goal) || Mentions(selected.Category) || !Mentions(selected.Condition))
+        {
+            return false;
+        }
+        // Do not substitute an unrelated available amount when the requested measurement is missing.
+        return candidates.Select(CodedRecord.Parse).OfType<CodedRecord>().Any(row =>
+            row.Condition.Equals(selected.Condition, StringComparison.OrdinalIgnoreCase)
+            && Mentions(row.Category) && RequestedResult.IsUnavailable(row.Value));
     }
 
     private static IEnumerable<string> DataLines(string output, bool allowHeader)
@@ -68,10 +89,12 @@ internal static class RequestedLines
     private static string[] Lines(string text) => text.ReplaceLineEndings()
         .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    private const char LINE_END = '\n';
     private const char PIPE = '|';
     private const char TAB = '\t';
     private const RegexOptions OPTIONS = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
         | RegexOptions.NonBacktracking;
+    private static readonly Regex _allowsMissing = new(@"\b(or unknown|или неизвестно)\b", OPTIONS);
     private static readonly Regex _headerRequest = new(@"\b(headers?|заголов\w*)\b", OPTIONS);
     private static readonly Regex _column = new(
         @"(?:^|\s)name$|^(?:measure|record|название|имя|наименование|показатель)(?:\s|$)", OPTIONS);
