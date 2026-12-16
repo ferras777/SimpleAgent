@@ -42,6 +42,7 @@ internal static class Program
             [CHECK or LIVE, _, FRESH] => Case.Fresh,
             [CHECK or LIVE, _, HOLDOUT] => Case.Holdout,
             [CHECK or LIVE, _, MIXED] => Case.Mixed,
+            [CHECK or LIVE, _, INDEPENDENT] => IndependentSuite.Cases,
             [CHECK or LIVE, _, QUALIFICATION or ROUTED] => QualificationSuite.Cases,
             [CHECK or LIVE, _, STABILITY] => StabilitySuite.Cases,
             [CHECK or LIVE, _, EVIDENCE] => EvidenceSuite.Cases,
@@ -52,9 +53,10 @@ internal static class Program
             _ => throw new ArgumentException("Use --check or --live, a new directory and optional suite flag.")
         };
         bool adaptive = cases == AdaptiveSuite.Cases || cases == CandidateSuite.Cases
-            || cases == EvidenceSuite.Cases || cases == StabilitySuite.Cases || cases == QualificationSuite.Cases;
+            || cases == EvidenceSuite.Cases || cases == StabilitySuite.Cases || cases == QualificationSuite.Cases
+            || cases == IndependentSuite.Cases;
         bool release = cases == ReleaseSuite.Cases || adaptive;
-        bool routed = args is [CHECK or LIVE, _, ROUTED];
+        bool routed = args is [CHECK or LIVE, _, ROUTED or INDEPENDENT];
         string[] modes = routed ? [ROUTED_MODE] : _modes;
         int ceiling = release && !routed ? ReleaseSuite.CEILING : Meter.CEILING;
         if (Directory.Exists(args[1]) != resume || resume && !release
@@ -279,6 +281,7 @@ internal static class Program
     private const string SEQUENTIAL = "sequential";
     private const string PARALLEL = "parallel";
     private const string CHECK = "--check";
+    private const string INDEPENDENT = "--independent";
     private const string ROUTED = "--routed";
     private const string ROUTED_MODE = "routed";
     private const string QUALIFICATION = "--qualification";

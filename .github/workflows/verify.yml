@@ -49,6 +49,10 @@ jobs:
         run: python -m unittest discover -s build -p 'test_*.py'
       - name: Validate release fixtures, scoring and request limits offline
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/release-check --release
+      - name: Validate independent Adaptive fixtures, routes and request limits
+        run: |
+          dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/independent-check --independent
+          python build/routed_evaluation.py --check-independent obj/independent-check
       - name: Check real Adaptive routes and the 120-request cap offline
         run: dotnet run --project build/AutonomousPilot -c Release --no-build -- --check obj/routed-check --routed
       - name: Check qualification records and request limits offline

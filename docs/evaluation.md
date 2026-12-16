@@ -33,6 +33,11 @@ and [two Linux guest boots](https://github.com/ntulenev/SimpleAgent/actions/runs
 approval loss and UTC offsets. Guest startup runs a test worker with a local transport.
 Windows login startup and sudden power loss remain untested.
 
+## Independent Adaptive evaluation
+
+The [v2.118.0 protocol](independent-adaptive.md) freezes 12 new pairs for two rounds
+with the real task engine. The scorer keeps them separate from the earlier regression suite.
+
 ## Measure actual Adaptive execution
 
 [Results on v2.117.0](routed-evaluation.md) cover 24 real Adaptive attempts. They include

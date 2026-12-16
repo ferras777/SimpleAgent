@@ -1,0 +1,4 @@
+C2 | waterfront | booked | Mila
+C4 | harbour | booked | Ivo
+C6 | waterfront | invited | Ivo
+C9 | waterfront | booked | Asha

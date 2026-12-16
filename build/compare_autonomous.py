@@ -19,7 +19,8 @@ ARITHMETIC = {"stock", "margin", "invoice", "allocation", "balance", "registry",
               "harvest", "returns", "trays", "spools", "bottles", "labels", "exams", "binding",
               "gloves", "pottery", "rope", "mosaic", "meal", "fleece", "cable", "bulbs",
               "costumes", "postage", "canvas", "tiles",
-              "aquarium", "ribbon", "printing", "vials"}
+              "aquarium", "ribbon", "printing", "vials",
+              "bakery", "booklets", "rental", "bulksale"}
 LIMIT = 10
 MODEL = "gpt-5.4-mini"
 

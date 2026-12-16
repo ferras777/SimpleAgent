@@ -57,11 +57,15 @@ def load(directory, adaptive=False, routes=ROUTES, modes=pilot.MODES):
              for mode in modes[i % len(modes):] + modes[:i % len(modes)]]
     if list(rows) != order or any("CalculatorVerified" not in r for r in rows.values()):
         raise ValueError("Unexpected order or missing calculator checks")
+    verify_fixtures(directory, cases)
+    return identity, rows
+
+
+def verify_fixtures(directory, cases):
     for case in cases:
         files = list((FIXTURES / case).iterdir())
         if len(files) != 2 or any(f.read_bytes() != (directory / case / f.name).read_bytes() for f in files):
             raise ValueError(f"Different source files for {case}")
-    return identity, rows
 
 
 def summarize(rows, cases=CASES, modes=pilot.MODES):

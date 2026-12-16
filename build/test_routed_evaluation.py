@@ -13,23 +13,56 @@ class RoutedTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.paths = [Path(temp.name) / n for n in ("one", "two")]
-        manifest = dict(build=str(uuid4()), agent=str(uuid4()), live=True, routes=routed.ROUTES)
+        self.root = Path(temp.name)
+        self.prepare(routed.ROUTES)
+
+    def prepare(self, routes):
+        self.paths = [self.root / n for n in ("one", "two")]
+        manifest = dict(build=str(uuid4()), agent=str(uuid4()), live=True, routes=routes)
         pilot = routed.grading.pilot
         self.rows = [dict(Id=case, Mode="routed", MODEL=pilot.MODEL, LIMIT=10, Status="Completed",
                           Correct=True, Located=True, MissingUsage=False, Tokens=35, Milliseconds=90,
                           InitialStrategy=mode, FinalStrategy=mode, Fallback=False, Overlap=False,
                           Calls=10, Rejected=0, Repairs=0, Answer="private",
                           CalculatorVerified=True if case in pilot.ARITHMETIC else None)
-                     for case, mode in routed.ROUTES.items()]
+                     for case, mode in routes.items()]
         for directory in self.paths:
-            for case in routed.ROUTES:
+            for case in routes:
                 shutil.copytree(routed.grading.FIXTURES / case, directory / case)
             (directory / "round.json").write_text(json.dumps(dict(manifest, run=str(uuid4()))))
             self.save(directory)
 
     def save(self, directory):
         (directory / "results.jsonl").write_text("\n".join(map(json.dumps, self.rows)), encoding="utf-8")
+
+    def test_independent_rounds_cannot_reuse_regression_cases(self):
+        with self.assertRaises(ValueError):
+            routed.assess(self.paths, independent=True)
+        self.prepare(routed.INDEPENDENT)
+        self.assertTrue(routed.assess(self.paths, independent=True)["independent_passed"])
+        with self.assertRaises(ValueError):
+            routed.assess(self.paths)
+        self.rows[1]["CalculatorVerified"] = False
+        self.save(self.paths[1])
+        self.assertFalse(routed.assess(self.paths, independent=True)["independent_passed"])
+
+    def test_preflight_checks_offline_routes_order_and_files(self):
+        directory = self.root / "check"
+        self.root = directory
+        self.prepare(routed.INDEPENDENT)
+        path = self.paths[0]
+        manifest = path / "round.json"
+        with self.assertRaises(ValueError):
+            routed.check_independent(path)
+        manifest.write_text(json.dumps(dict(live=False, routes=routed.INDEPENDENT)))
+        routed.check_independent(path)
+        manifest.write_text(json.dumps(dict(live=False, routes=dict(reversed(routed.INDEPENDENT.items())))))
+        with self.assertRaises(ValueError):
+            routed.check_independent(path)
+        manifest.write_text(json.dumps(dict(live=False, routes=routed.INDEPENDENT)))
+        (path / "lanes" / "draw.txt").write_text("different")
+        with self.assertRaises(ValueError):
+            routed.check_independent(path)
 
     def test_tracks_real_fallbacks_and_cost(self):
         self.rows[0].update(FinalStrategy="sequential", Fallback=True)

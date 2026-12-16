@@ -1,0 +1,3 @@
+K2 | canoes | hired | 53
+K8 | kayaks | hired | 39
+K9 | kayaks | returned | 36
