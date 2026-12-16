@@ -67,8 +67,7 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
                     return [];
                 }
             }
-            recoverable = rows.GetArrayLength() > 0
-                && rows.EnumerateArray().All(row => row.ValueKind == JsonValueKind.String);
+            recoverable = rows.EnumerateArray().All(row => row.ValueKind == JsonValueKind.String);
             var facts = ImmutableArray.CreateBuilder<WorkFact>();
             foreach (var row in rows.EnumerateArray())
             {

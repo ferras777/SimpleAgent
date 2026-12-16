@@ -382,6 +382,24 @@ public sealed class WorkConstraintTests
         Assert.Null(WorkIntent.Create(item, WorkSchema.Discover(item, [ambiguous, second])));
     }
 
+    [Fact]
+    public void RecoversAnEmptySelectionOnlyFromACompleteEligibleObservation()
+    {
+        var item = TaskFor("Does the recorded gate match the assigned gate? Give yes, no or unknown.") with
+        {
+            Steps = ["[file:a.txt] Read", "[file:b.txt] Read", "Report"]
+        };
+        const string row = "L1 | gate | assigned | not recorded";
+        var entry = new WorkEvidence { Step = 1, Sources = [new("S1.1", "read_file", "a.txt", row, "", true)] };
+        const string empty = """{"facts":[],"question":"","conflict":"","needsLookup":false}""";
+        Assert.Empty(WorkFact.Extract(empty, entry, "a.txt", out _, out bool possible));
+        Assert.True(possible);
+        Assert.Equal(row, Assert.Single(WorkReadRepair.Recover(item, entry)!.Value).Quote);
+        Assert.Null(WorkReadRepair.Recover(item with { Goal = item.Goal.Replace(" or unknown", "") }, entry));
+        Assert.Empty(WorkFact.Extract(empty.Replace("false", "true"), entry, "a.txt", out _, out possible));
+        Assert.False(possible);
+    }
+
     private static WorkItem TaskFor(string goal) => new()
     {
         Name = "typed", Goal = goal, Model = "m", Provider = "local", Limits = new WorkOptions(),

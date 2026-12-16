@@ -29,7 +29,8 @@ public sealed record CodedRecord(string Category, string Condition, string Value
     /// <param name="right">Second observed value.</param>
     public static bool EqualValues(string left, string right) =>
         left.Equals(right, StringComparison.OrdinalIgnoreCase)
-        || _number.IsMatch(left) && _number.IsMatch(right)
+        || left.Length <= EXACT_LENGTH && right.Length <= EXACT_LENGTH
+            && _number.IsMatch(left) && _number.IsMatch(right)
             && decimal.TryParse(left, NUMBER, CultureInfo.InvariantCulture, out var a)
             && decimal.TryParse(right, NUMBER, CultureInfo.InvariantCulture, out var b) && a == b;
 
@@ -76,6 +77,7 @@ public sealed record CodedRecord(string Category, string Condition, string Value
     public bool SameField(CodedRecord other) => Category.Equals(other.Category, StringComparison.OrdinalIgnoreCase)
         && Condition.Equals(other.Condition, StringComparison.OrdinalIgnoreCase);
 
+    private const int EXACT_LENGTH = 28;
     private const char DASH = '-';
     private const char UNDERSCORE = '_';
     private const char SEPARATOR = '|';

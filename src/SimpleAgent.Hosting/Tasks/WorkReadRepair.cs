@@ -12,13 +12,15 @@ internal static class WorkReadRepair
             || WorkFinalizer.Unsupported(item.Goal)
             || entry.Sources is not [var source] || source.Truncated || !entry.Questions.IsEmpty
             || !entry.Conflicts.IsEmpty || entry.NeedsLookup || !entry.Assumptions.IsEmpty
-            || WorkConstraints.Read(item) is not { } constraints || constraints.Result == WorkResultKind.General)
+            || WorkConstraints.Read(item) is not { } constraints
+            || constraints.Result == WorkResultKind.General && !constraints.AllowUnknown && !constraints.AllowAmbiguous)
         {
             return null;
         }
         var rows = WorkRow.Read(item, entry).Where(row => row.Matches(constraints)).ToArray();
         if (rows.Length is 0 or > WorkFact.MAX_FACTS || rows.All(row => row.Fact is not null)
-            || rows.Any(row => row.Row.Unavailable) || rows.Select(row => row.Key).Distinct().Count() != rows.Length
+            || rows.Any(row => row.Row.Unavailable) && !constraints.AllowUnknown
+            || rows.Select(row => row.Key).Distinct().Count() != rows.Length
             || rows.Length > 1 && constraints.Result != WorkResultKind.Name)
         {
             return null;

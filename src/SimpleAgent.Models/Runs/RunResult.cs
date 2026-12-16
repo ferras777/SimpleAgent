@@ -87,6 +87,23 @@ public sealed class RunResult
         }
     }
 
+    /// <summary>Restores an exact reversed pair of verified quotes without changing the research transcript.</summary>
+    /// <param name="question">Request for three ordered lines.</param>
+    /// <param name="records">Unambiguous quotes in approved document order.</param>
+    public RunResult WithOrderedRecords(string question, IReadOnlyList<string> records)
+    {
+        if (records is not [var a, var b] || a == b || CodedRecord.Parse(a) is null || CodedRecord.Parse(b) is null
+            || Answer.ReplaceLineEndings(LF).Split(LINE_END, StringSplitOptions.TrimEntries)
+                is not [var decision, var second, var first] || a != first || b != second)
+        {
+            return this;
+        }
+        var result = (RunResult)MemberwiseClone();
+        result.Answer = $"{decision}\n{a}\n{b}";
+        result = result.WithComparison(question, records);
+        return RequestedResult.Supported(question, result.Answer, records) ? result : this;
+    }
+
     /// <summary>Applies an unambiguous local comparison while retaining the original research answer.</summary>
     /// <param name="question">Labelled comparison requested by the user.</param>
     /// <param name="records">Verbatim evidence in verified document order.</param>
@@ -157,4 +174,7 @@ public sealed class RunResult
     public ImmutableArray<SourceCitation> Sources { get; }
     /// <summary>Gets total reported token usage.</summary>
     public long? Tokens { get; }
+
+    private const string LF = "\n";
+    private const char LINE_END = '\n';
 }

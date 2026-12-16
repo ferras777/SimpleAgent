@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.104.0** restores reversed verified citations and empty selections locally and permits a verified local report at the request cap.
+
 **v2.103.0** binds paired reader instructions to unique question fields in their own documents.
 
 **v2.102.0** provides bounded document structure and question-matched fields to the checked planner.

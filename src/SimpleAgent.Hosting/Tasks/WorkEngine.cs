@@ -231,7 +231,9 @@ internal sealed class WorkEngine : IWorkEngine
             while (work.Item.Active)
             {
                 deadline.Token.ThrowIfCancellationRequested();
+                var local = WorkFinalizer.Render(work.Item);
                 if (work.Item.Validate && !WorkValidation.HasBudget(work.Item)
+                    && (local is null || work.Item.MissingUsage || work.Item.Tokens > work.Item.Limits.MaxTokens)
                     && !work.Item.Buffered.Any(draft => draft.Evidence.Step == work.Item.Results.Length + 1))
                 {
                     work.Save(work.Item with { State = WorkState.NeedsReview, Error = "Budget exhausted" });
@@ -274,7 +276,7 @@ internal sealed class WorkEngine : IWorkEngine
                         break;
                     }
                 }
-                buffered ??= WorkFinalizer.Render(work.Item);
+                buffered ??= local;
                 var result = buffered is null
                     ? await WorkTelemetry.MeasureAsync("step", () => StepAsync(work, files, deadline.Token))
                     : (buffered.Answer, buffered.Evidence);
