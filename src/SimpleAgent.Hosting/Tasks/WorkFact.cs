@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using SimpleAgent.Models.Tools;
 using System.Text.Json;
 
 namespace SimpleAgent.Hosting;
@@ -14,12 +15,15 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
     internal static IEnumerable<string> References(int step) =>
         Enumerable.Range(1, MAX_FACTS).Select(ordinal => Reference(step, ordinal));
 
+    internal static bool RequiresSignedPage(WorkItem item, string document) =>
+        document.EndsWith(PDF, StringComparison.OrdinalIgnoreCase)
+            && DocumentRecords.RequiresCurrentSignedPage(item.Goal);
+
     internal static string Question(WorkItem item, string step, string document) =>
         FORMAT + "\n" + JsonSerializer.Serialize(new
         {
             constraints = WorkConstraints.Read(item)?.ForRead(step),
-            currentSignedPageRequired = document.EndsWith(PDF, StringComparison.OrdinalIgnoreCase)
-                && SimpleAgent.Models.Tools.DocumentRecords.RequiresCurrentSignedPage(item.Goal),
+            currentSignedPageRequired = RequiresSignedPage(item, document),
             current = step, boundDocument = document, final = false, decisions = item.Replies,
             repair = item.PendingDraft?.Reason, repairFilters = WorkReadRepair.Filters(item, document),
             issue = WorkReadRepair.Issue(item, document)
@@ -29,7 +33,7 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
         out WorkEvidence? blocked) => Extract(answer, evidence, document, out blocked, out _);
 
     internal static ImmutableArray<WorkFact> Extract(string answer, WorkEvidence evidence, string document,
-        out WorkEvidence? blocked, out bool recoverable)
+        out WorkEvidence? blocked, out bool recoverable, bool signedPage = false)
     {
         blocked = null;
         recoverable = false;
@@ -78,6 +82,12 @@ public sealed record WorkFact(string Id, string SourceId, string Quote)
                 }
                 var matches = evidence.Sources.Where(source => source.Covers(document)
                     && source.Excerpt.Contains(quote, StringComparison.Ordinal)).ToArray();
+                if (signedPage && matches.Length > 1)
+                {
+                    // A search hit can repeat an exact line from the page. Only the verified page can support it.
+                    matches = [.. matches.Where(source => source.Tool == ToolNames.PDF_READ_PAGE
+                        && source.CurrentSignedPage && WorkRecord.Lines(source).Contains(quote, StringComparer.Ordinal))];
+                }
                 if (matches.Length != 1)
                 {
                     return [];

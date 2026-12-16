@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.105.1** reports the [evidence evaluation](docs/evidence-evaluation.md) and addresses repeated PDF hits and missing measurements in offline regressions.
+
 **v2.105.0** freezes twelve new paired inputs and scoring for an independent evaluation of evidence handling.
 
 **v2.104.0** restores reversed verified citations and empty selections locally and permits a verified local report at the request cap.

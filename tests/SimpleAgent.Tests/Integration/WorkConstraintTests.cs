@@ -400,6 +400,31 @@ public sealed class WorkConstraintTests
         Assert.False(possible);
     }
 
+    [Fact]
+    public void SearchResultDoesNotCompeteWithOneVerifiedPage()
+    {
+        const string quote = "M2 | lot J | assigned | Oak";
+        const string response = """{"facts":["M2 | lot J | assigned | Oak"]}""";
+        const string document = "desks.pdf";
+        var search = new WorkSource("S1.1", "pdf_search", document, quote, "", true);
+        var page = new WorkSource("S1.2", "pdf_read_page", document,
+            "Page 1/2 · offset=0 · end of page\nCurrent - signed\n" + quote, "", true) { CurrentSignedPage = true };
+        var evidence = new WorkEvidence { Step = 1, Sources = [search, page] };
+        var fact = Assert.Single(WorkFact.Extract(response, evidence, document, out _, out _, signedPage: true));
+        Assert.Equal("S1.2", fact.SourceId);
+        Assert.Equal(quote, fact.Quote);
+        Assert.Empty(WorkFact.Extract(response, evidence, document, out _, out _));
+        foreach (var other in new[] { page with { CurrentSignedPage = false }, page with { Truncated = true },
+            page with { Origin = "other.pdf" }, page with { Excerpt = page.Excerpt + " extra" } })
+        {
+            var invalid = evidence with { Sources = [search, other] };
+            Assert.DoesNotContain(WorkFact.Extract(response, invalid, document, out _, out _, signedPage: true),
+                candidate => candidate.SourceId == page.Id);
+        }
+        var repeated = evidence with { Sources = [search, page, page with { Id = "S1.3" }] };
+        Assert.Empty(WorkFact.Extract(response, repeated, document, out _, out _, signedPage: true));
+    }
+
     private static WorkItem TaskFor(string goal) => new()
     {
         Name = "typed", Goal = goal, Model = "m", Provider = "local", Limits = new WorkOptions(),

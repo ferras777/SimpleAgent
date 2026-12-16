@@ -406,6 +406,56 @@ public sealed class PilotRegressionTests : IDisposable
     }
 
     [Fact]
+    public async Task RejectsAnAvailableQuantityFromAnotherCategoryWhenTheTargetIsMissingAsync()
+    {
+        var sample = AutonomousPilot.EvidenceSuite.Cases.Single(row => row.Id == "census");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+        string wrong = $"Result: 81\nE5 | coast | occupied | 42\n{sample.EastLine}";
+        string valid = $"Result: unknown\n{sample.WestLine}\n{sample.EastLine}";
+        var handler = new ScriptedHandler(
+            Complete("read", Read("east", sample.WestName, "file1", files[0].Pdf!.CurrentSignedPage!.Value),
+                Read("west", sample.EastName, "file2", files[1].Pdf!.CurrentSignedPage!.Value)),
+            Complete("calc", Call("sum", "calculator", """{"operation":"add","left":42,"right":39}""")),
+            Complete("wrong", Message(wrong)), Complete("fixed", Message(valid)));
+        using var host = WorkFixture.Create(_directory.FullName, handler, requests: 10);
+        await host.StartAsync();
+        var run = await host.Services.GetRequiredService<IAgentRunner>()
+            .RunAsync(AgentTask.ForChat(sample.Goal, files, null), default);
+        Assert.Equal(4, handler.Requests.Count);
+        Assert.Contains(run.Executions, execution => execution.Calculation?.Value == 81);
+        Assert.True(sample.Correct(run.Answer));
+        Assert.True(sample.Located(run.Answer, run, null));
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("auction", false)]
+    [InlineData("fleece", false)]
+    [InlineData("canopy", true)]
+    [InlineData("relayteam", true)]
+    [InlineData("shipping", true)]
+    public async Task GroundsRepeatedSearchHitsInTheSignedPageAsync(string id, bool first)
+    {
+        var sample = AutonomousPilot.EvidenceSuite.Cases.Single(row => row.Id == id);
+        var paths = sample.WriteFiles(_directory.FullName);
+        var file = await AgentHost.LoadAttachmentAsync(paths[first ? 0 : 1], default);
+        var page = file.Pdf!;
+        string quote = first ? sample.WestLine : sample.EastLine;
+        var source = new WorkSource("S1.2", "pdf_read_page", file.Name,
+            page.ReadPage(page.CurrentSignedPage!.Value, 0), "", true) { CurrentSignedPage = true };
+        var evidence = new WorkEvidence
+        {
+            Step = 1, Sources = [new WorkSource("S1.1", "pdf_search", file.Name, quote, "", true), source]
+        };
+        string response = JsonSerializer.Serialize(new { facts = new[] { quote } });
+        var fact = Assert.Single(WorkFact.Extract(response, evidence, file.Name, out _, out _,
+            signedPage: SimpleAgent.Models.Tools.DocumentRecords.RequiresCurrentSignedPage(sample.Goal)));
+        Assert.Equal(source.Id, fact.SourceId);
+        Assert.Equal(quote, fact.Quote);
+    }
+
+    [Fact]
     public async Task RejectsCorrectDecisionFromSupersededPagesAsync()
     {
         var sample = PilotCase.Mixed.Single(c => c.Id == "permit");
