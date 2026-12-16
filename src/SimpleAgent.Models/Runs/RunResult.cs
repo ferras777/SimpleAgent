@@ -87,6 +87,16 @@ public sealed class RunResult
         }
     }
 
+    /// <summary>Checks whether a later plain read proves a named record despite a speculative phrase miss.</summary>
+    /// <param name="task">Direct document request and its original files.</param>
+    /// <param name="miss">Unverified text checkpoint from the earlier read.</param>
+    public bool ConfirmsRecordAfterMiss(AgentTask task, TaskCheckpoint miss)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(miss);
+        return RecordReport.ConfirmsAfterMiss(task, this, miss);
+    }
+
     /// <summary>Rebuilds a labelled answer from two uniquely verified records, preserving the model draft.</summary>
     /// <param name="task">The original task and the authorized attachments.</param>
     public RunResult WithRecordReport(AgentTask task)
