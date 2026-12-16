@@ -14,6 +14,18 @@ overrides for these checks. Record the commit and the workflow run IDs alongside
 | Worker recovery | Run the restart rehearsal and the [guest reboot workflow](../.github/workflows/reboot.yml) at the candidate revision. Verify quota, unchanged files, one catch-up and UTC scheduling. |
 | Desktop | Require the [offline workflow](../.github/workflows/verify.yml) performance job, including three starts, 10,000 trace events, scroll revisits and 50 lifecycle cycles. Compare retained memory and timing with the previous artifact when available. |
 
+### Adaptive evidence on v2.118.0
+
+The [independent run](independent-adaptive.md) met the quality and usage targets for
+Adaptive. The Single to checked sequential fallback ran once on live traffic.
+Checked parallel to checked sequential recovery still relies on scripted coverage.
+A frozen comparison across the individual modes remains open under the current release
+criteria. Use new inputs for that comparison.
+
+The public API review against v2.105.1 found additive members, including `WorkRoute.FallbackFrom`,
+`AgentTask.ReportPrefix` and `TaskCheckpoint.Marker`. The two-argument `WorkRoute` constructor
+remains available. Recheck the diff on the final release candidate.
+
 ### Compatibility notes
 
 The SQLite schema and settings keys remain unchanged. An older route has no `FallbackFrom`,

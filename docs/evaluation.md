@@ -35,8 +35,9 @@ Windows login startup and sudden power loss remain untested.
 
 ## Independent Adaptive evaluation
 
-The [v2.118.0 protocol](independent-adaptive.md) freezes 12 new pairs for two rounds
-with the real task engine. The scorer keeps them separate from the earlier regression suite.
+[Adaptive on v2.118.0](independent-adaptive.md) passed 12/12 in each of two rounds
+on fresh document pairs, using 135 requests. One attempt used the fallback from Single
+to checked sequential. The scorer keeps these cases separate from the earlier regression suite.
 
 ## Measure actual Adaptive execution
 
@@ -126,10 +127,13 @@ See the [v2.112.0 regression results](stability-evaluation.md#offline-regression
 
 Run the [release readiness checklist](release-readiness.md) on the frozen candidate.
 
+The [v2.118.0 evaluation](independent-adaptive.md) qualified Adaptive on new documents.
+The full per-mode comparison remains open. Single remains the default.
+
 The [v2.113.0 evaluation](qualification-evaluation.md) missed the per-round target and had
 incomplete usage after a provider interruption. Checked sequential passed all 24 attempts.
 The [v2.111.0 evaluation](stability-evaluation.md) missed the per-round target for Single.
-Single remains the default. See the [previous evaluation](evidence-evaluation.md) for v2.105.0.
+See the [previous evaluation](evidence-evaluation.md) for v2.105.0.
 The [v2.99.0](candidate-evaluation.md) and [v2.92.0](adaptive-evaluation.md) reports cover earlier cases.
 
 Treat autonomous tasks as opt-in while the checks below are open. Freeze the candidate,
@@ -147,7 +151,7 @@ timeouts, refusals and requests for review. A change to the candidate starts a n
 
 These thresholds are proposed project policy. Passing the release checks and changing the
 default are separate decisions. The default may remain Single at v3.0.0. Run the independent
-evaluation only with its own approved budget. The five earlier suites and all six sets of twelve release pairs are now
+evaluation only with its own approved budget. The five earlier suites and all seven sets of twelve release pairs are now
 regression inputs and cannot serve as new held-out cases.
 
 ## Compare two revisions
