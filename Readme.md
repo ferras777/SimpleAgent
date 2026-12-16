@@ -34,11 +34,17 @@ The **SimpleAgent CLI** shows each model turn, tool call and source. Record a ru
 
 Both demos run local tools with prerecorded or scripted model responses.
 
-## Trace a saved task back to its sources
+<a name="trace-a-saved-task-back-to-its-sources"></a>
 
-In this saved example, [Adaptive routing](docs/routing.md#adaptive-saved-tasks) selects parallel checks for a rental log and an Excel price list. Open the report in SealBot’s [Agent dashboard](docs/autonomous-tasks.md#sealbot) to verify the rental entry and the math behind it **(39 kayaks × 195 cents = 7,605 cents)**.
+## Verify and schedule saved tasks
 
-[![SealBot checks two files in parallel. The report links to the log entry for 39 kayaks and the calculator result of 39 × 195 cents.](docs/sealbot-adaptive.gif)](docs/autonomous-tasks.md#step-evidence)
+In this example, **Adaptive** chooses to check a rental log and an Excel price list in parallel. Follow the links in SealBot’s [Agent dashboard](docs/autonomous-tasks.md#agent-dashboard) to verify the total of **39 kayaks × 195 cents = 7,605 cents**.
+
+**Automations** lets you schedule a reviewed plan before its first step. Choose a UTC start time, priority and frequency (once, daily or weekly). The separate [worker](docs/autonomous-tasks.md#schedule-worker) runs it even when SealBot is closed.
+
+| [Adaptive · Trace a saved task back to its sources](docs/routing.md#adaptive-saved-tasks) | [Automations · Schedule a weekly Berlin events roundup](docs/autonomous-tasks.md#agent-dashboard) |
+| --- | --- |
+| [![Open a rental report, inspect the original log entry and check the calculation.](docs/sealbot-adaptive.gif)](docs/sealbot-adaptive.gif) | [![Review the Berlin events plan, select weekly and see the next run at 08:00 UTC.](docs/sealbot-automations.gif)](docs/sealbot-automations.gif) |
 
 ## Documentation
 
