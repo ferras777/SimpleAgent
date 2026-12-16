@@ -24,6 +24,9 @@ internal sealed class TraceTransport : HttpMessageHandler
         }
     }
 
+    internal bool Recording => _sender is not null;
+    internal bool RetryEnabled => _expected.FirstOrDefault()?.RetryEnabled == true;
+
     /// <inheritdoc/>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
@@ -34,28 +37,52 @@ internal sealed class TraceTransport : HttpMessageHandler
         if (_sender is null)
         {
             var frame = await NextAsync(digest, token);
+            if (frame.Status == TraceFrame.TRANSPORT_FAILURE)
+            {
+                throw new HttpRequestException("Recorded transport failure.");
+            }
             var content = new ByteArrayContent(frame.Body);
             content.Headers.ContentType = MediaTypeHeaderValue.Parse(frame.MediaType);
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            var replay = new HttpResponseMessage((HttpStatusCode)frame.Status) { Content = content };
+            if (frame.DelaySeconds is { } delay)
+            {
+                replay.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(delay));
+            }
+            return replay;
         }
-        var result = await _sender.SendAsync(request, token);
-        if (!result.IsSuccessStatusCode)
-        {
-            return result;
-        }
+        HttpResponseMessage? result = null;
         try
         {
-            var body = await result.Content.ReadAsByteArrayAsync(token);
+            result = await _sender.SendAsync(request, token);
+            byte[] body = result.IsSuccessStatusCode ? await result.Content.ReadAsByteArrayAsync(token) : [];
+            var retry = result.Headers.RetryAfter;
+            var delay = retry?.Delta ?? (retry?.Date - DateTimeOffset.UtcNow);
+            if (delay is { } pause && pause >= TimeSpan.Zero && pause.TotalSeconds <= int.MaxValue)
+            {
+                result.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(Math.Ceiling(pause.TotalSeconds)));
+            }
             string media = result.Content.Headers.ContentType?.ToString() ?? JSON;
             lock (_frames)
             {
-                _frames.Add(slot, new TraceFrame(digest, media, body));
+                _frames.Add(slot, new TraceFrame(digest, media, body)
+                {
+                    Status = (int)result.StatusCode, RetryEnabled = true,
+                    DelaySeconds = result.Headers.RetryAfter?.Delta?.TotalSeconds is double seconds
+                        && seconds <= int.MaxValue ? (int)seconds : null
+                });
             }
             return result;
         }
         catch
         {
-            result.Dispose();
+            result?.Dispose();
+            lock (_frames)
+            {
+                _frames.TryAdd(slot, new TraceFrame(digest, JSON, [])
+                {
+                    Status = TraceFrame.TRANSPORT_FAILURE, RetryEnabled = true
+                });
+            }
             throw;
         }
     }

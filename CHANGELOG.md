@@ -2,6 +2,8 @@
 
 [Back to SimpleAgent](Readme.md)
 
+**v2.114.0** records failed pilot attempts, resumes unstarted slots and retries an explicit overload once within the existing request cap.
+
 **v2.113.1** reports the [qualification results](docs/qualification-evaluation.md), including the interrupted second round. Single remains the default.
 
 **v2.113.0** freezes twelve new file pairs for the [v3 qualification evaluation](docs/qualification-evaluation.md).

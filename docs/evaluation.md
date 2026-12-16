@@ -54,6 +54,21 @@ missing frames and unused responses can invalidate a replay. The first divergenc
 drawing conclusions. Replays cannot qualify as live rounds. Older result files without response
 frames can only support targeted regression tests.
 
+### Resume a recorded round
+
+For a twelve-case suite started with `--record`, use the original Release binaries, directory
+and suite flag. For example, after stopping a qualification run, continue with
+`dotnet run --no-build --project build/AutonomousPilot -c Release -- --resume obj/round --qualification`.
+The journal locks the directory, checks build and input fingerprints, then rebuilds the report
+from completed scores. Only untouched slots can send requests. A started slot without a saved
+score is marked interrupted with unknown usage. It cannot count as a pass or be run again
+in that round. Keep the recordings and journal together.
+
+The synthetic pilot can retry an explicit overload once within the same ten-request allowance.
+Each HTTP send consumes a slot. A partial answer, ambiguous disconnect or authentication error
+does not qualify for retry. Replay uses the recorded transport outcomes offline. Older traces
+retain their original behavior. The retry policy is local to this pilot.
+
 ### Reassess a rejected Single answer offline
 
 Use `--rescore` when a change to local citation handling can eliminate an earlier model repair.

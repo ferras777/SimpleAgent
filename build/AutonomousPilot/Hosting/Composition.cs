@@ -32,7 +32,12 @@ internal static class Composition
         return SimpleAgent.Hosting.Composition.Build(Command.Parse(["ask", "Pilot", "--no-web", "--plain"]),
             settings, services =>
             {
-                services.AddSingleton<IModelConnection>(_ => new ModelConnection(new EvaluationBudget(LIMIT, transport)));
+                services.AddSingleton<IModelConnection>(_ =>
+                {
+                    var budget = new EvaluationBudget(LIMIT, transport);
+                    return new ModelConnection(live || transport is Meter { Trace.RetryEnabled: true }
+                        ? new OverloadRetry(budget, playback: !live) : budget);
+                });
                 services.AddSingleton<IOptions<WorkOptions>>(Options.Create(new WorkOptions
                 {
                     Root = root, MaxRequests = LIMIT

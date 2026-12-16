@@ -31,14 +31,10 @@ internal sealed class Meter : DelegatingHandler
             var result = await base.SendAsync(request, token);
             if (!result.IsSuccessStatusCode)
             {
-                TransportError = true;
+                Fatal |= result.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden
+                    or System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.PaymentRequired;
             }
             return result;
-        }
-        catch
-        {
-            TransportError = true;
-            throw;
         }
         finally
         {
@@ -47,7 +43,7 @@ internal sealed class Meter : DelegatingHandler
     }
 
     internal int Calls => _calls;
-    internal bool TransportError { get; private set; }
+    internal bool Fatal { get; private set; }
     internal bool Overlap { get; private set; }
     internal const int CEILING = 120;
     internal static readonly Uri Endpoint = new("https://api.openai.com/v1/responses");
