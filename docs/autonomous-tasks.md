@@ -163,6 +163,24 @@ draft stays outside the committed results. Inspect it with `task show NAME`. Use
 or `task resume` after reviewing the issue. An exhausted budget requires a new task. A live command that
 stops for review returns exit code 3. No rejected draft can be exported as a completed report.
 
+### Local checks for two documents
+
+For coded rows such as `R7 | jade | loose | 272`, the host can match the category and condition
+in the question against complete records in the saved observation. It identifies each row by
+filename, file digest and literal text. A calculation can bind to a unique matching fact even
+when the reader listed another row first. The evidence stores the effective formula. Manually
+edited steps keep their exact references.
+
+If the reader omitted a matching row, the host can recover it from a complete local observation.
+A name lookup can retain several candidates for the final comparison. A blocking question, a conflict
+or a truncated observation prevents this recovery. If another read is necessary, the reader gets
+the failure category and any unambiguous fields from its own file.
+
+For an explicit three-line request with `Result: <answer>` and two quotes, the host can render a
+unique supported result directly. It still checks the claims and any calculator inputs. Inspect
+`RenderedLocally` and `RecoveredRows` on the step evidence. Other tasks keep the usual synthesis
+path. A matching row alone cannot establish that the planner picked the right arithmetic operation.
+
 ## Answer a question
 
 If the worker reports a blocking question, a task enters `WaitingForInput` in either mode.

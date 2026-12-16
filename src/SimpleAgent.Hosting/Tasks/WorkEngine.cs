@@ -347,7 +347,8 @@ internal sealed class WorkEngine : IWorkEngine
         {
             return true;
         }
-        draft = draft with { Reason = WorkValidation.Check(item, draft) };
+        string reason = WorkValidation.Check(item, draft);
+        draft = draft with { Reason = reason, Issue = WorkReadRepair.Describe(item, evidence, reason) };
         bool repair = decision == WorkValidation.REPAIR;
         bool replan = decision == WorkValidation.REPLAN;
         work.Save(item with

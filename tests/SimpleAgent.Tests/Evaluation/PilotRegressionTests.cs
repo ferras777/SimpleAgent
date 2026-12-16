@@ -78,7 +78,16 @@ public sealed class PilotRegressionTests : IDisposable
                     Assert.Equal(rendered ? 5 : 6, job.Requests);
                     Assert.Equal(local ? 3 : 2, job.Tools);
                     Assert.Equal(sample.WestLine, Assert.Single(job.Evidence[0].Facts).Quote);
-                    Assert.Equal(sample.EastLine, Assert.Single(job.Evidence[1].Facts).Quote);
+                    if (sample.Id == "clinic")
+                    {
+                        Assert.True(job.Evidence[1].RecoveredRows);
+                        Assert.Equal([sample.EastLine, "E13 | weekend | open | Vega"],
+                            job.Evidence[1].Facts.Select(fact => fact.Quote));
+                    }
+                    else
+                    {
+                        Assert.Equal(sample.EastLine, Assert.Single(job.Evidence[1].Facts).Quote);
+                    }
                     if (local)
                     {
                         Assert.Equal(sample.Expected, job.Results[2]);
@@ -787,7 +796,10 @@ public sealed class PilotRegressionTests : IDisposable
     [InlineData("returns", false, false, "C3 | keyboard | confirmed | 14", "monitor")]
     [InlineData("spools", true, false, "S7 | copper | compact | 20", "standard")]
     [InlineData("trays", false, true, "K4 | red | boxed | 198", "loose")]
-    public async Task BindsTheOnlyMatchingOperandAsync(string id, bool parallel, bool west, string wrong, string filter)
+    [InlineData("returns", true, false, "C3 | keyboard | confirmed | 14", "monitor", true)]
+    [InlineData("spools", false, false, "S7 | copper | compact | 20", "standard", true)]
+    public async Task BindsTheOnlyMatchingOperandAsync(string id, bool parallel, bool west, string wrong, string filter,
+        bool omitted = false)
     {
         var sample = AutonomousPilot.ReleaseSuite.Cases.Single(row => row.Id == id);
         var paths = sample.WriteFiles(_directory.FullName);
@@ -822,7 +834,7 @@ public sealed class PilotRegressionTests : IDisposable
                 {
                     string name = previous.GetString()!;
                     string correct = name == sample.WestName ? sample.WestLine : sample.EastLine;
-                    string[] facts = name == target && attempts++ == 0 ? [wrong, correct] : [correct];
+                    string[] facts = name == target && attempts++ == 0 ? omitted ? [wrong] : [wrong, correct] : [correct];
                     string observation = request.GetProperty("input")[0].GetProperty("output").GetString()!;
                     Assert.All(facts, fact => Assert.Contains(fact, observation));
                     return Complete("rows", Message(JsonSerializer.Serialize(new { facts })));
@@ -854,7 +866,8 @@ public sealed class PilotRegressionTests : IDisposable
         Assert.True(job.Evidence[^1].RenderedLocally);
         Assert.Equal(5, job.Requests);
         Assert.Equal(1, attempts);
-        string expected = west ? "F1.2" : "F2.2";
+        string expected = WorkFact.Reference(west ? 1 : 2, omitted ? 1 : 2);
+        Assert.Equal(omitted, job.Evidence[west ? 0 : 1].RecoveredRows);
         Assert.Equal(expected, job.Evidence[west ? 0 : 1].Operand?.FactId);
         var executed = job.Evidence[2].ExecutedFormula!;
         Assert.Equal(expected, west ? executed.Left : executed.Right);

@@ -22,10 +22,15 @@ public sealed record WorkEvidence
         if (item.Validate && step < item.Steps.Length
             && WorkDocuments.Binding(item, item.Steps[step - 1]) is { } document)
         {
-            var facts = WorkFact.Extract(result.Answer, evidence, document, out var blocked);
+            var facts = WorkFact.Extract(result.Answer, evidence, document, out var blocked, out bool recoverable);
             if (blocked is not null)
             {
                 return (blocked.Questions.FirstOrDefault() ?? blocked.Conflicts[0], blocked);
+            }
+            if (recoverable && WorkReadRepair.Recover(item, evidence with { Facts = facts }) is { } recovered)
+            {
+                facts = recovered;
+                evidence = evidence with { RecoveredRows = true };
             }
             if (!facts.IsEmpty)
             {
