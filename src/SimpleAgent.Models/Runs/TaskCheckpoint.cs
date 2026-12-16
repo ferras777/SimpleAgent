@@ -30,7 +30,7 @@ public sealed class TaskCheckpoint
 
         int index = excerpt.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
         return new($"Find '{marker}'", source, index >= 0, index < 0 ? "Marker missing from the returned excerpt."
-            : excerpt.Substring(index, Math.Min(MAX_EVIDENCE, excerpt.Length - index)));
+            : excerpt.Substring(index, Math.Min(MAX_EVIDENCE, excerpt.Length - index))) { Marker = marker };
     }
 
     /// <summary>Checks that a read contains the physical bottom-right cell and records its observed value.</summary>
@@ -74,6 +74,9 @@ public sealed class TaskCheckpoint
             : $"{winners.Length} groups tied at {value} · {string.Join(", ", winners.Take(MAX_TIE_PREVIEW))}";
         return new(grouping, source, true, finding);
     }
+
+    /// <summary>Gets the exact text sought by a literal reader check, if any.</summary>
+    public string? Marker { get; private init; }
 
     /// <summary>Gets the condition checked against the observed data.</summary>
     public string Requirement { get; }

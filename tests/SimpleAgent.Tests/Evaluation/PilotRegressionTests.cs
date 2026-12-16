@@ -381,6 +381,51 @@ public sealed class PilotRegressionTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, false, true, false)]
+    [InlineData(true, true, true, false)]
+    [InlineData(true, false, false, false)]
+    public async Task ResolvesOnlySpeculativeTextChecksWithCompleteProofAsync(
+        bool reread, bool literal, bool signed, bool accepted)
+    {
+        var sample = AutonomousPilot.QualificationSuite.Cases.Single(row => row.Id == "guides");
+        var paths = sample.WriteFiles(_directory.FullName);
+        var files = await Task.WhenAll(paths.Select(path => AgentHost.LoadAttachmentAsync(path, default)));
+        int page = files[0].Pdf!.CurrentSignedPage!.Value;
+        string goal = literal ? sample.Goal.Replace("sunrise tour", "\"sunrise tour\"") : sample.Goal;
+        string answer = $"Result: {sample.Expected}\n{sample.WestLine}\n{sample.EastLine}";
+        List<string> frames =
+        [
+            Complete("primary", Read("page", sample.WestName, "file1", signed ? page : page == 1 ? 2 : 1)),
+            Complete("switch", Call("select", "select_attachment", """{"number":2}""")),
+            Complete("miss", Call("guess", "read_file", """{"document":"file2","expected_text":"sunrise tour"}"""))
+        ];
+        if (reread)
+        {
+            frames.Add(Complete("full", Read("all", sample.EastName, "file2")));
+        }
+        var handler = new ScriptedHandler(
+            [.. frames, Complete("report", Message(answer)), Complete("retry", Message(answer))]);
+        using var host = WorkFixture.Create(_directory.FullName, handler);
+        await host.StartAsync();
+        var task = AgentTask.ForChat(goal, files, null);
+        var runner = host.Services.GetRequiredService<IAgentRunner>();
+        if (accepted)
+        {
+            var run = await runner.RunAsync(task, default);
+            Assert.True(sample.Located(run.Answer, run, null));
+            Assert.Contains(run.Executions, read => read.Checkpoint is { Verified: false, Marker: "sunrise tour" });
+            Assert.Equal(frames.Count + 1, handler.Requests.Count);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => runner.RunAsync(task, default));
+            Assert.Contains("Unresolved task checkpoints", error.Message);
+        }
+        await host.StopAsync();
+    }
+
+    [Theory]
     [InlineData("guides", true)]
     [InlineData("guides", false)]
     [InlineData("mural", true)]

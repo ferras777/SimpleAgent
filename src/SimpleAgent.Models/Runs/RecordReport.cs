@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using SimpleAgent.Models.Documents;
 using SimpleAgent.Models.Tools;
 
@@ -16,6 +17,33 @@ internal static class RecordReport
         int first = DocumentRecords.Position(task.Question, task.Files[0].Name);
         int second = DocumentRecords.Position(task.Question, task.Files[1].Name);
         return first >= 0 && second >= 0 && first != second ? RequestedResult.ReportLabel(task.Question) : null;
+    }
+
+    internal static bool ConfirmsAfterMiss(AgentTask task, RunResult draft, TaskCheckpoint miss)
+    {
+        if (task.ReportPrefix is null || miss is not { Verified: false, Marker: { } marker }
+            || !CodedRecord.RequestsName(task.Question.Split(LINE_END)[0])
+            || _literal.IsMatch(task.Question) || RecordSelection.Words(marker).Count() < MIN_PHRASE_WORDS
+            || task.Question.Split(LINE_END)[0].IndexOfAny(_quotes) >= 0
+            || !task.Question.Split(LINE_END)[0].Contains(marker, StringComparison.OrdinalIgnoreCase)
+            || Render(task, draft) != draft.Answer)
+        {
+            return false;
+        }
+
+        var reads = draft.Executions.SkipWhile(read => read.Checkpoint != miss).ToArray();
+        // Failed checks retain the reader's source on the checkpoint, never as successful evidence.
+        if (reads.Length < PAIR || reads[0].Call.Name != ToolNames.READ_FILE)
+        {
+            return false;
+        }
+        string source = miss.Source.Split(HANDLE_SEPARATOR)[^1];
+        var records = draft.Answer.Split(LINE_END).Skip(1);
+        return reads.Skip(1).Where(read => read.Call.Name == ToolNames.READ_FILE && read.Error is null
+                && read.Checkpoint is null && read.DocumentName == source)
+            .SelectMany(read => read.Output.ReplaceLineEndings(LF).Split(LINE_END))
+            .Any(line => records.Contains(line) && CodedRecord.Parse(line) is { } row
+                && marker.StartsWith(row.Category + " ", StringComparison.OrdinalIgnoreCase));
     }
 
     internal static string? Render(AgentTask task, RunResult draft)
@@ -103,6 +131,13 @@ internal static class RecordReport
             .Select(item => new RecordCitation(file.Name, item.Text, item.Row!))];
     }
 
+    private static readonly Regex _literal = new(
+        @"(?i)\b(?:find|search|check|verify|contains?|phrase|literal\w*|verbatim|marker|expected_text|" +
+        @"exact (?:text|words?)|найди\w*|проверь\w*|фраз\w*|дослов\w*)\b",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    private static readonly char[] _quotes = ['"', '\'', '‘', '“', '«', '`'];
+    private const char HANDLE_SEPARATOR = '/';
+    private const int MIN_PHRASE_WORDS = 2;
     private const int PAIR = 2;
     private const int REPORT_LINES = 3;
     private const char PIPE = '|';

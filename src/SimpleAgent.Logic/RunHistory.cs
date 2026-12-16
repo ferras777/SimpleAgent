@@ -18,6 +18,16 @@ internal sealed class RunHistory
 
     internal bool TryRecover(ModelTurn response, AgentTask task)
     {
+        if (_unresolved.Count == 1 && task.ReportPrefix is not null && !string.IsNullOrWhiteSpace(response.Answer))
+        {
+            var draft = new RunResult(response, _steps);
+            var misses = draft.Executions.Select(read => read.Checkpoint)
+                .Where(check => check is { Verified: false } && _unresolved.Contains(check.Requirement)).ToArray();
+            if (misses is [TaskCheckpoint miss] && draft.ConfirmsRecordAfterMiss(task, miss))
+            {
+                _unresolved.Remove(miss.Requirement);
+            }
+        }
         if (task.RemainingTurns is not > RESERVED_TURNS)
         {
             return false;
